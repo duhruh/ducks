@@ -1,0 +1,39 @@
+version: "3.8"
+services:
+  ducks:
+    build: 
+      context: .
+      target: server-dev
+      args:
+        GIT_COMMIT: "dev"
+        BUILD_TIME: "now"
+        VERSION: "0"
+        GITHUB_TOKEN: ${GITHUB_TOKEN}
+    volumes:
+      - ${APP_CODE_PATH_HOST:-.}:${APP_CODE_PATH_CONTAINER:-/app}
+    tty: true
+    ports:
+      - "8081:8081"
+      - "8080:8080"
+    networks:
+      - backend
+    depends_on:
+      - db
+  db:
+    image: postgres
+    environment:
+      - POSTGRES_DB=${POSTGRES_DB}
+      - POSTGRES_USER=${POSTGRES_USER}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    networks:
+      - backend
+
+volumes:
+  postgres-data:
+networks:
+  backend:
+    driver: "bridge"

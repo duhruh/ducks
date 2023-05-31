@@ -1,0 +1,78 @@
+syntax = "proto3";
+
+package proto.v1.auth;
+
+option go_package = "github.com/duhruh/ducks/proto/v1/auth";
+
+import "google/api/annotations.proto";
+import "google/protobuf/timestamp.proto";
+import "protoc-gen-openapiv2/options/annotations.proto";
+
+option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_swagger) = {
+  info : {
+    title : "Duck Auth Service";
+    version : "1.0";
+  };
+
+  // host : "auth.dev.ducksapp.dev";
+  // base_path : "/";
+};
+
+service Auth {
+  rpc LoginUser(LoginUserRequest) returns (LoginUserResponse) {
+    option (google.api.http) = {
+      post : "/v1/auth"
+      body : "*"
+    };
+  }
+  rpc CreateUser(CreateUserRequest) returns (CreateUserResponse) {
+    option (google.api.http) = {
+      post : "/v1/user"
+      body : "*"
+    };
+  }
+  rpc DeleteUser(DeleteUserRequest) returns (DeleteUserResponse) {
+    option (google.api.http) = {
+      delete : "/v1/user"
+    };
+  }
+  rpc UpdateUser(UpdateUserRequest) returns (UpdateUserResponse) {
+    option (google.api.http) = {
+      delete : "/v1/user/{user.uuid}"
+    };
+  }
+  rpc GetUser(GetUserRequest) returns (GetUserResponse) {
+    option (google.api.http) = {
+      get : "/v1/user/{user.uuid}"
+    };
+  }
+}
+
+message GetUserRequest { User user = 1; }
+message GetUserResponse { User user = 1; }
+
+message User {
+  string uuid = 1
+      [ (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_field) = {
+        pattern : "[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-"
+                  "[a-fA-F0-9]{12}",
+        min_length : 1
+      } ];
+  string email = 2;
+  string username = 3;
+  string password = 4;
+  string role = 5;
+  google.protobuf.Timestamp createdAt = 6;
+  google.protobuf.Timestamp updatedAt = 7;
+  google.protobuf.Timestamp deletedAt = 8;
+}
+message Token { string token = 1; }
+
+message LoginUserRequest { User user = 1; }
+message LoginUserResponse { Token accessToken = 1; }
+message CreateUserRequest { User user = 1; }
+message CreateUserResponse { User user = 1; }
+message UpdateUserRequest { User user = 1; }
+message UpdateUserResponse { User user = 1; }
+message DeleteUserRequest {}
+message DeleteUserResponse { User user = 1; }

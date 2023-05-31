@@ -1,0 +1,107 @@
+syntax = "proto3";
+
+package proto.v1.graph;
+
+option go_package = "github.com/duhruh/ducks/proto/v1/graph";
+
+import "proto/v1/audio/audio.proto";
+import "google/protobuf/timestamp.proto";
+import "google/api/annotations.proto";
+import "protoc-gen-openapiv2/options/annotations.proto";
+
+option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_swagger) = {
+  info : {
+    title : "Duck Graph Service";
+    version : "1.0";
+  };
+
+  // host : "graph.dev.ducksapp.dev";
+  // base_path : "/";
+};
+
+service Graph {
+  rpc CreateGraph(CreateGraphRequest) returns (CreateGraphResponse) {
+    option (google.api.http) = {
+      post : "/v1/graph"
+      body : "*"
+    };
+  }
+  rpc ReadGraph(ReadGraphRequest) returns (ReadGraphResponse) {
+    option (google.api.http) = {
+      get : "/v1/graph/{graph.uuid}"
+    };
+  }
+  rpc UpdateGraph(UpdateGraphRequest) returns (UpdateGraphResponse) {
+    option (google.api.http) = {
+      put : "/v1/graph/{graph.uuid}"
+      body : "*"
+    };
+  }
+  rpc DeleteGraph(DeleteGraphRequest) returns (DeleteGraphResponse) {
+    option (google.api.http) = {
+      delete : "/v1/graph/{graph.uuid}"
+    };
+  }
+  rpc ListGraphs(ListGraphsRequest) returns (ListGraphsResponse) {
+    option (google.api.http) = {
+      get : "/v1/graphs"
+    };
+  }
+
+  rpc FavoriteGraph(FavoriteGraphRequest) returns (FavoriteGraphResponse) {
+    option (google.api.http) = {
+      post : "/v1/graphs/{graph.uuid}/favorite"
+    };
+  }
+  rpc UnFavoriteGraph(UnFavoriteGraphRequest)
+      returns (UnFavoriteGraphResponse) {
+    option (google.api.http) = {
+      delete : "/v1/graphs/{graph.uuid}/favorite"
+    };
+  }
+  rpc ListFavoriteGraphs(ListFavoriteGraphsRequest)
+      returns (ListFavoriteGraphsResponse) {
+    option (google.api.http) = {
+      get : "/v1/graphs/favorites"
+    };
+  }
+}
+
+message OwnedGraph {
+  string uuid = 1;
+  string name = 2;
+  string owner = 3;
+  bool published = 4;
+  proto.v1.audio.AudioProcessorGraph graph = 5;
+  google.protobuf.Timestamp createdAt = 6;
+  google.protobuf.Timestamp updatedAt = 7;
+  google.protobuf.Timestamp deletedAt = 8;
+}
+
+message CreateGraphRequest { OwnedGraph graph = 1; }
+
+message CreateGraphResponse { OwnedGraph graph = 1; }
+
+message GraphFilter { string owner = 1; }
+message ReadGraphRequest { OwnedGraph graph = 1; }
+message ReadGraphResponse { OwnedGraph graph = 1; }
+message UpdateGraphRequest { OwnedGraph graph = 1; }
+message UpdateGraphResponse { OwnedGraph graph = 1; }
+message DeleteGraphRequest { OwnedGraph graph = 1; }
+message DeleteGraphResponse { OwnedGraph graph = 1; }
+
+message FavoriteGraphRequest { OwnedGraph graph = 1; }
+message UnFavoriteGraphRequest { OwnedGraph graph = 1; }
+message ListFavoriteGraphsResponse { repeated OwnedGraph graphs = 1; }
+message FavoriteGraphResponse { OwnedGraph graph = 1; }
+message UnFavoriteGraphResponse { OwnedGraph graph = 1; }
+
+message ListGraphsResponse { repeated OwnedGraph graphs = 1; }
+
+message PageFilter { int32 page = 1; }
+message OwnerFilter { string uuid = 1; }
+message ListGraphsRequest {
+  PageFilter pageFilter = 1;
+  OwnerFilter ownerFilter = 2;
+}
+message ListFavoriteGraphsRequest {}

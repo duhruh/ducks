@@ -1,0 +1,39 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ducks-database
+  namespace: ducks
+  labels:
+    app: ducks-database
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ducks-database
+  template:
+    metadata:
+      name: ducks-database
+      labels:
+        app: ducks-database
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:14
+          ports:
+          - containerPort: 5432
+            name: db
+          env:
+            - name: PGDATA
+              value: /var/lib/postgresql/data/k8s
+          envFrom:
+          - secretRef: 
+              name: ducks-database-secrets
+          volumeMounts:
+          - mountPath: /var/lib/postgresql/data
+            name: postgres-data
+      imagePullSecrets:
+      - name: regcred
+      volumes:
+      - name: postgres-data
+        persistentVolumeClaim:
+          claimName: ducks-database-claim

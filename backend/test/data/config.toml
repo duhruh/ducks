@@ -1,0 +1,6 @@
+[log]
+level = "debug"
+
+[jwt]
+secret = "what"
+expiry = "15m"

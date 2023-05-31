@@ -1,0 +1,25 @@
+kind: pipeline
+type: kubernetes
+name: default
+
+steps:
+  - name: test
+    image: node:14.18.0
+    commands:
+      - "npm install"
+      - "npm test -- --coverage --watchAll=false"
+  - name: sonarqube
+    image: sonarsource/sonar-scanner-cli
+    environment:
+      SONAR_HOST_URL:
+        from_secret: SONAR_HOST_URL
+      SONAR_LOGIN:
+        from_secret: SONAR_LOGIN
+      SONAR_PROJECT_BASE_DIR: /drone/src
+    commands:
+      - "sonar-scanner -Dsonar.projectKey=ducks.web -Dsonar.sources=src/ -Dsonar.host.url=$${SONAR_HOST_URL} -Dsonar.login=$${SONAR_LOGIN}"
+  - name: build
+    image: electronuserland/builder:wine
+    commands:
+      - "npm run proto-deps"
+      - "npm run build-all"

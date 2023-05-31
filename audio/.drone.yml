@@ -1,0 +1,15 @@
+kind: pipeline
+type: kubernetes
+name: default
+
+steps:
+  - name: sonarqube
+    image: sonarsource/sonar-scanner-cli
+    environment:
+      SONAR_HOST_URL:
+        from_secret: SONAR_HOST_URL
+      SONAR_LOGIN:
+        from_secret: SONAR_LOGIN
+      SONAR_PROJECT_BASE_DIR: /drone/src
+    commands:
+      - "sonar-scanner -Dsonar.projectKey=ducks.audio -Dsonar.sources=ducks/ -Dsonar.host.url=$${SONAR_HOST_URL} -Dsonar.login=$${SONAR_LOGIN} -Dsonar.cxx.file.suffixes=.h,.cc"

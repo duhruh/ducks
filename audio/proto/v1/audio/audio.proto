@@ -1,0 +1,539 @@
+
+syntax = "proto3";
+
+package proto.v1.audio;
+
+option go_package = "github.com/duhruh/ducks/proto/v1/audio";
+
+// Ducks service is an abstraction around
+// JUCE concepts to manipluate audio devices.
+service Audio {
+  // Start starts the audio engine up with the current
+  // default device.
+  rpc Start(StartRequest) returns (StartResponse) {}
+
+  // ListAudioDevices lists the audio devices currently installed in the system.
+  rpc ListAudioDevices(ListAudioDevicesRequest)
+      returns (ListAudioDevicesResponse) {}
+  // SetAudioDevice Sets the default audio device we should use.
+  rpc SetAudioDevice(SetAudioDeviceRequest) returns (SetAudioDeviceResponse) {}
+  // CurrentAudioDevice returns the current default audio device in use.
+  rpc CurrentAudioDevice(CurrentAudioDeviceRequest)
+      returns (CurrentAudioDeviceResponse) {}
+  // SpectrumAnalyser streams the currently enabled graph
+  rpc SpectrumAnalyser(SpectrumAnalyserRequest)
+      returns (stream SpectrumAnalyserResponse) {}
+
+  // ListPlugins lists all plugins avaliable on the system. The search path
+  // for these is specified in the config file provided to the
+  // ducks executable.
+  rpc ListPlugins(ListPluginsRequest) returns (ListPluginsResponse) {}
+  // DescribePlugin returns everything we know about a given plugin.
+  rpc DescribePlugin(DescribePluginRequest) returns (DescribePluginResponse) {}
+  // SetPluginParameter given a plugin will attempt to set it's parameter values
+  // to he ones provided.
+  rpc SetPluginParameter(SetPluginParameterRequest)
+      returns (SetPluginParameterResponse) {}
+  // EditPlugin opens the GUI for the given plugin to edit
+  rpc EditPlugin(EditPluginRequest) returns (stream EditPluginResponse) {}
+
+  // CreateGraph given a graph will try to parse and apply it to the main
+  // processor.
+  rpc CreateGraph(CreateGraphRequest) returns (CreateGraphResponse) {}
+  // ListGraphs returns the ids of all the available graphs
+  rpc ListGraphs(ListGraphsRequest) returns (ListGraphsResponse) {}
+  // EnableGraph enables the given graph id
+  rpc EnableGraph(EnableGraphRequest) returns (EnableGraphResponse) {}
+  // GetCurrentGraph returns the currently enabled graph.
+  rpc GetCurrentGraph(GetCurrentGraphRequest)
+      returns (GetCurrentGraphResponse) {}
+  // AddNode adds a node to the currently running graph.
+  rpc AddNode(AddNodeRequest) returns (AddNodeResponse) {}
+  // DeleteNode deletes a node from the currently running graph.
+  rpc DeleteNode(DeleteNodeRequest) returns (DeleteNodeResponse) {}
+  // AddConnection add a connection to the currently running graph.
+  rpc AddConnection(AddConnectionRequest) returns (AddConnectionResponse) {}
+  // DeleteConnection deletes a connection from the currently running graph.
+  rpc DeleteConnection(DeleteConnectionRequest)
+      returns (DeleteConnectionResponse) {}
+  // StopGraph stops the currently playing graph.
+  rpc StopGraph(StopGraphRequest) returns (StopGraphResponse) {}
+
+  // ListMidiDevices list all midi devices installed on the system.
+  rpc ListMidiDevices(ListMidiDevicesRequest)
+      returns (ListMidiDevicesResponse) {}
+  // AddMidiDevice registers a midi device to be used by future graph calls.
+  rpc AddMidiDevice(AddMidiDeviceRequest) returns (AddMidiDeviceResponse) {}
+  // ToggleMidiDevice enables or disables a given midi device.
+  rpc ToggleMidiDevice(ToggleMidiDeviceRequest)
+      returns (ToggleMidiDeviceResponse) {}
+}
+
+// AddNodeRequest
+message AddNodeRequest {
+  // The graph to add the node to, only need to
+  // populate id
+  AudioProcessorGraph graph = 1;
+  // The node to add to the graph.
+  AudioProcessorGraph.Node node = 2;
+}
+
+// DeleteNodeRequest
+message DeleteNodeRequest {
+  // The graph to delete the node from, only need to
+  // populate id
+  AudioProcessorGraph graph = 1;
+  // The node to delete from the graph.
+  AudioProcessorGraph.Node node = 2;
+}
+
+// AddConnectionRequest
+message AddConnectionRequest {
+  // The graph to add the connection to, only need to
+  // populate id
+  AudioProcessorGraph graph = 1;
+  // The connection to add to the graph.
+  AudioProcessorGraph.Connection connection = 2;
+}
+
+// DeleteConnectionRequest
+message DeleteConnectionRequest {
+  // The graph to remove the connection from, only need to
+  // populate id
+  AudioProcessorGraph graph = 1;
+  // The connection to delete from the graph.
+  AudioProcessorGraph.Connection connection = 2;
+}
+
+// GetCurrentGraphResponse
+message GetCurrentGraphResponse {
+  // The currently enabled graph
+  AudioProcessorGraph graph = 1;
+}
+
+// SpectrumAnalyserResponse
+message SpectrumAnalyserResponse {
+  // The data to visualize
+  repeated float data = 1;
+}
+
+// EditPluginRequest
+message EditPluginRequest {
+  // The id of the node in the graph to edit
+  // this must be in the form of graphid.nodeid
+  string nodeId = 1;
+  // The position to open the node at.
+  AudioProcessorGraph.GUIData.Position position = 2;
+}
+
+// EditPluginResponse
+message EditPluginResponse {
+  // The id of the node in the graph to edit
+  // this must be in the form of graphid.nodeid
+  string nodeId = 1;
+  // The updated plugin
+  Plugin plugin = 2;
+}
+
+// ToggleMidiDeviceRequest
+message ToggleMidiDeviceRequest {
+  // midiDevice the midi device to add to the current deviceManager
+  MidiDevice midiDevice = 1;
+  // isEnabled set to true to enable this device, if set to false
+  // the device will be disabled.
+  bool isEnabled = 2;
+}
+
+// AddMidiDeviceRequest
+message AddMidiDeviceRequest {
+  // midiDevice the midi device to add to the current deviceManager
+  // the device will be added and enabled.
+  MidiDevice midiDevice = 1;
+}
+
+// SetPluginParameterRequest
+message SetPluginParameterRequest {
+  // nodeId referes to the id of node set
+  // in the graph request.
+  string nodeId = 1;
+  // parameter the parameter to set for this node.
+  Plugin.Parameter parameter = 2;
+}
+
+// ListMidiDevicesResponse
+message ListMidiDevicesResponse {
+  // midiDevices the list of midi devices attached.
+  repeated MidiDevice midiDevices = 1;
+}
+
+// MidiDevice
+message MidiDevice {
+  // identifier the unique identifier for this device.
+  string identifier = 1;
+  // name the human readable name for this device.
+  string name = 2;
+}
+
+// EnableGraphRequest
+message EnableGraphRequest {
+  // The graph you wish to enable
+  // only the id field needs to be populated.
+  AudioProcessorGraph graph = 1;
+}
+
+// ListGraphsResponse
+message ListGraphsResponse {
+  // The list of graph currently stored in the system.
+  repeated AudioProcessorGraph graphs = 1;
+}
+
+// CreateGraphRequest
+message CreateGraphRequest {
+  // graph the graph to create
+  AudioProcessorGraph graph = 1;
+}
+
+// CreateGraphResponse
+message CreateGraphResponse {
+  // graph the created graph
+  AudioProcessorGraph graph = 1;
+}
+
+// AudioProcessorGraph describes a complete graph to execute
+// on the main player
+message AudioProcessorGraph {
+  // GUIData holds data about this specific node for gui
+  // representation.
+  message GUIData {
+    // Position holds the gui position of the element.
+    message Position {
+      // The x position
+      int32 x = 1;
+      // The y position
+      int32 y = 2;
+    }
+    // The position of the node or graph.
+    Position position = 1;
+    // True the GUI node is locked.
+    bool isDraggable = 2;
+    // The zoom level for a graph.
+    int32 zoom = 3;
+  }
+
+  // Node an indiviual node in a graph.
+  message Node {
+    // Type of node an instance is.
+    enum Type {
+      // UNIMPLEMENTED
+      UNIMPLEMENTED = 0;
+      // Plugin simple plugin e.g. VST
+      Plugin = 1;
+      // InputAudio main input audio, usually comes
+      // from the currently selected audio device.
+      InputAudio = 2;
+      // OutputAudio main output audio, usually comes from
+      // the currently selected audio device.
+      OutputAudio = 3;
+      // InputMidi the main input channel for all midi devices.
+      InputMidi = 4;
+      // OutputMidi the main output channel for all midi devices.
+      OutputMidi = 5;
+      // Graph is a special type of node that allows for nesting of
+      // graph objets.
+      Graph = 6;
+      // MasterGain internal type to specify the master gain
+      // this should never be set by a client.
+      MasterGain = 7;
+      // Analyser internal type to specify the spectrum analyser
+      // this should never be set by a client.
+      Analyser = 8;
+    }
+    // id the unique identifies for this node,
+    // this is generated by the user could be human readable
+    // must be unique per graph
+    string id = 1;
+    // type the selected type for this node
+    Type type = 2;
+    // instance the plugin instance if appliciable.
+    Plugin instance = 3;
+    // The gui data for this node.
+    GUIData guiData = 4;
+  }
+  // Connection describes a connection from one node
+  // in the graph to another.
+  message Connection {
+    // from the output port from a node.
+    Port from = 1;
+    // to the input port to a node.
+    Port to = 2;
+  }
+  // Port describes either an input or output
+  // channel for a node connection in the graph.
+  message Port {
+    // nodeId the Node.id of the node this port is on.
+    string nodeId = 1;
+    // channel the channel to use for this node.
+    int32 channel = 2;
+    // isMidi set to true if this port refers to a
+    // midi node.
+    bool isMidi = 3;
+  }
+  // id is the unique id for this graph
+  string id = 1;
+  // nodes the list of nodes to add to the graph.
+  repeated Node nodes = 2;
+  // connections the list of connections for the graph.
+  repeated Connection connections = 3;
+  // guiData for the graph itself.
+  GUIData guiData = 4;
+}
+
+// ChannelsNeeded
+message ChannelsNeeded {
+  // inputs the number of inputs to initialize our device
+  // with. Usually set to 2.
+  int32 inputs = 1;
+  // outputs the number of outputs to initialzie our device
+  // with. Usually set to 2.
+  int32 outputs = 2;
+}
+
+// StartRequest
+message StartRequest {
+  // needed is used during initialization of
+  // our device, it's used to indicate to the device
+  // manager how many input and output channels we
+  // want.
+  ChannelsNeeded needed = 1;
+}
+
+// StartResponse
+message StartResponse {
+  // error if any from attempting to start the device.
+  Error error = 1;
+}
+
+// AudioDeviceFilter
+message AudioDeviceFilter {
+  // IoFilterType describes
+  enum IoFilterType {
+    // UNIMPLEMENTED the default value.
+    UNIMPLEMENTED = 0;
+    // INPUT
+    INPUT = 1;
+    // OUTPUT
+    OUTPUT = 2;
+  }
+  // type describes the types of audio devices to return
+  // e.g. ASIO, DIRECTAUDIO, etc.
+  string type = 1;
+  // name filters for audio devices that matches this name exactly.
+  string name = 2;
+  // io the types of io to return.
+  IoFilterType io = 3;
+}
+
+// ListAudioDevicesRequest
+message ListAudioDevicesRequest {
+  // filter filters the results before returning
+  // if left blank will return all audio devices
+  // attched to the system.
+  AudioDeviceFilter filter = 1;
+}
+
+// ListAudioDevicesResponse
+message ListAudioDevicesResponse {
+  // The list of audio devices available to the system.
+  repeated Device devices = 1;
+}
+
+message ListPluginsResponse {
+  // The list of plugin avilable to the system.
+  repeated Plugin plugins = 1;
+}
+
+message DescribePluginRequest {
+  // The name of the plugin we want to describe.
+  string name = 1;
+}
+message DescribePluginResponse {
+  // The plugin information.
+  Plugin plugin = 1;
+}
+
+message SetAudioDeviceRequest {
+  // The output device to set
+  // only the name and type field are
+  // required on the device.
+  Device output = 1;
+  // The input device to set
+  // only the name and type field are
+  // required.
+  Device input = 2;
+}
+message SetAudioDeviceResponse {
+  // The error if any that occured while
+  // trying to set the audio device.
+  Error error = 1;
+}
+
+message CurrentAudioDeviceResponse {
+  // The currently set audio device.
+  Device device = 1;
+}
+
+// Plugin describes an audio plugin
+// these are used by the Graph.
+message Plugin {
+  // Parameter holds values for a given plugin.
+  message Parameter {
+    // The name of the plugin parameter
+    string name = 1;
+    // The value to set this parameter to.
+    float value = 2;
+    // The default value for this given parameter.
+    float defaultValue = 3;
+    // The label for the parameter.
+    string label = 4;
+    //
+    int32 numSteps = 5;
+    //
+    bool isDiscrete = 6;
+    //
+    bool isBoolean = 7;
+    //
+    bool isOrientationInverted = 8;
+    //
+    bool isAutomatable = 9;
+    //
+    bool isMetaParameter = 10;
+  }
+  // The name of this plugin.
+  string name = 1;
+  // The long form name of this plugin.
+  string descriptiveName = 2;
+  //  The plug-in format, e.g. "VST", "AudioUnit", etc.
+  string pluginFormatName = 3;
+  // A category, such as "Dynamics", "Reverbs", etc.
+  string category = 4;
+  // The name of the manufacturer of this plugin.
+  string manufacturerName = 5;
+  // The version of this plugin.
+  string version = 6;
+  // Either the file containing the plug-in module, or some other unique way
+  // of identifying it.
+  string fileOrIdentifier = 7;
+  // A unique identifier for a given instance of
+  // this plugin.
+  int32 id = 8;
+  // True if the plug-in identifies itself as a synthesiser
+  bool isInstrument = 9;
+  // The number of avilable input channels this
+  // plugin has.
+  int32 numInputChannels = 10;
+  // The number of avilable output channels this
+  // plugin has.
+  int32 numOutputChannels = 11;
+  // True if the plug-in is part of a multi-type container, e.g. a VST Shell
+  bool hasSharedContainer = 12;
+  // acceptsMidi true if this plugin accepts midi input
+  bool acceptsMidi = 13;
+  // producesMidi true if this produces midi
+  bool producesMidi = 14;
+  // state the current state of the plugin base64 encoded
+  string state = 15;
+  // List of parameters for this plugin.
+  repeated Parameter parameters = 16;
+}
+
+// Device describes an audio device.
+message Device {
+  // IO
+  enum IO {
+    // UNIMPLEMENTED
+    UNIMPLEMENTED = 0;
+    // OUTPUT
+    OUTPUT = 1;
+    // INPUT
+    INPUT = 2;
+  }
+  // This will be something like "DirectSound", "ASIO", "CoreAudio", "ALSA",
+  // etc.
+  string type = 1;
+  // The name of the audio device.
+  string name = 2;
+  // The buffer size of the device.
+  int32 defaultBufferSize = 3;
+  // The sample rate for this device.
+  int32 sampleRate = 4;
+  // The buffer size for this device.
+  int32 bufferSize = 5;
+  // The devices io i.e. INPUT/OUTPUT
+  IO io = 6;
+  // The names of all of the output channels
+  // this device has.
+  repeated string outputChannelNames = 7;
+  // The names of all the input channels
+  // this device has.
+  repeated string inputChannelNames = 8;
+  // List of all the sample rates this device
+  // supports.
+  repeated double sampleRates = 9;
+  // The list of all the buffer sizes this device
+  // supports
+  repeated int32 bufferSizes = 10;
+}
+
+// Generic error message
+message Error {
+  // reason
+  string reason = 1;
+}
+
+// CurrentAudioDeviceRequest
+message CurrentAudioDeviceRequest {}
+
+// ListPluginsRequest
+message ListPluginsRequest {}
+
+// SetPluginParameterResponse
+message SetPluginParameterResponse {}
+
+// ListMidiDevicesRequest
+message ListMidiDevicesRequest {}
+
+// ToggleMidiDeviceResponse
+message ToggleMidiDeviceResponse {}
+
+// AddMidiDeviceResponse
+message AddMidiDeviceResponse {}
+
+// ListGraphsRequest
+message ListGraphsRequest {}
+
+// EnableGraphResponse
+message EnableGraphResponse {}
+
+// SpectrumAnalyserRequest
+message SpectrumAnalyserRequest {}
+
+// AddNodeResponse
+message AddNodeResponse {}
+
+// DeleteNodeResponse
+message DeleteNodeResponse {}
+
+// AddConnectionResponse
+message AddConnectionResponse {}
+
+// DeleteConnectionResponse
+message DeleteConnectionResponse {}
+
+// GetCurrentGraphRequest
+message GetCurrentGraphRequest {}
+
+// StopGraphRequest
+message StopGraphRequest {}
+
+// StopGraphResponse
+message StopGraphResponse {}
