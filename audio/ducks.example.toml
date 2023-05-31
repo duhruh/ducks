@@ -1,0 +1,9 @@
+[server]
+host = "0.0.0.0:50051"
+
+[plugin]
+directory = "C:\\Program Files\\Steinberg\\VstPlugins\\ReaPlugs\\"
+extension = ".dll"
+
+[log]
+level = "debug"

@@ -1,0 +1,40 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ducks
+  namespace: ducks
+  labels:
+    app: ducks
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ducks
+  template:
+    metadata:
+      name: ducks
+      labels:
+        app: ducks
+      annotations:
+        autocert.step.sm/name: ducks.ducks.svc.cluster.local
+    spec:
+      containers:
+        - name: ducks
+          image: duhruh/ducks:latest
+          imagePullPolicy: Always
+          volumeMounts:
+            - name: config
+              mountPath: /app/config
+          args:
+            - --config=/app/config/ducks.toml
+          ports:
+            - name: http
+              containerPort: 8081
+            - name: grpc
+              containerPort: 8080
+      volumes:
+        - name: config
+          configMap:
+            name: ducks-config
+      imagePullSecrets:
+        - name: regcred

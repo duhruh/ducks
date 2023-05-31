@@ -1,0 +1,24 @@
+grpc_cli -json_output call localhost:8080 proto.v1.auth.Auth.CreateUser "user: { email: 'd@duhruh.me', username: 'duhruh', password: 'secret'}"
+grpc_cli -json_output call localhost:8080 proto.v1.auth.Auth.LoginUser "user: { email: 'd@duhruh.me', password: 'secret'}"
+
+
+grpc_cli -json_output call localhost:8080 proto.v1.storage.GraphStorage.CreateGraph "graph: { name: 'banger', graph: { id: 'banger' nodes: { id: 'in', type: 2 }, nodes: { id: 'out', type: 3}, connections: { from: { nodeId: 'in', channel: 0 }, to:{ nodeId: 'out', channel: 0, } },  connections: { from: { nodeId: 'in', channel: 1 }, to:{ nodeId: 'out', channel: 1 } } }}"
+
+
+-metadata "authorization:key"
+graph: {
+     name: 'banger', 
+     graph: { 
+         id: 'banger' 
+         nodes: { id: 'in', type: InputAudio }, 
+         nodes: { id: 'out', type: OuputAudio}, 
+         connections: { 
+             from: { nodeId: 'in', channel: 0 }, 
+            to:{ nodeId: 'out', channel: 0, } 
+        },  
+         connections: { 
+             from: { nodeId: 'in', channel: 1 }, 
+            to:{ nodeId: 'out', channel: 1 } 
+        } 
+    }
+}

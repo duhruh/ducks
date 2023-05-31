@@ -1,0 +1,41 @@
+kind: pipeline
+type: kubernetes
+name: default
+
+steps:
+  - name: test
+    image: golang:1.17.2
+    commands:
+    - "apt-get update && apt-get install unzip"
+    - "go generate ./protoc"
+    - "cd tools"
+    - "go generate"
+    - "cd .."
+    - "go generate ./protodeps" 
+    - "go generate ./proto/v1"
+    - "go vet -json ./... | tee vet-report.out"
+    - "go test -v ./... --cover -json -coverprofile=coverage.out | tee test-report.out"
+  - name: sonarqube
+    image: sonarsource/sonar-scanner-cli
+    environment:
+      SONAR_HOST_URL: 
+        from_secret: SONAR_HOST_URL
+      SONAR_LOGIN:
+        from_secret: SONAR_LOGIN
+      SONAR_PROJECT_BASE_DIR: /drone/src
+    commands:
+      - "sonar-scanner -Dsonar.projectKey=ducks.backend -Dsonar.sources=. -Dsonar.host.url=$${SONAR_HOST_URL} -Dsonar.login=$${SONAR_LOGIN}"
+  - name: docker
+    image: plugins/docker
+    settings:
+      repo: registry:443/ducks/backend
+      registry: registry:443
+      auto_tag: true
+      username:
+        from_secret: harbor_username
+      password:
+        from_secret: harbor_password
+      build_args:
+        - GIT_COMMIT=${DRONE_COMMIT_SHA}
+        - BUILD_TIME=${DRONE_BUILD_CREATED}
+        - VERSION=${DRONE_TAG}

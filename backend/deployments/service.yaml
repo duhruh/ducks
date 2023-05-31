@@ -1,0 +1,20 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: ducks
+  namespace: ducks
+  labels:
+    app: ducks
+spec:
+  publishNotReadyAddresses: true
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      nodePort: null
+    - name: grpc
+      port: 8080
+      targetPort: grpc
+      nodePort: null
+  selector:
+    app: ducks

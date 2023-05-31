@@ -1,0 +1,82 @@
+# [server]
+# host = "0.0.0.0:50051"
+
+# [plugin]
+# directory = "C:\\Program Files\\Steinberg\\VstPlugins\\"
+# extension = ".dll"
+
+# [log]
+# level = "debug"
+
+[log]
+level = "debug"
+
+[jwt]
+secret = "secret"
+expiry = "24h"
+
+[grpc]
+address = ":8080"
+enable_tls = false
+
+hostname = "localhost"
+
+[[grpc.services.auth]]
+method = "LoginUser"
+roles = ["all"]
+[[grpc.services.auth]]
+method = "CreateUser"
+roles = ["all"]
+[[grpc.services.auth]]
+method = "DeleteUser"
+roles = ["user"]
+[[grpc.services.auth]]
+method = "UpdateUser"
+roles = ["user"]
+[[grpc.services.auth]]
+method = "GetUser"
+roles = ["user"]
+
+[[grpc.services.graph]]
+method = "CreateGraph"
+roles = ["user"]
+[[grpc.services.graph]]
+method = "ReadGraph"
+roles = ["user"]
+[[grpc.services.graph]]
+method = "UpdateGraph"
+roles = ["user"]
+[[grpc.services.graph]]
+method = "DeleteGraph"
+roles = ["user"]
+[[grpc.services.graph]]
+method = "ListGraphs"
+roles = ["user"]
+[[grpc.services.graph]]
+method = "ListFavoriteGraphs"
+roles = ["user"]
+[[grpc.services.graph]]
+method = "FavoriteGraph"
+roles = ["user"]
+[[grpc.services.graph]]
+method = "UnFavoriteGraph"
+roles = ["user"]
+
+[[grpc.services.reflection]]
+method = "ServerReflectionInfo"
+roles = ["all"]
+
+[gateway]
+address = ":8081"
+enable_tls = false
+backend_address = "localhost:8080"
+
+[database]
+engine = "postgres"
+name = "ducks"
+user = "ducks"
+password = "secret"
+port = 5432
+host = "db"
+ssl_mode = "disable"
+timezone = "America/Los_Angeles"

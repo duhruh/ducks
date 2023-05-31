@@ -1,0 +1,21 @@
+apiVersion: traefik.containo.us/v1alpha1
+kind: IngressRoute
+metadata:
+  name: ducks
+  namespace: ducks
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - match: Host(`auth.dev.ducksapp.dev`)
+      kind: Rule
+      services:
+        - name: ducks
+          port: 80
+    - match: Host(`graph.dev.ducksapp.dev`)
+      kind: Rule
+      services:
+        - name: ducks
+          port: 80
+  tls:
+    certResolver: letsencrypt

@@ -1,0 +1,192 @@
+package(
+    default_visibility = ["//visibility:public"],
+)
+
+cc_binary(
+    name = "main",
+    srcs = ["main.cc"],
+    defines = [
+        "JUCE_WEB_BROWSER=0",
+        "JUCE_USE_CURL=0",
+    ],
+    deps = [
+        ":duck_juce",
+        "@juce//:events",
+    ],
+)
+
+cc_library(
+    name = "config",
+    srcs = ["config.cc"],
+    hdrs = ["config.h"],
+    deps = [
+        "@toml11",
+    ],
+)
+
+cc_library(
+    name = "editor_thread",
+    srcs = ["editor_thread.cc"],
+    hdrs = ["editor_thread.h"],
+    deps = [
+        ":plugin_window",
+        "//proto/v1/audio:audio_cc_grpc",
+        "//proto/v1/audio:audio_cc_proto",
+        "@juce//:audio_processors",
+        "@juce//:core",
+        "@juce//:gui_basics",
+        "@spdlog",
+    ],
+)
+
+cc_library(
+    name = "gain_processor",
+    srcs = ["gain_processor.cc"],
+    hdrs = ["gain_processor.h"],
+    deps = [
+        "@juce//:audio_processors",
+    ],
+)
+
+cc_library(
+    name = "grpc_audio_streamable",
+    srcs = ["grpc_audio_streamable.cc"],
+    hdrs = ["grpc_audio_streamable.h"],
+    deps = [],
+)
+
+cc_library(
+    name = "grpc_audio_streamer",
+    srcs = ["grpc_audio_streamer.cc"],
+    hdrs = ["grpc_audio_streamer.h"],
+    deps = [],
+)
+
+cc_library(
+    name = "grpc_spectrum_analyser_streamer",
+    srcs = ["grpc_spectrum_analyser_streamer.cc"],
+    hdrs = ["grpc_spectrum_analyser_streamer.h"],
+    deps = [
+        ":grpc_audio_streamer",
+        ":spectrum_analyser_slicer",
+        "//proto/v1/audio:audio_cc_grpc",
+        "@com_github_grpc_grpc//:grpc++",
+    ],
+)
+
+cc_library(
+    name = "grpc_thread",
+    srcs = ["grpc_thread.cc"],
+    hdrs = ["grpc_thread.h"],
+    deps = [
+        ":ducks",
+        ":ducks_server",
+        "@com_github_grpc_grpc//:grpc++",
+        "@com_github_grpc_grpc//:grpc++_reflection",
+        "@juce//:core",
+        "@juce//:events",
+        "@spdlog",
+    ],
+)
+
+cc_library(
+    name = "plugin_window",
+    srcs = ["plugin_window.cc"],
+    hdrs = ["plugin_window.h"],
+    deps = [
+        "//proto/v1/audio:audio_cc_grpc",
+        "//proto/v1/audio:audio_cc_proto",
+        "@juce//:audio_processors",
+        "@juce//:core",
+        "@juce//:gui_basics",
+        "@spdlog",
+    ],
+)
+
+cc_library(
+    name = "spectrum_analyser_processor",
+    srcs = ["spectrum_analyser_processor.cc"],
+    hdrs = ["spectrum_analyser_processor.h"],
+    deps = [
+        ":spectrum_analyser_slicer",
+        "@juce//:audio_processors",
+    ],
+)
+
+cc_library(
+    name = "utils",
+    hdrs = ["utils.h"],
+)
+
+cc_library(
+    name = "spectrum_analyser_slicer",
+    srcs = ["spectrum_analyser_slicer.cc"],
+    hdrs = ["spectrum_analyser_slicer.h"],
+    deps = [
+        ":grpc_audio_streamable",
+        ":grpc_audio_streamer",
+        "//proto/v1/audio:audio_cc_grpc",
+        "@com_github_grpc_grpc//:grpc++",
+        "@juce//:core",
+        "@juce//:dsp",
+    ],
+)
+
+cc_library(
+    name = "duck_juce",
+    srcs = ["duck_juce.cc"],
+    hdrs = ["duck_juce.h"],
+    deps = [
+        ":config",
+        ":ducks_server",
+        ":grpc_thread",
+        ":utils",
+        "@com_github_grpc_grpc//:grpc++",
+        "@com_github_grpc_grpc//:grpc++_reflection",
+        "@juce//:core",
+        "@juce//:events",
+        "@juce//:gui_basics",
+        "@spdlog",
+    ],
+)
+
+cc_library(
+    name = "ducks_server",
+    srcs = ["ducks_server.cc"],
+    hdrs = ["ducks_server.h"],
+    deps = [
+        ":config",
+        ":ducks",
+        ":editor_thread",
+        ":grpc_spectrum_analyser_streamer",
+        ":plugin_window",
+        ":utils",
+        "//proto/v1/audio:audio_cc_grpc",
+        "//proto/v1/audio:audio_cc_proto",
+        "@com_github_grpc_grpc//:grpc++",
+        "@juce//:audio_processors",
+        "@spdlog",
+    ],
+)
+
+cc_library(
+    name = "ducks",
+    srcs = ["ducks.cc"],
+    hdrs = ["ducks.h"],
+    deps = [
+        ":config",
+        ":editor_thread",
+        ":gain_processor",
+        ":plugin_window",
+        ":spectrum_analyser_processor",
+        ":spectrum_analyser_slicer",
+        "//proto/v1/audio:audio_cc_grpc",
+        "//proto/v1/audio:audio_cc_proto",
+        "@com_google_protobuf//:protobuf",
+        "@juce//:audio_devices",
+        "@juce//:audio_processors",
+        "@juce//:audio_utils",
+        "@juce//:core",
+        "@spdlog",
+    ],
+)
