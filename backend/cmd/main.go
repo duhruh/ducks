@@ -8,12 +8,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/duhruh/ducks/pkg"
-	"github.com/duhruh/ducks/pkg/auth"
-	"github.com/duhruh/ducks/pkg/config"
-	"github.com/duhruh/ducks/pkg/db"
-	"github.com/duhruh/ducks/pkg/graph"
-	"github.com/duhruh/ducks/pkg/server"
+	"github.com/duhruh/ducks/backend/pkg"
+	"github.com/duhruh/ducks/backend/pkg/auth"
+	"github.com/duhruh/ducks/backend/pkg/config"
+	"github.com/duhruh/ducks/backend/pkg/db"
+	"github.com/duhruh/ducks/backend/pkg/graph"
+	"github.com/duhruh/ducks/backend/pkg/server"
 
 	log "github.com/sirupsen/logrus"
 

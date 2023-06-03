@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"sync"
 
-	"github.com/duhruh/ducks/pkg/config"
-	as "github.com/duhruh/ducks/proto/v1/auth"
-	ps "github.com/duhruh/ducks/proto/v1/graph"
+	"github.com/duhruh/ducks/backend/pkg/config"
+	as "github.com/duhruh/ducks/backend/proto/v1/auth"
+	ps "github.com/duhruh/ducks/backend/proto/v1/graph"
 	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
 	"github.com/rs/cors"
 	log "github.com/sirupsen/logrus"

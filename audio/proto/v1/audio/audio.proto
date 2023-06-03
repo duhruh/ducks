@@ -1,9 +1,9 @@
 
 syntax = "proto3";
 
-package proto.v1.audio;
+package audio.proto.v1.audio;
 
-option go_package = "github.com/duhruh/ducks/proto/v1/audio";
+option go_package = "github.com/duhruh/ducks/audio/proto/v1/audio";
 
 // Ducks service is an abstraction around
 // JUCE concepts to manipluate audio devices.

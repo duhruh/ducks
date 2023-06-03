@@ -1,5 +1,6 @@
 load("@rules_proto//proto:defs.bzl", "proto_library")
-load("@rules_proto_grpc//grpc-gateway:defs.bzl", "gateway_grpc_library", "gateway_openapiv2_compile")
+load("@rules_proto_grpc//grpc-gateway:defs.bzl", "gateway_grpc_library", "gateway_openapiv2_compile") #gateway_grpc_compile
+# load("@io_bazel_rules_go//go:def.bzl", "go_library")
 
 package(
     default_visibility = ["//visibility:public"],
@@ -28,7 +29,7 @@ proto_library(
 
 gateway_grpc_library(
     name = "graph_gateway_grpc",
-    importpath = "github.com/duhruh/ducks/proto/v1/graph",
+    importpath = "github.com/duhruh/ducks/backend/proto/v1/graph",
     protos = [":graph_proto"],
     deps = [
         "//audio/proto/v1/audio:audio_go_proto",
@@ -39,9 +40,21 @@ gateway_openapiv2_compile(
     name = "graph_gateway_grpc_openapi",
     protos = [":graph_proto"],
 )
+
+# gateway_grpc_compile(
+#     name = "graph_gateway_compile", 
+#     protos = [":graph_proto"],
+# )
+
+# go_library(
+#     name = "graph_gateway_grpc_lib",
+#     importpath = "github.com/duhruh/ducks/proto/v1/graph",
+#     srcs = [":graph_gateway_compile"],
+# )
+
 gateway_grpc_library(
     name = "auth_gateway_grpc",
-    importpath = "github.com/duhruh/ducks/proto/v1/auth",
+    importpath = "github.com/duhruh/ducks/backend/proto/v1/auth",
     protos = [":auth_proto"],
     deps = [
         "@com_github_grpc_ecosystem_grpc_gateway//protoc-gen-openapiv2/options:options",

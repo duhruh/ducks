@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/duhruh/ducks/pkg/crypto"
-	"github.com/duhruh/ducks/pkg/models"
+	"github.com/duhruh/ducks/backend/pkg/crypto"
+	"github.com/duhruh/ducks/backend/pkg/models"
 )
 
 func TestJWTManager_Generate(t *testing.T) {

@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/duhruh/ducks/pkg/crypto"
-	as "github.com/duhruh/ducks/proto/v1/auth"
+	"github.com/duhruh/ducks/backend/pkg/crypto"
+	as "github.com/duhruh/ducks/backend/proto/v1/auth"
 	"github.com/golang/protobuf/ptypes"
 	"github.com/google/uuid"
 	"gorm.io/gorm"

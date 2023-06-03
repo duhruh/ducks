@@ -3,7 +3,7 @@
 
 namespace ducks
 {
-    PluginWindow::PluginWindow(juce::AudioProcessorGraph::Node *n, Type t, juce::OwnedArray<PluginWindow> &windowList, proto::v1::audio::AudioProcessorGraph::Node &p, juce::Point<int> pos, grpc::ServerContext *c, grpc::ServerWriter<proto::v1::audio::EditPluginResponse> *w)
+    PluginWindow::PluginWindow(juce::AudioProcessorGraph::Node *n, Type t, juce::OwnedArray<PluginWindow> &windowList, audio::proto::v1::audio::AudioProcessorGraph::Node &p, juce::Point<int> pos, grpc::ServerContext *c, grpc::ServerWriter<audio::proto::v1::audio::EditPluginResponse> *w)
         : DocumentWindow(n->getProcessor()->getName(),
                          juce::LookAndFeel::getDefaultLookAndFeel().findColour(ResizableWindow::backgroundColourId),
                          DocumentWindow::minimiseButton | DocumentWindow::closeButton),
@@ -69,8 +69,8 @@ namespace ducks
         protoNode.mutable_instance()->set_state(str);
 
         // write out to the client
-        proto::v1::audio::EditPluginResponse r;
-        proto::v1::audio::Plugin p;
+        audio::proto::v1::audio::EditPluginResponse r;
+        audio::proto::v1::audio::Plugin p;
         p.CopyFrom(protoNode.instance());
         r.mutable_plugin()->CopyFrom(protoNode.instance());
         r.set_nodeid(protoNode.id());

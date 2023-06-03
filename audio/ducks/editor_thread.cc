@@ -7,7 +7,7 @@
 
 namespace ducks
 {
-    EditorThread::EditorThread(juce::AudioProcessorGraph::Node *n, juce::OwnedArray<PluginWindow> &windowlist, proto::v1::audio::AudioProcessorGraph::Node &p, juce::Point<int> pos, grpc::ServerContext *c, grpc::ServerWriter<proto::v1::audio::EditPluginResponse> *w)
+    EditorThread::EditorThread(juce::AudioProcessorGraph::Node *n, juce::OwnedArray<PluginWindow> &windowlist, audio::proto::v1::audio::AudioProcessorGraph::Node &p, juce::Point<int> pos, grpc::ServerContext *c, grpc::ServerWriter<audio::proto::v1::audio::EditPluginResponse> *w)
         : juce::ThreadPoolJob("Duck Plugin Editor Thread"),
           activeWindowList(windowlist),
           protoNode(p),

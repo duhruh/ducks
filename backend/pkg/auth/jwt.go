@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/duhruh/ducks/pkg/models"
+	"github.com/duhruh/ducks/backend/pkg/models"
 	"github.com/golang-jwt/jwt"
 	"github.com/google/uuid"
 )

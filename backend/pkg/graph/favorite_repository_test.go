@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
-	"github.com/duhruh/ducks/pkg/models"
+	"github.com/duhruh/ducks/backend/pkg/models"
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/uuid"
 	"gorm.io/driver/postgres"

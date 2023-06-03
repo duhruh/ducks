@@ -30,7 +30,7 @@ cc_grpc_library(
 go_proto_library(
     name = "audio_go_proto",
     compilers = ["@io_bazel_rules_go//proto:go_grpc"],
-    importpath = "github.com/duhruh/ducks/proto/v1/audio",
+    importpath = "github.com/duhruh/ducks/audio/proto/v1/audio",
     proto = ":audio_proto",
 )
 

@@ -4,9 +4,9 @@ import (
 	"context"
 	"time"
 
-	"github.com/duhruh/ducks/pkg/auth"
-	"github.com/duhruh/ducks/pkg/models"
-	ps "github.com/duhruh/ducks/proto/v1/graph"
+	"github.com/duhruh/ducks/backend/pkg/auth"
+	"github.com/duhruh/ducks/backend/pkg/models"
+	ps "github.com/duhruh/ducks/backend/proto/v1/graph"
 	"github.com/google/uuid"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"

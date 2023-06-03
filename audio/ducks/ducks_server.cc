@@ -19,8 +19,8 @@ namespace ducks
     {
         this->duck = duck;
     }
-    grpc::Status DucksServiceImpl::Start(grpc::ServerContext *context, const proto::v1::audio::StartRequest *request,
-                                         proto::v1::audio::StartResponse *response)
+    grpc::Status DucksServiceImpl::Start(grpc::ServerContext *context, const audio::proto::v1::audio::StartRequest *request,
+                                         audio::proto::v1::audio::StartResponse *response)
     {
         UNUSED(context);
         UNUSED(response);
@@ -33,7 +33,7 @@ namespace ducks
         return grpc::Status::OK;
     }
 
-    void DucksServiceImpl::populateDevice(ducks::Device device, proto::v1::audio::Device *out, proto::v1::audio::Device::IO io, std::string type)
+    void DucksServiceImpl::populateDevice(ducks::Device device, audio::proto::v1::audio::Device *out, audio::proto::v1::audio::Device::IO io, std::string type)
     {
         out->set_name(device.name.toStdString());
         out->set_defaultbuffersize(device.defaultBufferSize);
@@ -84,10 +84,10 @@ namespace ducks
     }
 
     void DucksServiceImpl::generateAudioDeviceForType(
-        const proto::v1::audio::ListAudioDevicesRequest *request,
-        proto::v1::audio::ListAudioDevicesResponse *response,
+        const audio::proto::v1::audio::ListAudioDevicesRequest *request,
+        audio::proto::v1::audio::ListAudioDevicesResponse *response,
         std::vector<ducks::Device> devices,
-        proto::v1::audio::Device::IO io,
+        audio::proto::v1::audio::Device::IO io,
         std::string type)
     {
         for (auto d : devices)
@@ -101,7 +101,7 @@ namespace ducks
             populateDevice(d, device, io, type);
         }
     }
-    bool DucksServiceImpl::shouldSkipType(const proto::v1::audio::ListAudioDevicesRequest *request, ducks::DeviceType type)
+    bool DucksServiceImpl::shouldSkipType(const audio::proto::v1::audio::ListAudioDevicesRequest *request, ducks::DeviceType type)
     {
         if (!request->has_filter())
         {
@@ -110,7 +110,7 @@ namespace ducks
         return (request->filter().type() != "" && type.name.toStdString() != request->filter().type());
     }
 
-    grpc::Status DucksServiceImpl::ListAudioDevices(grpc::ServerContext *context, const proto::v1::audio::ListAudioDevicesRequest *request, proto::v1::audio::ListAudioDevicesResponse *response)
+    grpc::Status DucksServiceImpl::ListAudioDevices(grpc::ServerContext *context, const audio::proto::v1::audio::ListAudioDevicesRequest *request, audio::proto::v1::audio::ListAudioDevicesResponse *response)
     {
         UNUSED(context);
         // request->filter()
@@ -123,21 +123,21 @@ namespace ducks
                 continue;
             }
 
-            auto both = (request->has_filter() && (request->filter().io() == proto::v1::audio::AudioDeviceFilter::UNIMPLEMENTED));
+            auto both = (request->has_filter() && (request->filter().io() == audio::proto::v1::audio::AudioDeviceFilter::UNIMPLEMENTED));
 
-            if (!request->has_filter() || both || request->filter().io() == proto::v1::audio::AudioDeviceFilter::OUTPUT)
+            if (!request->has_filter() || both || request->filter().io() == audio::proto::v1::audio::AudioDeviceFilter::OUTPUT)
             {
                 generateAudioDeviceForType(request, response,
                                            type.outputs,
-                                           proto::v1::audio::Device::OUTPUT,
+                                           audio::proto::v1::audio::Device::OUTPUT,
                                            type.name.toStdString());
             }
 
-            if (!request->has_filter() || both || request->filter().io() == proto::v1::audio::AudioDeviceFilter::INPUT)
+            if (!request->has_filter() || both || request->filter().io() == audio::proto::v1::audio::AudioDeviceFilter::INPUT)
             {
                 generateAudioDeviceForType(request, response,
                                            type.inputs,
-                                           proto::v1::audio::Device::INPUT,
+                                           audio::proto::v1::audio::Device::INPUT,
                                            type.name.toStdString());
             }
         }
@@ -146,7 +146,7 @@ namespace ducks
         return grpc::Status::OK;
     }
 
-    grpc::Status DucksServiceImpl::ListPlugins(grpc::ServerContext *context, const proto::v1::audio::ListPluginsRequest *request, proto::v1::audio::ListPluginsResponse *response)
+    grpc::Status DucksServiceImpl::ListPlugins(grpc::ServerContext *context, const audio::proto::v1::audio::ListPluginsRequest *request, audio::proto::v1::audio::ListPluginsResponse *response)
     {
         UNUSED(context);
         UNUSED(request);
@@ -161,7 +161,7 @@ namespace ducks
         return grpc::Status::OK;
     }
 
-    void DucksServiceImpl::populatePlugin(proto::v1::audio::Plugin *p, const juce::PluginDescription pd)
+    void DucksServiceImpl::populatePlugin(audio::proto::v1::audio::Plugin *p, const juce::PluginDescription pd)
     {
         p->set_name(pd.name.toStdString());
         p->set_descriptivename(pd.descriptiveName.toStdString());
@@ -177,7 +177,7 @@ namespace ducks
         p->set_hassharedcontainer(pd.hasSharedContainer);
     }
 
-    grpc::Status DucksServiceImpl::DescribePlugin(grpc::ServerContext *context, const proto::v1::audio::DescribePluginRequest *request, proto::v1::audio::DescribePluginResponse *response)
+    grpc::Status DucksServiceImpl::DescribePlugin(grpc::ServerContext *context, const audio::proto::v1::audio::DescribePluginRequest *request, audio::proto::v1::audio::DescribePluginResponse *response)
     {
         UNUSED(context);
         auto name = request->name();
@@ -225,7 +225,7 @@ namespace ducks
         return grpc::Status::OK;
     }
 
-    grpc::Status DucksServiceImpl::SetAudioDevice(grpc::ServerContext *context, const proto::v1::audio::SetAudioDeviceRequest *request, proto::v1::audio::SetAudioDeviceResponse *response)
+    grpc::Status DucksServiceImpl::SetAudioDevice(grpc::ServerContext *context, const audio::proto::v1::audio::SetAudioDeviceRequest *request, audio::proto::v1::audio::SetAudioDeviceResponse *response)
     {
         UNUSED(context);
 
@@ -243,7 +243,7 @@ namespace ducks
         return grpc::Status::OK;
     }
 
-    grpc::Status DucksServiceImpl::CurrentAudioDevice(grpc::ServerContext *context, const proto::v1::audio::CurrentAudioDeviceRequest *request, proto::v1::audio::CurrentAudioDeviceResponse *response)
+    grpc::Status DucksServiceImpl::CurrentAudioDevice(grpc::ServerContext *context, const audio::proto::v1::audio::CurrentAudioDeviceRequest *request, audio::proto::v1::audio::CurrentAudioDeviceResponse *response)
     {
         UNUSED(context);
         UNUSED(request);
@@ -269,7 +269,7 @@ namespace ducks
         }
         return grpc::Status::OK;
     }
-    grpc::Status DucksServiceImpl::CreateGraph(grpc::ServerContext *context, const proto::v1::audio::CreateGraphRequest *request, proto::v1::audio::CreateGraphResponse *response)
+    grpc::Status DucksServiceImpl::CreateGraph(grpc::ServerContext *context, const audio::proto::v1::audio::CreateGraphRequest *request, audio::proto::v1::audio::CreateGraphResponse *response)
     {
         UNUSED(context);
         UNUSED(response);
@@ -277,7 +277,7 @@ namespace ducks
         duck->CreateGraph(graph);
         return grpc::Status::OK;
     }
-    grpc::Status DucksServiceImpl::ListMidiDevices(grpc::ServerContext *context, const proto::v1::audio::ListMidiDevicesRequest *request, proto::v1::audio::ListMidiDevicesResponse *response)
+    grpc::Status DucksServiceImpl::ListMidiDevices(grpc::ServerContext *context, const audio::proto::v1::audio::ListMidiDevicesRequest *request, audio::proto::v1::audio::ListMidiDevicesResponse *response)
     {
         UNUSED(context);
         UNUSED(request);
@@ -293,7 +293,7 @@ namespace ducks
         return grpc::Status::OK;
     }
 
-    grpc::Status DucksServiceImpl::SetPluginParameter(grpc::ServerContext *context, const proto::v1::audio::SetPluginParameterRequest *request, proto::v1::audio::SetPluginParameterResponse *response)
+    grpc::Status DucksServiceImpl::SetPluginParameter(grpc::ServerContext *context, const audio::proto::v1::audio::SetPluginParameterRequest *request, audio::proto::v1::audio::SetPluginParameterResponse *response)
     {
         UNUSED(context);
         UNUSED(response);
@@ -305,7 +305,7 @@ namespace ducks
         return grpc::Status::OK;
     }
 
-    grpc::Status DucksServiceImpl::AddMidiDevice(grpc::ServerContext *context, const proto::v1::audio::AddMidiDeviceRequest *request, proto::v1::audio::AddMidiDeviceResponse *response)
+    grpc::Status DucksServiceImpl::AddMidiDevice(grpc::ServerContext *context, const audio::proto::v1::audio::AddMidiDeviceRequest *request, audio::proto::v1::audio::AddMidiDeviceResponse *response)
     {
         UNUSED(context);
         UNUSED(response);
@@ -314,7 +314,7 @@ namespace ducks
 
         return grpc::Status::OK;
     }
-    grpc::Status DucksServiceImpl::ToggleMidiDevice(grpc::ServerContext *context, const proto::v1::audio::ToggleMidiDeviceRequest *request, proto::v1::audio::ToggleMidiDeviceResponse *response)
+    grpc::Status DucksServiceImpl::ToggleMidiDevice(grpc::ServerContext *context, const audio::proto::v1::audio::ToggleMidiDeviceRequest *request, audio::proto::v1::audio::ToggleMidiDeviceResponse *response)
     {
         UNUSED(context);
         UNUSED(response);
@@ -324,7 +324,7 @@ namespace ducks
         return grpc::Status::OK;
     }
 
-    grpc::Status DucksServiceImpl::ListGraphs(grpc::ServerContext *context, const proto::v1::audio::ListGraphsRequest *request, proto::v1::audio::ListGraphsResponse *response)
+    grpc::Status DucksServiceImpl::ListGraphs(grpc::ServerContext *context, const audio::proto::v1::audio::ListGraphsRequest *request, audio::proto::v1::audio::ListGraphsResponse *response)
     {
         UNUSED(context);
         UNUSED(request);
@@ -336,7 +336,7 @@ namespace ducks
         return grpc::Status::OK;
     }
 
-    grpc::Status DucksServiceImpl::EnableGraph(grpc::ServerContext *context, const proto::v1::audio::EnableGraphRequest *request, proto::v1::audio::EnableGraphResponse *response)
+    grpc::Status DucksServiceImpl::EnableGraph(grpc::ServerContext *context, const audio::proto::v1::audio::EnableGraphRequest *request, audio::proto::v1::audio::EnableGraphResponse *response)
     {
         UNUSED(context);
         UNUSED(response);
@@ -346,7 +346,7 @@ namespace ducks
         return grpc::Status::OK;
     }
 
-    grpc::Status DucksServiceImpl::SpectrumAnalyser(grpc::ServerContext *context, const proto::v1::audio::SpectrumAnalyserRequest *request, grpc::ServerWriter<proto::v1::audio::SpectrumAnalyserResponse> *writer)
+    grpc::Status DucksServiceImpl::SpectrumAnalyser(grpc::ServerContext *context, const audio::proto::v1::audio::SpectrumAnalyserRequest *request, grpc::ServerWriter<audio::proto::v1::audio::SpectrumAnalyserResponse> *writer)
     {
         UNUSED(request);
 
@@ -367,7 +367,7 @@ namespace ducks
         return grpc::Status::OK;
     }
 
-    grpc::Status DucksServiceImpl::EditPlugin(grpc::ServerContext *context, const proto::v1::audio::EditPluginRequest *request, grpc::ServerWriter<proto::v1::audio::EditPluginResponse> *writer)
+    grpc::Status DucksServiceImpl::EditPlugin(grpc::ServerContext *context, const audio::proto::v1::audio::EditPluginRequest *request, grpc::ServerWriter<audio::proto::v1::audio::EditPluginResponse> *writer)
     {
         // UNUSED(context);
         // UNUSED(response);
@@ -381,14 +381,14 @@ namespace ducks
 
         return grpc::Status::OK;
     }
-    grpc::Status DucksServiceImpl::GetCurrentGraph(grpc::ServerContext *context, const proto::v1::audio::GetCurrentGraphRequest *request, proto::v1::audio::GetCurrentGraphResponse *response)
+    grpc::Status DucksServiceImpl::GetCurrentGraph(grpc::ServerContext *context, const audio::proto::v1::audio::GetCurrentGraphRequest *request, audio::proto::v1::audio::GetCurrentGraphResponse *response)
     {
         UNUSED(context);
         auto graph = response->mutable_graph();
         duck->GetCurrentGraph(graph);
         return grpc::Status::OK;
     }
-    grpc::Status DucksServiceImpl::AddNode(grpc::ServerContext *context, const proto::v1::audio::AddNodeRequest *request, proto::v1::audio::AddNodeResponse *response)
+    grpc::Status DucksServiceImpl::AddNode(grpc::ServerContext *context, const audio::proto::v1::audio::AddNodeRequest *request, audio::proto::v1::audio::AddNodeResponse *response)
     {
         UNUSED(context);
         UNUSED(response);
@@ -396,28 +396,28 @@ namespace ducks
         duck->AddNode(request->graph().id(), request->node());
         return grpc::Status::OK;
     }
-    grpc::Status DucksServiceImpl::DeleteNode(grpc::ServerContext *context, const proto::v1::audio::DeleteNodeRequest *request, proto::v1::audio::DeleteNodeResponse *response)
+    grpc::Status DucksServiceImpl::DeleteNode(grpc::ServerContext *context, const audio::proto::v1::audio::DeleteNodeRequest *request, audio::proto::v1::audio::DeleteNodeResponse *response)
     {
         UNUSED(context);
         UNUSED(response);
         duck->DeleteNode(request->graph().id(), request->node());
         return grpc::Status::OK;
     }
-    grpc::Status DucksServiceImpl::AddConnection(grpc::ServerContext *context, const proto::v1::audio::AddConnectionRequest *request, proto::v1::audio::AddConnectionResponse *response)
+    grpc::Status DucksServiceImpl::AddConnection(grpc::ServerContext *context, const audio::proto::v1::audio::AddConnectionRequest *request, audio::proto::v1::audio::AddConnectionResponse *response)
     {
         UNUSED(context);
         UNUSED(response);
         duck->AddConnection(request->graph().id(), request->connection());
         return grpc::Status::OK;
     }
-    grpc::Status DucksServiceImpl::DeleteConnection(grpc::ServerContext *context, const proto::v1::audio::DeleteConnectionRequest *request, proto::v1::audio::DeleteConnectionResponse *response)
+    grpc::Status DucksServiceImpl::DeleteConnection(grpc::ServerContext *context, const audio::proto::v1::audio::DeleteConnectionRequest *request, audio::proto::v1::audio::DeleteConnectionResponse *response)
     {
         UNUSED(context);
         UNUSED(response);
         duck->DeleteConnection(request->graph().id(), request->connection());
         return grpc::Status::OK;
     }
-    grpc::Status DucksServiceImpl::StopGraph(grpc::ServerContext *context, const proto::v1::audio::StopGraphRequest *request, proto::v1::audio::StopGraphResponse *response)
+    grpc::Status DucksServiceImpl::StopGraph(grpc::ServerContext *context, const audio::proto::v1::audio::StopGraphRequest *request, audio::proto::v1::audio::StopGraphResponse *response)
     {
         UNUSED(context);
         UNUSED(response);

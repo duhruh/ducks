@@ -40,7 +40,7 @@ go_library(
         "role_permissions.go",
         "server.go",
     ],
-    importpath = "github.com/duhruh/ducks/pkg/auth",
+    importpath = "github.com/duhruh/ducks/backend/pkg/auth",
     visibility = ["//visibility:public"],
     deps = [
         "//backend/pkg/db:db",
