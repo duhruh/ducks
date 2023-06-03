@@ -4,7 +4,7 @@ package proto.v1.graph;
 
 option go_package = "github.com/duhruh/ducks/proto/v1/graph";
 
-import "proto/v1/audio/audio.proto";
+import "audio/proto/v1/audio/audio.proto";
 import "google/protobuf/timestamp.proto";
 import "google/api/annotations.proto";
 import "protoc-gen-openapiv2/options/annotations.proto";
