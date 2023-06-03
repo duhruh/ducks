@@ -1,8 +1,0 @@
-load("@io_bazel_rules_go//go:def.bzl", "go_library")
-
-go_library(
-    name = "protoc",
-    srcs = ["generate.go"],
-    importpath = "github.com/duhruh/ducks/backend/protoc",
-    visibility = ["//visibility:public"],
-)
