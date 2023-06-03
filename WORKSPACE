@@ -64,3 +64,7 @@ switched_rules_by_language(
     grpc = True,
     python = True,
 )
+
+load("@hedron_compile_commands//:workspace_setup.bzl", "hedron_compile_commands_setup")
+
+hedron_compile_commands_setup()
