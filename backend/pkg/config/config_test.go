@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/bazelbuild/rules_go/go/tools/bazel"
 	"github.com/sirupsen/logrus"
 )
 
@@ -46,6 +47,11 @@ func TestConfig_LoadFromString(t *testing.T) {
 }
 
 func TestConfig_LoadFromFile(t *testing.T) {
+	v := "backend/test/data/config.toml"
+	path, err := bazel.Runfile(v)
+	if err != nil {
+		t.Fatalf("Could not find runfile %v: %v", v, err)
+	}
 	type args struct {
 		path string
 	}
@@ -59,7 +65,7 @@ func TestConfig_LoadFromFile(t *testing.T) {
 			name: "loads from file",
 			c:    &Config{},
 			args: args{
-				path: "../../test/data/config.toml",
+				path: path,
 			},
 			wantErr: false,
 		},
@@ -82,6 +88,12 @@ func TestConfig_LoadFromFile(t *testing.T) {
 }
 
 func TestNewConfig(t *testing.T) {
+	v := "backend/test/data/config.toml"
+	path, err := bazel.Runfile(v)
+	if err != nil {
+		t.Fatalf("Could not find runfile %v: %v", v, err)
+	}
+
 	type args struct {
 		path string
 	}
@@ -94,7 +106,7 @@ func TestNewConfig(t *testing.T) {
 		{
 			name: "generates a config from a file",
 			args: args{
-				path: "../../test/data/config.toml",
+				path: path,
 			},
 			want: &Config{
 				Log: logConfig{
