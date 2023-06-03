@@ -12,6 +12,7 @@
 		  "gopls": {
 			"formatting.local": "github.com/duhruh/ducks"
 		},
-		"go.gopath": "${workspaceFolder}\\bazel-bin\\gopath"
+		"go.gopath": "${workspaceFolder}\\bazel-bin\\gopath",
+		"C_Cpp.default.compileCommands": "${workspaceFolder}/compile_commands.json"
 	}
 }

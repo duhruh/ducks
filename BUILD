@@ -6,7 +6,7 @@
 
 
 load("@io_bazel_rules_go//go:def.bzl", "go_path")
-
+load("@hedron_compile_commands//:refresh_compile_commands.bzl", "refresh_compile_commands")
 
 go_path(
     name = "gopath",
@@ -38,21 +38,30 @@ go_path(
         # "//backend/proto/v1:graph_gateway_grpc_openapi",
         # "//backend/proto/v1:graph_gateway_grpc_pb",
         "//backend/test:test",
-
-        # "//pkg/sentry/kernel/memevent",
-        # "//pkg/tcpip/adapters/gonet",
-        # "//pkg/tcpip/faketime",
-        # "//pkg/tcpip/link/channel",
-        # "//pkg/tcpip/link/ethernet",
-        # "//pkg/tcpip/link/muxed",
-        # "//pkg/tcpip/link/pipe",
-        # "//pkg/tcpip/link/sharedmem",
-        # "//pkg/tcpip/link/sharedmem/pipe",
-        # "//pkg/tcpip/link/sharedmem/queue",
-        # "//pkg/tcpip/link/tun",
-        # "//pkg/tcpip/link/waitable",
-        # "//pkg/tcpip/sample/tun_tcp_connect",
-        # "//pkg/tcpip/sample/tun_tcp_echo",
-        # "//pkg/tcpip/transport/tcpconntrack",
     ],
+)
+
+refresh_compile_commands(
+    name = "refresh_compile_commands",
+    exclude_external_sources = True,
+    exclude_headers = "external",
+    targets = {
+        "//audio/ducks:config": "",
+        "//audio/ducks:duck_juce": "",
+        "//audio/ducks:ducks": "",
+        "//audio/ducks:ducks_server": "",
+        "//audio/ducks:editor_thread": "",
+        "//audio/ducks:gain_processor": "",
+        "//audio/ducks:grpc_audio_streamable": "",
+        "//audio/ducks:grpc_audio_streamer": "",
+        "//audio/ducks:grpc_spectrum_analyser_streamer": "",
+        "//audio/ducks:grpc_thread": "",
+        "//audio/ducks:main": "",
+        "//audio/ducks:plugin_window": "",
+        "//audio/ducks:spectrum_analyser_processor": "",
+        "//audio/ducks:spectrum_analyser_slicer": "",
+        "//audio/ducks:utils": "",
+        "//audio/proto/v1/audio:audio_cc_grpc": "", 
+        "//audio/proto/v1/audio:audio_cc_proto": "", 
+    },
 )
