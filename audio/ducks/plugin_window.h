@@ -23,7 +23,7 @@ namespace ducks
             numTypes
         };
 
-        PluginWindow(juce::AudioProcessorGraph::Node *n, Type t, juce::OwnedArray<PluginWindow> &windowList, proto::v1::audio::AudioProcessorGraph::Node &p, juce::Point<int> pos, grpc::ServerContext *c, grpc::ServerWriter<proto::v1::audio::EditPluginResponse> *w);
+        PluginWindow(juce::AudioProcessorGraph::Node *n, Type t, juce::OwnedArray<PluginWindow> &windowList, audio::proto::v1::audio::AudioProcessorGraph::Node &p, juce::Point<int> pos, grpc::ServerContext *c, grpc::ServerWriter<audio::proto::v1::audio::EditPluginResponse> *w);
 
         ~PluginWindow() override;
 
@@ -42,10 +42,10 @@ namespace ducks
 
     private:
         juce::LookAndFeel_V4 lf;
-        proto::v1::audio::AudioProcessorGraph::Node &protoNode;
+        audio::proto::v1::audio::AudioProcessorGraph::Node &protoNode;
         juce::Point<int> defaultPosition;
         grpc::ServerContext *context;
-        grpc::ServerWriter<proto::v1::audio::EditPluginResponse> *writer;
+        grpc::ServerWriter<audio::proto::v1::audio::EditPluginResponse> *writer;
 
         float getDesktopScaleFactor() const override;
 

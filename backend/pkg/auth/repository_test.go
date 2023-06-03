@@ -7,8 +7,8 @@ import (
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/brianvoe/gofakeit/v6"
-	"github.com/duhruh/ducks/pkg/crypto"
-	"github.com/duhruh/ducks/pkg/models"
+	"github.com/duhruh/ducks/backend/pkg/crypto"
+	"github.com/duhruh/ducks/backend/pkg/models"
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
 	"github.com/google/uuid"

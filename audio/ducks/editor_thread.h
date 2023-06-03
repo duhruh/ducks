@@ -16,13 +16,13 @@ namespace ducks
     private:
         juce::OwnedArray<PluginWindow> &activeWindowList;
         juce::AudioProcessorGraph::Node *node;
-        proto::v1::audio::AudioProcessorGraph::Node &protoNode;
+        audio::proto::v1::audio::AudioProcessorGraph::Node &protoNode;
         juce::Point<int> defaultPosition;
         grpc::ServerContext *context;
-        grpc::ServerWriter<proto::v1::audio::EditPluginResponse> *writer;
+        grpc::ServerWriter<audio::proto::v1::audio::EditPluginResponse> *writer;
 
     public:
-        EditorThread(juce::AudioProcessorGraph::Node *n, juce::OwnedArray<PluginWindow> &windowlist, proto::v1::audio::AudioProcessorGraph::Node &p, juce::Point<int> pos, grpc::ServerContext *c, grpc::ServerWriter<proto::v1::audio::EditPluginResponse> *w);
+        EditorThread(juce::AudioProcessorGraph::Node *n, juce::OwnedArray<PluginWindow> &windowlist, audio::proto::v1::audio::AudioProcessorGraph::Node &p, juce::Point<int> pos, grpc::ServerContext *c, grpc::ServerWriter<audio::proto::v1::audio::EditPluginResponse> *w);
         ~EditorThread();
         juce::ThreadPoolJob::JobStatus runJob() override;
         void showMyWindow();

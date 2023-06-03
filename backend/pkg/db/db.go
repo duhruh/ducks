@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/duhruh/ducks/pkg/models"
+	"github.com/duhruh/ducks/backend/pkg/models"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 )

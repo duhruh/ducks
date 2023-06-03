@@ -233,25 +233,25 @@ namespace ducks
         return device;
     }
 
-    std::unique_ptr<juce::AudioProcessor> Ducks::GenerateGraphNode(const proto::v1::audio::AudioProcessorGraph::Node node)
+    std::unique_ptr<juce::AudioProcessor> Ducks::GenerateGraphNode(const audio::proto::v1::audio::AudioProcessorGraph::Node node)
     {
         switch (node.type())
         {
-        case proto::v1::audio::AudioProcessorGraph::Node::InputAudio:
+        case audio::proto::v1::audio::AudioProcessorGraph::Node::InputAudio:
             return GenerateInputNode();
-        case proto::v1::audio::AudioProcessorGraph::Node::OutputAudio:
+        case audio::proto::v1::audio::AudioProcessorGraph::Node::OutputAudio:
             return GenerateOutputNode();
-        case proto::v1::audio::AudioProcessorGraph::Node::Plugin:
+        case audio::proto::v1::audio::AudioProcessorGraph::Node::Plugin:
             return GeneratePluginNode(node);
-        case proto::v1::audio::AudioProcessorGraph::Node::InputMidi:
+        case audio::proto::v1::audio::AudioProcessorGraph::Node::InputMidi:
             return GenerateMidiInputNode();
-        case proto::v1::audio::AudioProcessorGraph::Node::OutputMidi:
+        case audio::proto::v1::audio::AudioProcessorGraph::Node::OutputMidi:
             return GenerateMidiOutputNode();
-        case proto::v1::audio::AudioProcessorGraph::Node::MasterGain:
+        case audio::proto::v1::audio::AudioProcessorGraph::Node::MasterGain:
             return GenerateMasterGainNode();
-        case proto::v1::audio::AudioProcessorGraph::Node::Analyser:
+        case audio::proto::v1::audio::AudioProcessorGraph::Node::Analyser:
             return GenerateSpectrumAnalyser();
-        case proto::v1::audio::AudioProcessorGraph::Node::Graph:
+        case audio::proto::v1::audio::AudioProcessorGraph::Node::Graph:
             if (graphMap.find(node.id()) != graphMap.end())
             {
                 return GenerateGraph(graphMap[node.id()], false);
@@ -289,7 +289,7 @@ namespace ducks
     {
         return std::make_unique<juce::AudioProcessorGraph::AudioGraphIOProcessor>(type);
     }
-    std::unique_ptr<juce::AudioProcessor> Ducks::GeneratePluginNode(const proto::v1::audio::AudioProcessorGraph::Node node)
+    std::unique_ptr<juce::AudioProcessor> Ducks::GeneratePluginNode(const audio::proto::v1::audio::AudioProcessorGraph::Node node)
     {
         auto pluginInstanceMeta = node.instance();
         auto instance = getPluginInstance(pluginInstanceMeta.name(),
@@ -319,7 +319,7 @@ namespace ducks
         return std::move(instance);
     }
 
-    juce::AudioProcessorGraph::NodeAndChannel Ducks::GenerateNodeAndChannelFromPort(AudioProcessorGraphNodeMap nodeMap, proto::v1::audio::AudioProcessorGraph::Port port)
+    juce::AudioProcessorGraph::NodeAndChannel Ducks::GenerateNodeAndChannelFromPort(AudioProcessorGraphNodeMap nodeMap, audio::proto::v1::audio::AudioProcessorGraph::Port port)
     {
         auto channel = port.channel();
         if (port.ismidi())
@@ -330,7 +330,7 @@ namespace ducks
         return {nodeMap[port.nodeid()]->nodeID, channel};
     }
 
-    juce::AudioProcessorGraph::Connection Ducks::GenerateConnectionFromProto(AudioProcessorGraphNodeMap nodeMap, proto::v1::audio::AudioProcessorGraph::Connection connection)
+    juce::AudioProcessorGraph::Connection Ducks::GenerateConnectionFromProto(AudioProcessorGraphNodeMap nodeMap, audio::proto::v1::audio::AudioProcessorGraph::Connection connection)
     {
         auto from = GenerateNodeAndChannelFromPort(nodeMap, connection.from());
         auto to = GenerateNodeAndChannelFromPort(nodeMap, connection.to());
@@ -338,7 +338,7 @@ namespace ducks
         return {from, to};
     }
 
-    std::unique_ptr<juce::AudioProcessorGraph> Ducks::GenerateGraph(const proto::v1::audio::AudioProcessorGraph graph, bool useMain)
+    std::unique_ptr<juce::AudioProcessorGraph> Ducks::GenerateGraph(const audio::proto::v1::audio::AudioProcessorGraph graph, bool useMain)
     {
         std::unique_ptr<juce::AudioProcessorGraph> newGraph = std::make_unique<juce::AudioProcessorGraph>();
 
@@ -400,7 +400,7 @@ namespace ducks
         return std::move(newGraph);
     }
 
-    void Ducks::GetCurrentGraph(proto::v1::audio::AudioProcessorGraph *graph)
+    void Ducks::GetCurrentGraph(audio::proto::v1::audio::AudioProcessorGraph *graph)
     {
         if (currentlyRunningGraph == "")
         {
@@ -409,7 +409,7 @@ namespace ducks
         }
         GenerateProtoGraph(currentlyRunningGraph, graph);
     }
-    void Ducks::GenerateProtoGraph(std::string id, proto::v1::audio::AudioProcessorGraph *graph)
+    void Ducks::GenerateProtoGraph(std::string id, audio::proto::v1::audio::AudioProcessorGraph *graph)
     {
 
         if (graphMap.find(id) == graphMap.end())
@@ -423,9 +423,9 @@ namespace ducks
         // copy the saved graph over
         graph->CopyFrom(graphMap[id]);
 
-        for (proto::v1::audio::AudioProcessorGraph::Node &c : *graph->mutable_nodes())
+        for (audio::proto::v1::audio::AudioProcessorGraph::Node &c : *graph->mutable_nodes())
         {
-            if (c.type() == proto::v1::audio::AudioProcessorGraph::Node::Plugin)
+            if (c.type() == audio::proto::v1::audio::AudioProcessorGraph::Node::Plugin)
             {
                 // grab the plugin instance
                 auto n = g->getNodeForId(stringToNodeID(c.id()));
@@ -437,7 +437,7 @@ namespace ducks
         }
     }
 
-    void Ducks::CreateGraph(const proto::v1::audio::AudioProcessorGraph graph)
+    void Ducks::CreateGraph(const audio::proto::v1::audio::AudioProcessorGraph graph)
     {
         graphMap[graph.id()] = graph;
     }
@@ -504,7 +504,7 @@ namespace ducks
             spdlog::error("Unable to find specified graph: {0}", id);
             return;
         }
-        proto::v1::audio::AudioProcessorGraph graph;
+        audio::proto::v1::audio::AudioProcessorGraph graph;
         auto parsed = google::protobuf::TextFormat::ParseFromString(GenerateWrapperGraph(id), &graph);
         if (!parsed)
         {
@@ -670,13 +670,13 @@ namespace ducks
         return ((SpectrumAnalyserProcessor *)processor)->getSlicer();
     }
 
-    void Ducks::launchPluginEditor(grpc::ServerContext *context, grpc::ServerWriter<proto::v1::audio::EditPluginResponse> *writer, std::string id, proto::v1::audio::AudioProcessorGraph::GUIData::Position pos)
+    void Ducks::launchPluginEditor(grpc::ServerContext *context, grpc::ServerWriter<audio::proto::v1::audio::EditPluginResponse> *writer, std::string id, audio::proto::v1::audio::AudioProcessorGraph::GUIData::Position pos)
     {
         auto node = getNode(id);
 
         auto parts = string_split(id, '.');
-        // proto::v1::audio::AudioProcessorGraph_Node &protoNode;
-        // proto::v1::audio::AudioProcessorGraph_Node &c : *graph->mutable_nodes()
+        // audio::proto::v1::audio::AudioProcessorGraph_Node &protoNode;
+        // audio::proto::v1::audio::AudioProcessorGraph_Node &c : *graph->mutable_nodes()
         for (auto &n : *graphMap[currentlyRunningGraph].mutable_nodes())
         {
             if (n.id() == parts[1])
@@ -698,7 +698,7 @@ namespace ducks
         // std::unique_ptr<PluginWindow> w = std::make_unique<PluginWindow>(node, PluginWindow::Type::normal, activePluginWindows);
     }
 
-    void Ducks::AddNode(std::string id, proto::v1::audio::AudioProcessorGraph::Node node)
+    void Ducks::AddNode(std::string id, audio::proto::v1::audio::AudioProcessorGraph::Node node)
     {
         auto graphProce = getGraph(id);
         auto i = stringToNodeID(node.id());
@@ -708,7 +708,7 @@ namespace ducks
         auto nodeToAdd = graphMap[id].add_nodes();
         nodeToAdd->CopyFrom(node);
     }
-    void Ducks::DeleteNode(std::string id, proto::v1::audio::AudioProcessorGraph::Node node)
+    void Ducks::DeleteNode(std::string id, audio::proto::v1::audio::AudioProcessorGraph::Node node)
     {
         auto graphProce = getGraph(id);
         auto n = graphProce->getNodeForId(stringToNodeID(node.id()));
@@ -727,7 +727,7 @@ namespace ducks
         graphMap[id].mutable_nodes()->SwapElements(index, graphMap[id].nodes_size() - 1);
         graphMap[id].mutable_nodes()->RemoveLast();
     }
-    void Ducks::AddConnection(std::string id, proto::v1::audio::AudioProcessorGraph::Connection con)
+    void Ducks::AddConnection(std::string id, audio::proto::v1::audio::AudioProcessorGraph::Connection con)
     {
         auto graphProce = getGraph(id);
         AudioProcessorGraphNodeMap nodeMap;
@@ -745,14 +745,14 @@ namespace ducks
                           con.to().channel());
         }
         // auto graph = graphMap[id];
-        proto::v1::audio::AudioProcessorGraph graph;
+        audio::proto::v1::audio::AudioProcessorGraph graph;
         graph.CopyFrom(graphMap[id]);
         auto conToAdd = graph.add_connections();
         conToAdd->CopyFrom(con);
 
         CreateGraph(graph);
     }
-    void Ducks::DeleteConnection(std::string id, proto::v1::audio::AudioProcessorGraph::Connection con)
+    void Ducks::DeleteConnection(std::string id, audio::proto::v1::audio::AudioProcessorGraph::Connection con)
     {
         auto graphProce = getGraph(id);
         AudioProcessorGraphNodeMap nodeMap;

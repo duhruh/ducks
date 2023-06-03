@@ -6,7 +6,7 @@ go_library(
         "ducks.go",
         "info.go",
     ],
-    importpath = "github.com/duhruh/ducks/pkg",
+    importpath = "github.com/duhruh/ducks/backend/pkg",
     visibility = ["//visibility:public"],
     deps = [
         "//backend/pkg/config:config",

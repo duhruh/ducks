@@ -11,10 +11,10 @@ namespace ducks
     class GrpcSpectrumAnalyserStreamer : public GrpcAudioStreamer
     {
     private:
-        grpc::ServerWriter<proto::v1::audio::SpectrumAnalyserResponse> *writer;
+        grpc::ServerWriter<audio::proto::v1::audio::SpectrumAnalyserResponse> *writer;
 
     public:
-        GrpcSpectrumAnalyserStreamer(grpc::ServerWriter<proto::v1::audio::SpectrumAnalyserResponse> *w);
+        GrpcSpectrumAnalyserStreamer(grpc::ServerWriter<audio::proto::v1::audio::SpectrumAnalyserResponse> *w);
 
         void streamAudio(float *buffer);
     };

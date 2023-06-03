@@ -6,7 +6,7 @@ import (
 	"regexp"
 	"testing"
 
-	"github.com/duhruh/ducks/pkg/config"
+	"github.com/duhruh/ducks/backend/pkg/config"
 	log "github.com/sirupsen/logrus"
 )
 

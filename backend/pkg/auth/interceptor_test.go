@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/duhruh/ducks/pkg/crypto"
-	"github.com/duhruh/ducks/pkg/models"
+	"github.com/duhruh/ducks/backend/pkg/crypto"
+	"github.com/duhruh/ducks/backend/pkg/models"
 	"github.com/sirupsen/logrus"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/metadata"

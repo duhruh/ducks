@@ -1,8 +1,8 @@
 package auth
 
 import (
-	"github.com/duhruh/ducks/pkg/db"
-	"github.com/duhruh/ducks/pkg/models"
+	"github.com/duhruh/ducks/backend/pkg/db"
+	"github.com/duhruh/ducks/backend/pkg/models"
 	"github.com/google/uuid"
 )
 

@@ -3,9 +3,9 @@ package auth
 import (
 	"context"
 
-	"github.com/duhruh/ducks/pkg/crypto"
-	"github.com/duhruh/ducks/pkg/models"
-	as "github.com/duhruh/ducks/proto/v1/auth"
+	"github.com/duhruh/ducks/backend/pkg/crypto"
+	"github.com/duhruh/ducks/backend/pkg/models"
+	as "github.com/duhruh/ducks/backend/proto/v1/auth"
 	"github.com/google/uuid"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"

@@ -5,9 +5,9 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/duhruh/ducks/pkg/crypto"
-	"github.com/duhruh/ducks/pkg/models"
-	as "github.com/duhruh/ducks/proto/v1/auth"
+	"github.com/duhruh/ducks/backend/pkg/crypto"
+	"github.com/duhruh/ducks/backend/pkg/models"
+	as "github.com/duhruh/ducks/backend/proto/v1/auth"
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/testing/protocmp"

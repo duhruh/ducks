@@ -1,8 +1,8 @@
 syntax = "proto3";
 
-package proto.v1.auth;
+package backend.proto.v1.auth;
 
-option go_package = "github.com/duhruh/ducks/proto/v1/auth";
+option go_package = "github.com/duhruh/ducks/backend/proto/v1/auth";
 
 import "google/api/annotations.proto";
 import "google/protobuf/timestamp.proto";

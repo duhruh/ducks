@@ -19,7 +19,7 @@
 
 namespace ducks
 {
-    typedef std::unordered_map<std::string, proto::v1::audio::AudioProcessorGraph> AudioProcessorGraphMap;
+    typedef std::unordered_map<std::string, audio::proto::v1::audio::AudioProcessorGraph> AudioProcessorGraphMap;
     typedef std::unordered_map<std::string, juce::AudioProcessorGraph::Node::Ptr> AudioProcessorGraphNodeMap;
 
     struct Device
@@ -75,15 +75,15 @@ namespace ducks
         void loadPlugins();
 
         // Graph operations
-        std::unique_ptr<juce::AudioProcessor> GenerateGraphNode(const proto::v1::audio::AudioProcessorGraph::Node node);
+        std::unique_ptr<juce::AudioProcessor> GenerateGraphNode(const audio::proto::v1::audio::AudioProcessorGraph::Node node);
         std::unique_ptr<juce::AudioProcessor> GenerateInputNode();
         std::unique_ptr<juce::AudioProcessor> GenerateOutputNode();
         std::unique_ptr<juce::AudioProcessor> GenerateMasterGainNode();
         std::unique_ptr<juce::AudioProcessor> GenerateSpectrumAnalyser();
         std::unique_ptr<juce::AudioProcessor> GenerateNode(juce::AudioProcessorGraph::AudioGraphIOProcessor::IODeviceType type);
-        std::unique_ptr<juce::AudioProcessor> GeneratePluginNode(const proto::v1::audio::AudioProcessorGraph::Node node);
-        juce::AudioProcessorGraph::NodeAndChannel GenerateNodeAndChannelFromPort(AudioProcessorGraphNodeMap nodeMap, proto::v1::audio::AudioProcessorGraph::Port port);
-        juce::AudioProcessorGraph::Connection GenerateConnectionFromProto(AudioProcessorGraphNodeMap nodeMap, proto::v1::audio::AudioProcessorGraph::Connection connection);
+        std::unique_ptr<juce::AudioProcessor> GeneratePluginNode(const audio::proto::v1::audio::AudioProcessorGraph::Node node);
+        juce::AudioProcessorGraph::NodeAndChannel GenerateNodeAndChannelFromPort(AudioProcessorGraphNodeMap nodeMap, audio::proto::v1::audio::AudioProcessorGraph::Port port);
+        juce::AudioProcessorGraph::Connection GenerateConnectionFromProto(AudioProcessorGraphNodeMap nodeMap, audio::proto::v1::audio::AudioProcessorGraph::Connection connection);
 
         juce::AudioProcessorGraph::NodeID stringToNodeID(std::string str);
         juce::uint32 stringToUint(std::string s);
@@ -92,7 +92,7 @@ namespace ducks
         std::string GenerateWrapperGraphConnectionPort(std::string id, std::string type, bool midi);
         std::string GenerateWrapperGraphConnection(std::string fnodeId, std::string fchannel, std::string tnodeId, std::string tchannel, bool midi);
         std::string GenerateNode(std::string id);
-        std::unique_ptr<juce::AudioProcessorGraph> GenerateGraph(const proto::v1::audio::AudioProcessorGraph graph, bool useMain);
+        std::unique_ptr<juce::AudioProcessorGraph> GenerateGraph(const audio::proto::v1::audio::AudioProcessorGraph graph, bool useMain);
 
         // Midi operations
         void setupDefaultMidiDevices();
@@ -126,21 +126,21 @@ namespace ducks
         const std::string kMainMidiOutput = "__MAIN_MIDI_OUTPUT__";
         const std::string kMasterGain = "__MASTER_GAIN__";
         const std::string kSpectrumAnalyser = "__SPECTRUM_ANALYSER__";
-        void CreateGraph(const proto::v1::audio::AudioProcessorGraph graph);
+        void CreateGraph(const audio::proto::v1::audio::AudioProcessorGraph graph);
         void EnableGraph(std::string id);
         AudioProcessorGraphMap ListGraphs();
 
-        void AddNode(std::string id, proto::v1::audio::AudioProcessorGraph::Node node);
-        void DeleteNode(std::string id, proto::v1::audio::AudioProcessorGraph::Node node);
-        void AddConnection(std::string id, proto::v1::audio::AudioProcessorGraph::Connection con);
-        void DeleteConnection(std::string id, proto::v1::audio::AudioProcessorGraph::Connection con);
+        void AddNode(std::string id, audio::proto::v1::audio::AudioProcessorGraph::Node node);
+        void DeleteNode(std::string id, audio::proto::v1::audio::AudioProcessorGraph::Node node);
+        void AddConnection(std::string id, audio::proto::v1::audio::AudioProcessorGraph::Connection con);
+        void DeleteConnection(std::string id, audio::proto::v1::audio::AudioProcessorGraph::Connection con);
 
         std::shared_ptr<SpectrumAnalyserSlicer> getSlicer();
 
         juce::AudioProcessorGraph *getGraph(std::string id);
 
-        void GenerateProtoGraph(std::string id, proto::v1::audio::AudioProcessorGraph *graph);
-        void GetCurrentGraph(proto::v1::audio::AudioProcessorGraph *graph);
+        void GenerateProtoGraph(std::string id, audio::proto::v1::audio::AudioProcessorGraph *graph);
+        void GetCurrentGraph(audio::proto::v1::audio::AudioProcessorGraph *graph);
         void StopGraph();
 
         // Midi operations
@@ -150,7 +150,7 @@ namespace ducks
 
         void StartAndLoad(int inputChannels, int outputChannels);
 
-        void launchPluginEditor(grpc::ServerContext *context, grpc::ServerWriter<proto::v1::audio::EditPluginResponse> *writer, std::string id, proto::v1::audio::AudioProcessorGraph::GUIData::Position pos);
+        void launchPluginEditor(grpc::ServerContext *context, grpc::ServerWriter<audio::proto::v1::audio::EditPluginResponse> *writer, std::string id, audio::proto::v1::audio::AudioProcessorGraph::GUIData::Position pos);
     };
 } // namespace ducks
 #endif

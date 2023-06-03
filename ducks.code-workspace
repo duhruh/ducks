@@ -1,0 +1,17 @@
+{
+	"folders": [
+		{
+			"path": "."
+		}
+	],
+	"settings": {
+		"go.goroot": "${workspaceFolder}/bazel-ducks/external/go_sdk",
+		"go.toolsEnvVars": {
+			"GOPACKAGESDRIVER": "${workspaceFolder}/tools/gopackagesdriver.sh"
+		  },
+		  "gopls": {
+			"formatting.local": "github.com/duhruh/ducks"
+		},
+		"go.gopath": "${workspaceFolder}\\bazel-bin\\gopath"
+	}
+}

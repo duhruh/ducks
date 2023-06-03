@@ -1,8 +1,8 @@
 syntax = "proto3";
 
-package proto.v1.graph;
+package backend.proto.v1.graph;
 
-option go_package = "github.com/duhruh/ducks/proto/v1/graph";
+option go_package = "github.com/duhruh/ducks/backend/proto/v1/graph";
 
 import "audio/proto/v1/audio/audio.proto";
 import "google/protobuf/timestamp.proto";
@@ -72,7 +72,7 @@ message OwnedGraph {
   string name = 2;
   string owner = 3;
   bool published = 4;
-  proto.v1.audio.AudioProcessorGraph graph = 5;
+  audio.proto.v1.audio.AudioProcessorGraph graph = 5;
   google.protobuf.Timestamp createdAt = 6;
   google.protobuf.Timestamp updatedAt = 7;
   google.protobuf.Timestamp deletedAt = 8;

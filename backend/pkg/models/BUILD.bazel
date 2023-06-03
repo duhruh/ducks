@@ -7,7 +7,7 @@ go_library(
         "graph.go",
         "user.go",
     ],
-    importpath = "github.com/duhruh/ducks/pkg/models",
+    importpath = "github.com/duhruh/ducks/backend/pkg/models",
     visibility = ["//visibility:public"],
     deps = [
         "//backend/pkg/crypto:crypto",

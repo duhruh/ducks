@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/duhruh/ducks/proto/v1/audio"
-	ps "github.com/duhruh/ducks/proto/v1/graph"
+	"github.com/duhruh/ducks/audio/proto/v1/audio"
+	ps "github.com/duhruh/ducks/backend/proto/v1/graph"
 	"github.com/golang/protobuf/proto"
 	"github.com/golang/protobuf/ptypes"
 	"github.com/google/uuid"
