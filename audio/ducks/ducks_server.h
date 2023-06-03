@@ -7,8 +7,8 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include "config.h"
-#include "proto/v1/audio/audio.grpc.pb.h"
-#include "proto/v1/audio/audio.pb.h"
+#include "audio/proto/v1/audio/audio.grpc.pb.h"
+#include "audio/proto/v1/audio/audio.pb.h"
 #include "ducks.h"
 
 namespace ducks

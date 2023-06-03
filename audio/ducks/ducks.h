@@ -11,8 +11,8 @@
 #include <juce_core/juce_core.h>
 
 #include "config.h"
-#include "proto/v1/audio/audio.pb.h"
-#include "proto/v1/audio/audio.grpc.pb.h"
+#include "audio/proto/v1/audio/audio.pb.h"
+#include "audio/proto/v1/audio/audio.grpc.pb.h"
 #include "editor_thread.h"
 #include "plugin_window.h"
 #include "spectrum_analyser_slicer.h"

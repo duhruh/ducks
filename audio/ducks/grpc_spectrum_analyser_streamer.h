@@ -4,7 +4,7 @@
 #include <grpcpp/grpcpp.h>
 
 #include "grpc_audio_streamer.h"
-#include "proto/v1/audio/audio.grpc.pb.h"
+#include "audio/proto/v1/audio/audio.grpc.pb.h"
 
 namespace ducks
 {
