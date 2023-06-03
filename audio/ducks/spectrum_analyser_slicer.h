@@ -7,7 +7,7 @@
 #include <juce_core/juce_core.h>
 #include <juce_dsp/juce_dsp.h>
 
-#include "proto/v1/audio/audio.grpc.pb.h"
+#include "audio/proto/v1/audio/audio.grpc.pb.h"
 #include "grpc_audio_streamer.h"
 #include "grpc_audio_streamable.h"
 

@@ -54,3 +54,12 @@ gazelle_dependencies()
 load("@com_github_grpc_ecosystem_grpc_gateway//:repositories.bzl", grpc_gateway_deps = "go_repositories")
 
 grpc_gateway_deps()
+
+load("@com_google_googleapis//:repository_rules.bzl", "switched_rules_by_language")
+# Initialize Google APIs with only C++ and Python targets
+switched_rules_by_language(
+    name = "com_google_googleapis_imports",
+    cc = True,
+    grpc = True,
+    python = True,
+)

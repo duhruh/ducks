@@ -1,4 +1,4 @@
-load("@//tools:juce.bzl", "cc_juce_module")
+load("@//audio/tools:juce.bzl", "cc_juce_module")
 
 package(
     default_visibility = ["//visibility:public"],
