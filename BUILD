@@ -10,7 +10,7 @@ load("@hedron_compile_commands//:refresh_compile_commands.bzl", "refresh_compile
 
 go_path(
     name = "gopath",
-    mode = "archive",
+    # mode = "archive",
     deps = [
         # Main binaries.
         #
