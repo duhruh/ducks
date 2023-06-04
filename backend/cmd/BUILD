@@ -24,9 +24,3 @@ go_binary(
 #     embed = [":cmd_lib"],
 #     visibility = ["//visibility:public"],
 # )
-
-
-go_binary(
-    name = "open",
-    srcs = ["open.go"]
-)
