@@ -7,6 +7,10 @@
 
 load("@io_bazel_rules_go//go:def.bzl", "go_path")
 load("@hedron_compile_commands//:refresh_compile_commands.bzl", "refresh_compile_commands")
+load("@bazel_gazelle//:def.bzl", "gazelle")
+
+# gazelle:prefix github.com/duhruh/ducks
+gazelle(name = "gazelle")
 
 go_path(
     name = "gopath",
@@ -24,20 +28,16 @@ go_path(
 
         # Packages that are not dependencies of the above.
         "//audio/proto/v1/audio:audio_go_proto",
-        "//backend/pkg/auth:auth",
-        "//backend/pkg/config:config",
-        "//backend/pkg/crypto:crypto",
-        "//backend/pkg/db:db",
-        "//backend/pkg/graph:graph",
-        "//backend/pkg/server:server",
-        "//backend/pkg:pkg",
-        # "//backend/proto/v1:auth_gateway_grpc",
-        # "//backend/proto/v1:auth_gateway_grpc_openapi",
-        # "//backend/proto/v1:auth_gateway_grpc_pb",
-        # "//backend/proto/v1:graph_gateway_grpc",
-        # "//backend/proto/v1:graph_gateway_grpc_openapi",
-        # "//backend/proto/v1:graph_gateway_grpc_pb",
-        "//backend/test:test",
+        # "//backend/pkg/auth:auth",
+        # "//backend/pkg/config:config",
+        # "//backend/pkg/crypto:crypto",
+        # "//backend/pkg/db:db",
+        # "//backend/pkg/graph:graph",
+        # "//backend/pkg/server:server",
+        # "//backend/pkg:pkg",
+        "//backend/proto/v1:auth_gateway_grpc",
+        "//backend/proto/v1:graph_gateway_grpc",
+        # "//backend/test:test",
     ],
 )
 
@@ -65,3 +65,5 @@ refresh_compile_commands(
         "//audio/proto/v1/audio:audio_cc_proto": "", 
     },
 )
+
+
