@@ -5,14 +5,41 @@
 		}
 	],
 	"settings": {
-		"go.goroot": "${workspaceFolder}/bazel-ducks/external/go_sdk",
+		"go.gopath": "${workspaceFolder}/bazel-bin/gopath",
+		"go.goroot": "${workspaceFolder}/bazel-${workspaceFolderBasename}/external/go_sdk",
 		"go.toolsEnvVars": {
-			"GOPACKAGESDRIVER": "${workspaceFolder}/tools/gopackagesdriver.sh"
-		  },
-		  "gopls": {
-			"formatting.local": "github.com/duhruh/ducks"
+		  "GOPACKAGESDRIVER": "${workspaceFolder}/bazel-bin/tools/go_driver_/go_driver.exe",
+		  "GOPACKAGESDRIVER_BAZEL_BUILD_FLAGS": "--strategy=GoStdlibList=local"
 		},
-		"go.gopath": "${workspaceFolder}\\bazel-bin\\gopath",
+		"go.enableCodeLens": {
+		  "runtest": false
+		},
+		"gopls": {
+
+		  "build.directoryFilters": [
+			"-bazel-bin",
+			"-bazel-out",
+			"-bazel-testlogs",
+			"-bazel-ducks",
+		  ],
+		  "formatting.gofumpt": true,
+		  "formatting.local": "github.com/duhruh/ducks",
+		  "ui.completion.usePlaceholders": true,
+		  "ui.semanticTokens": true,
+		  "ui.codelenses": {
+			"gc_details": false,
+			"regenerate_cgo": false,
+			"generate": false,
+			"test": false,
+			"tidy": false,
+			"upgrade_dependency": false,
+			"vendor": false
+		  },
+		},
+		"go.useLanguageServer": true,
+		"go.buildOnSave": "off",
+		"go.lintOnSave": "off",
+		"go.vetOnSave": "off",
 		"C_Cpp.default.compileCommands": "${workspaceFolder}/compile_commands.json"
 	}
 }
