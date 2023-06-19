@@ -2,3 +2,4 @@ bazel-bin
 bazel-ducks
 bazel-out
 bazel-testlogs
+node_modules
