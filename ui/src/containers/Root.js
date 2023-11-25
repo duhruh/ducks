@@ -4,6 +4,7 @@ import { Box, styled } from "@mui/system";
 import React from "react";
 import { connect } from "react-redux";
 import { Redirect, Route, Switch } from "react-router-dom";
+// import { CompatRoute as Route, Comoat } from "react-router-dom-v5-compat";
 import { windowMaximize, windowRestore } from "../actions";
 import DebugWindow from "../components/DebugWindow";
 import SideBar from "../components/SideBar";
@@ -37,6 +38,7 @@ const sideBar = (isLoggedIn, isAudioServerRunning) => {
 const Root = (props) => {
   const { isAudioServerRunning, isLoggedIn, ...otherProps } = props;
   const theme = useTheme();
+  // const services = { registerCallbacks: Function.prototype };
   return (
     <StyledRoot {...otherProps}>
       <TopBar
@@ -52,7 +54,7 @@ const Root = (props) => {
         </Grid>
         <Grid item xs>
           <Switch>
-            <Redirect exact path="/" to="dashboard" />
+            <Route exact path="/" render={() => <Redirect to="dashboard" />} />
             <AuthRoute
               name="dashboard"
               path="/dashboard"

@@ -1,4 +1,3 @@
-import { connectRouter } from "connected-react-router";
 import { combineReducers } from "redux";
 import auth from "./auth";
 import dashboard from "./dashboard";
@@ -10,9 +9,9 @@ import settings from "./settings";
 import soundboard from "./soundboard";
 import window from "./window";
 
-const createRootReducer = (history) =>
+const createRootReducer = (routerReducer) =>
   combineReducers({
-    router: connectRouter(history),
+    router: routerReducer,
     window,
     dashboard,
     settings,

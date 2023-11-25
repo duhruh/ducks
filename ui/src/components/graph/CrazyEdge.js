@@ -1,7 +1,7 @@
 import { useTheme } from "@mui/material/styles";
 import React, { Fragment, memo } from "react";
-import uuid from "react-uuid";
-// import { SmoothStepEdge } from "react-flow-renderer";
+import { v4 as uuid } from "uuid";
+// import { SmoothStepEdge } from "reactflow";
 import SmoothStepEdge from "./SmoothStepEdge";
 
 //https://www.toptal.com/front-end/svg-animation-guide

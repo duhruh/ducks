@@ -1,5 +1,5 @@
 import React, { memo } from "react";
-import EdgeText, { Position } from "react-flow-renderer";
+import EdgeText, { Position } from "reactflow";
 import { getCenter, getMarkerEnd } from "./utils";
 // These are some helper methods for drawing the round corners
 // The name indicates the direction of the path. "bottomLeftCorner" goes

@@ -1,12 +1,15 @@
 import { Container } from "@mui/material";
 import List from "@mui/material/List";
 import { Box } from "@mui/system";
-import { Scrollbars } from "react-custom-scrollbars";
+// import { Scrollbars } from "react-custom-scrollbars";
+import { styled } from "@mui/material/styles";
 import { GlobalHotKeys } from "react-hotkeys";
 import AudioWrap from "./AudioWrap";
 import { generateSoundKey, SOUND_STOP_ALL } from "./utils";
 
 const undefinedBinding = { name: "Not defined", sequence: "" };
+
+const Scrollbars = styled(`div`);
 
 const SoundList = ({
   currentKeyMap,

@@ -18,7 +18,7 @@ import { styled } from "@mui/system";
 import { Component } from "react";
 import Dropzone from "react-dropzone";
 import { connect } from "react-redux";
-import uuid from "react-uuid";
+import { v4 as uuid } from "uuid";
 import {
   addSoundboardSound,
   deleteKeyMap,
@@ -31,9 +31,9 @@ import {
 import HotKeyEdit from "../components/soundboard/HotKeyEdit";
 import SoundList from "../components/soundboard/SoundList";
 import {
+  SOUND_STOP_ALL,
   generateSoundKey,
   outputDeviceFilter,
-  SOUND_STOP_ALL,
 } from "../components/soundboard/utils";
 
 const CondensedMenuItem = styled(MenuItem)(({ theme }) => ({

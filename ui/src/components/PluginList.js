@@ -5,8 +5,9 @@ import IconButton from "@mui/material/IconButton";
 import { styled } from "@mui/material/styles";
 import { alpha } from "@mui/system";
 import { Component } from "react";
-import Scrollbars from "react-custom-scrollbars";
+// import Scrollbars from "react-custom-scrollbars";
 
+const Scrollbars = styled(`div`);
 const StyledSearchPaper = styled(Paper)(({ theme }) => ({
   "&.MuiPaper-elevation1": {
     boxShadow:

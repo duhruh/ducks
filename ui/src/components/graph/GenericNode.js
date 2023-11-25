@@ -1,7 +1,7 @@
 import { ButtonGroup, Paper, Switch, Tooltip, Typography } from "@mui/material";
-import { alpha, Box, styled } from "@mui/system";
+import { Box, alpha, styled } from "@mui/system";
 import React, { memo } from "react";
-import { Handle } from "react-flow-renderer";
+import { Handle } from "reactflow";
 
 const boxShadow = (color, theme, active) => {
   if (!active) {

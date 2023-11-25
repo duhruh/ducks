@@ -1,11 +1,11 @@
 import React from "react";
-import ReactDOM from "react-dom";
+import { createRoot } from "react-dom/client";
 import Boiler from "./containers/Boiler";
 import Root from "./containers/Root";
 import "./index.css";
 import reportWebVitals from "./reportWebVitals";
 import { configureServicesSingleton } from "./services/configureServices";
-import configureStore, { history } from "./store";
+import configureStore, { historyFromStore } from "./store";
 import configureTheme from "./theme";
 const preloadedState = {
   settings: {
@@ -45,6 +45,7 @@ const preloadedState = {
 };
 console.log("going to configure store");
 const { store, persistor } = configureStore(preloadedState);
+const history = historyFromStore(store);
 const theme = configureTheme();
 const services = configureServicesSingleton({
   auth: {
@@ -58,7 +59,9 @@ const services = configureServicesSingleton({
   keybindings: store.getState().soundboard.keyMap,
 });
 
-ReactDOM.render(
+const domNode = document.getElementById("root");
+const root = createRoot(domNode);
+root.render(
   <Boiler
     store={store}
     loading={null}
@@ -68,8 +71,7 @@ ReactDOM.render(
     theme={theme}
   >
     <Root />
-  </Boiler>,
-  document.getElementById("root")
+  </Boiler>
 );
 
 // If you want to start measuring performance in your app, pass a function

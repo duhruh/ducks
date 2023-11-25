@@ -8,6 +8,9 @@
 load("@io_bazel_rules_go//go:def.bzl", "go_path")
 load("@hedron_compile_commands//:refresh_compile_commands.bzl", "refresh_compile_commands")
 load("@bazel_gazelle//:def.bzl", "gazelle")
+load("@npm//:defs.bzl", "npm_link_all_packages")
+
+npm_link_all_packages()
 
 # gazelle:prefix github.com/duhruh/ducks
 gazelle(name = "gazelle")

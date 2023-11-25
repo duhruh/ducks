@@ -1,8 +1,8 @@
 import Box from "@mui/material/Box";
 import Container from "@mui/material/Container";
-import { styled } from "@mui/material/styles";
 import Tab from "@mui/material/Tab";
 import Tabs from "@mui/material/Tabs";
+import { styled } from "@mui/material/styles";
 import { Component } from "react";
 import { connect } from "react-redux";
 import { Route, withRouter } from "react-router-dom";
@@ -222,7 +222,7 @@ const ServiceWrap = (props) => {
   });
   services.processRunner.onRunning(() => {
     props.toggleDucksIsRunning(true);
-    services.audio.initialize(props.settings.ducks.endpoint);
+    services.audio.initialize(props.settings.ducks.endpoints.audio);
     trySetCurrentDevice(
       props.ducks.currentAudioDevice,
       props.dashboard,

@@ -1,12 +1,14 @@
 import jwt_decode from "jwt-decode";
 import React, { useEffect } from "react";
 import { connect } from "react-redux";
-import { Redirect, Route } from "react-router";
+import { Redirect } from "react-router-dom";
 import {
   logoutUser,
   setAuthIsUpdatingToken,
   setAuthUserToken,
 } from "../actions";
+
+import { CompatRoute as Route } from "react-router-dom-v5-compat";
 import { withServices } from "../providers/serviceContext";
 
 const refreshAuthToken = async (

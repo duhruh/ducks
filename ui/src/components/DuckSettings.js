@@ -16,11 +16,13 @@ import {
 } from "@mui/material";
 import Card from "@mui/material/Card";
 import CardContent from "@mui/material/CardContent";
-import { styled } from "@mui/material/styles";
 import TableContainer from "@mui/material/TableContainer";
+import { styled } from "@mui/material/styles";
 import { Component } from "react";
-import { Scrollbars } from "react-custom-scrollbars";
+// import { Scrollbars } from "react-custom-scrollbars";
 import ButtonGroupIconButton from "./ButtonGroupIconButton";
+
+const Scrollbars = styled(`div`);
 
 const StyledCard = styled(Card)(({ theme }) => ({
   border: 0,
@@ -75,7 +77,7 @@ export default class DuckSettings extends Component {
     );
 
     if (this.props.ducks.isRunning) {
-      this.props.initializeClient(this.props.settings.ducks.endpoint);
+      this.props.initializeClient(this.props.settings.ducks.endpoints.audio);
     }
   };
   render() {

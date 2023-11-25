@@ -1,4 +1,4 @@
-import { Position } from "react-flow-renderer";
+import { Position } from "reactflow";
 export const getMarkerEnd = (arrowHeadType, markerEndId) => {
   if (typeof markerEndId !== "undefined" && markerEndId) {
     return `url(#${markerEndId})`;

@@ -1,7 +1,7 @@
 import { ThemeProvider } from "@mui/system";
 import { render, screen } from "@testing-library/react";
 import { Provider } from "react-redux";
-import uuid from "react-uuid";
+import { v4 as uuid } from "uuid";
 import configureStore from "../../store";
 import configureTheme from "../../theme";
 import PluginNode from "./PluginNode";

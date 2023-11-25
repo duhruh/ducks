@@ -2,9 +2,9 @@ import { Alert, Paper } from "@mui/material";
 import Snackbar from "@mui/material/Snackbar";
 import { Box, styled } from "@mui/system";
 import { Component, createRef } from "react";
-import ReactFlow, { Background, ReactFlowProvider } from "react-flow-renderer";
 import { connect } from "react-redux";
 import { withRouter } from "react-router-dom";
+import ReactFlow, { Background, ReactFlowProvider } from "reactflow";
 import {
   addGraphConnection,
   addGraphMessage,
@@ -32,16 +32,16 @@ import {
   updateOwnedGraph,
   updatePlugin,
 } from "../actions";
+import GraphToolbar from "../components/GraphToolbar";
+import PluginList from "../components/PluginList";
 import ConnectionLine from "../components/graph/ConnectionLine";
 import {
+  NodeEnums,
   edgeTypeNames,
   edgeTypes,
   idFromConnection,
-  NodeEnums,
   nodeTypes,
 } from "../components/graph/types";
-import GraphToolbar from "../components/GraphToolbar";
-import PluginList from "../components/PluginList";
 import { deepCopy } from "../core/utils";
 import { withServices } from "../providers/serviceContext";
 

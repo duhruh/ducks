@@ -1,6 +1,7 @@
-import { routerMiddleware } from "connected-react-router";
-import { createHashHistory } from "history";
+// import { routerMiddleware } from "connected-react-router";
+import { createBrowserHistory } from "history";
 import { applyMiddleware, compose, createStore } from "redux";
+import { createReduxHistoryContext } from "redux-first-history";
 import { persistReducer, persistStore } from "redux-persist";
 import storage from "redux-persist/lib/storage";
 import thunk from "redux-thunk";
@@ -8,7 +9,15 @@ import thunk from "redux-thunk";
 import createRootReducer from "../reducers";
 import { configureServicesSingleton } from "../services/configureServices";
 
-export const history = createHashHistory();
+const { createReduxHistory, routerMiddleware, routerReducer } =
+  createReduxHistoryContext({
+    history: createBrowserHistory(),
+    //other options if needed
+  });
+
+export const historyFromStore = (store) => {
+  return createReduxHistory(store);
+};
 
 const persistConfig = {
   key: "root",
@@ -17,7 +26,7 @@ const persistConfig = {
 
 const persistedReducer = persistReducer(
   persistConfig,
-  createRootReducer(history)
+  createRootReducer(routerReducer)
 );
 
 const storeRehydrationComplete = (store) => () => {
@@ -43,7 +52,7 @@ const configureStore = (preloadedState) => {
   const composeEnhancer =
     window.__REDUX_DEVTOOLS_EXTENSION_COMPOSE__ || compose;
 
-  const middlewares = [routerMiddleware(history), thunk];
+  const middlewares = [routerMiddleware, thunk];
   const enhancers = [applyMiddleware(...middlewares)];
   const store = createStore(
     persistedReducer,

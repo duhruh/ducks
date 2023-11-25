@@ -1,4 +1,4 @@
-import uuid from "react-uuid";
+import { v4 as uuid } from "uuid";
 import { getAudioNodes, getMidiNodes } from "../components/graph/types";
 import Serializer from "../core/Serializer";
 import { services } from "../services/configureServices";

@@ -1,4 +1,4 @@
-# Ducks UI
+# Ducks
 
 You know for audio.
 
@@ -38,3 +38,5 @@ https://ievgeniispitsyn.medium.com/iohook-electron-webpack-integration-53c9fe010
 
 prod
 https://stackoverflow.com/questions/71329099/electron-react-app-routing-returns-blank-page-in-production
+
+https://github.com/remix-run/react-router/discussions/8753
