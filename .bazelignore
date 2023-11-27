@@ -3,3 +3,4 @@ bazel-ducks
 bazel-out
 bazel-testlogs
 node_modules
+ui/node_modules
