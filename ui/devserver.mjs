@@ -31,7 +31,7 @@ try {
 
 async function startReact(){
     const reactLogger = log("react", chalk.red);
-    launcher(reactScripts,  "start", {
+    launcher(reactScripts,  ["start"], {
         stderr: reactLogger,
         stdout: reactLogger,
         close: reactLogger,
