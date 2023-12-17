@@ -25,7 +25,7 @@ def archives():
         strip_prefix = "rules_proto_grpc-4.4.0",
         urls = ["https://github.com/rules-proto-grpc/rules_proto_grpc/releases/download/4.4.0/rules_proto_grpc-4.4.0.tar.gz"],
     )
-    
+
     # GRPC
     http_archive(
         name = "com_github_grpc_grpc",
@@ -59,43 +59,46 @@ def archives():
     # CPP audio deps
     http_archive(
         name = "toml11",
-        build_file = "@//:audio/bazel/toml11/toml11.BUILD",
+        build_file = "@//:third_party/cpp/com/github/ToruNiina/toml11/BUILD",
         strip_prefix = "toml11-3.4.0/",
+        sha256 = "bc6d733efd9216af8c119d8ac64a805578c79cc82b813e4d1d880ca128bd154d",
         url = "https://github.com/ToruNiina/toml11/archive/v3.4.0.tar.gz",
     )
 
     http_archive(
         name = "cli11",
-        build_file = "@//:audio/bazel/cli11/cli11.BUILD",
+        build_file = "@//:third_party/cpp/com/github/CLI11/CLI11/BUILD",
         strip_prefix = "CLI11-1.9.0/include",
         url = "https://github.com/CLIUtils/CLI11/archive/v1.9.0.zip",
     )
 
     http_archive(
         name = "spdlog",
-        build_file = "@//:audio/bazel/spdlog/spdlog.BUILD",
+        build_file = "@//:third_party/cpp/com/github/gabime/spdlog/BUILD",
         strip_prefix = "spdlog-1.9.2/",
+        sha256 = "6fff9215f5cb81760be4cc16d033526d1080427d236e86d70bb02994f85e3d38",
         url = "https://github.com/gabime/spdlog/archive/refs/tags/v1.9.2.tar.gz",
     )
 
     http_archive(
         name = "juce",
-        build_file = "@//:audio/bazel/juce/juce.BUILD",
+        build_file = "@//:third_party/cpp/com/github/juce-framework/JUCE/BUILD",
         strip_prefix = "JUCE-7.0.5/",
+        sha256 = "a44a8545858e298c3e72094ea4219c05d5f29bd36473debc7d7a935b398dc57f",
         url = "https://github.com/juce-framework/JUCE/archive/refs/tags/7.0.5.tar.gz",
     )
 
     http_archive(
         name = "asio",
-        build_file = "@//:audio/bazel/asio/asio.BUILD",
+        build_file = "@//:third_party/cpp/net/steinberg/BUILD",
         strip_prefix = "asiosdk_2.3.3_2019-06-14",
         url = "https://download.steinberg.net/sdk_downloads/asiosdk_2.3.3_2019-06-14.zip",
     )
 
     native.new_local_repository(
         name = "vst3_sdk",
-        build_file = "@//:audio/bazel/vst/vst.BUILD",
-        path = "third_party/VST3_SDK",
+        build_file = "@//:third_party/cpp/steinbergmedia/vst3sdk/BUILD",
+        path = "third_party/cpp/steinbergmedia/vst3sdk",
     )
 
     http_archive(
@@ -113,6 +116,7 @@ def archives():
         # Even better, set up Renovate and let it do the work for you (see "Suggestion: Updates" in the README).
         url = "https://github.com/hedronvision/bazel-compile-commands-extractor/archive/3dddf205a1f5cde20faf2444c1757abe0564ff4c.tar.gz",
         strip_prefix = "bazel-compile-commands-extractor-3dddf205a1f5cde20faf2444c1757abe0564ff4c",
+        sha256 = "3cd0e49f0f4a6d406c1d74b53b7616f5e24f5fd319eafc1bf8eee6e14124d115",
         # When you first run this tool, it'll recommend a sha256 hash to put here with a message like: "DEBUG: Rule 'hedron_compile_commands' indicated that a canonical reproducible form can be obtained by modifying arguments sha256 = ..."
     )
     
