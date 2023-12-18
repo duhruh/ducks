@@ -2,6 +2,8 @@ const path = require("path");
 const { app, BrowserWindow } = require("electron");
 const isDev = require("electron-is-dev");
 
+const iohook = require('../../third_party/javascript/com/github/wilix-team/iohook');
+
 // const { enableWindowEvents } = require("../electron/window.js");
 // const { enableDucksProxy } = require("../electron/ducks");
 // const { enableProcessSpawner } = require("../electron/spawner");
