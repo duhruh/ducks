@@ -5,27 +5,33 @@ load("//:bazel/repositories.bzl", "archives")
 
 archives()
 
-load("//:bazel/go_deps.bzl", "go_deps")
+# load("@googleapis//:repository_rules.bzl", "switched_rules_by_language")
 
-go_deps()
+# switched_rules_by_language(
+#     name = "com_google_googleapis_imports",
+# )
 
-load("@rules_proto_grpc//:repositories.bzl", "rules_proto_grpc_toolchains", "rules_proto_grpc_repos", "bazel_gazelle", "io_bazel_rules_go") # buildifier: disable=same-origin-load
+# load("//:bazel/go_deps.bzl", "go_deps")
 
-rules_proto_grpc_toolchains()
+# go_deps()
 
-rules_proto_grpc_repos()
+# load("@rules_proto_grpc//:repositories.bzl", "rules_proto_grpc_toolchains", "rules_proto_grpc_repos", "bazel_gazelle", "io_bazel_rules_go") # buildifier: disable=same-origin-load
 
-io_bazel_rules_go()
+# rules_proto_grpc_toolchains()
 
-bazel_gazelle()
+# rules_proto_grpc_repos()
 
-load("@rules_proto_grpc//grpc-gateway:repositories.bzl", rules_proto_grpc_gateway_repos = "gateway_repos")
+# io_bazel_rules_go()
 
-rules_proto_grpc_gateway_repos()
+# bazel_gazelle()
 
-load("@rules_proto_grpc//go:repositories.bzl", rules_proto_grpc_go_repos = "go_repos")
+# load("@rules_proto_grpc//grpc-gateway:repositories.bzl", rules_proto_grpc_gateway_repos = "gateway_repos")
 
-rules_proto_grpc_go_repos()
+# rules_proto_grpc_gateway_repos()
+
+# load("@rules_proto_grpc//go:repositories.bzl", rules_proto_grpc_go_repos = "go_repos")
+
+# rules_proto_grpc_go_repos()
 
 load("@rules_proto//proto:repositories.bzl", "rules_proto_dependencies", "rules_proto_toolchains")
 
@@ -41,21 +47,21 @@ load("@com_google_protobuf//:protobuf_deps.bzl", "protobuf_deps")
 
 protobuf_deps()
 
-load("@io_bazel_rules_go//go:deps.bzl", "go_register_toolchains", "go_rules_dependencies")
+# load("@io_bazel_rules_go//go:deps.bzl", "go_register_toolchains", "go_rules_dependencies")
 
-go_rules_dependencies()
+# go_rules_dependencies()
 
-go_register_toolchains(version = "1.19.3")
+# go_register_toolchains(version = "1.19.3")
 
-load("@bazel_gazelle//:deps.bzl", "gazelle_dependencies")
+# load("@bazel_gazelle//:deps.bzl", "gazelle_dependencies")
 
-gazelle_dependencies()
+# gazelle_dependencies(go_sdk = "go_sdk")
 
 load("@com_github_grpc_ecosystem_grpc_gateway//:repositories.bzl", grpc_gateway_deps = "go_repositories")
 
 grpc_gateway_deps()
 
-load("@com_google_googleapis//:repository_rules.bzl", "switched_rules_by_language")
+load("@googleapis//:repository_rules.bzl", "switched_rules_by_language")
 
 # Initialize Google APIs with only C++ and Python targets
 switched_rules_by_language(
