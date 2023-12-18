@@ -1,4 +1,4 @@
-load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive", "http_file")
 
 def archives():
     # Protobuf
@@ -165,4 +165,62 @@ def archives():
         sha256 = "4d6010ca5e3bb4d7045b071205afa8db06ec11eb24de3f023d74d77cca765f66",
         strip_prefix = "bazel-lib-1.39.0",
         url = "https://github.com/aspect-build/bazel-lib/releases/download/v1.39.0/bazel-lib-v1.39.0.tar.gz",
+    )
+
+    # NODE LIB
+    NODE_VERSION = "19.3.0"
+    http_file(
+        name = "node_lib_win_x86_64",
+        sha256 = "fde595f3ac64db4522d934f4a4b09c6a11406d8e4f431c6b5374aac38041e6cf",
+        url = "https://nodejs.org/download/release/v"+NODE_VERSION+"/win-x64/node.lib",
+    )
+    
+    http_archive(
+        name = "node_headers",
+        build_file = "@//:third_party/cpp/org/nodejs/BUILD",
+        strip_prefix = "node-v"+NODE_VERSION+"/",
+        sha256 = "40db0bd09a0e71f4447f15b485fc66715c55453c8e89c3b25872c1fdcd3ac29d",
+        url = "https://nodejs.org/download/release/v"+NODE_VERSION+"/node-v"+NODE_VERSION+"-headers.tar.gz",
+    )
+
+    # NODE ADDON API
+    http_archive(
+        name = "node_addon_api",
+        build_file = "@//:third_party/cpp/com/github/nodejs/node-addon-api/BUILD",
+        sha256 = "e0cf2ef9bed9965ac8f498b4a7007b9f0002fa022c1ff665f256ab54260d6305",
+        strip_prefix = "node-addon-api-7.0.0/",
+        url = "https://github.com/nodejs/node-addon-api/archive/refs/tags/v7.0.0.tar.gz",
+    )
+
+    # ELECTRON NODE LIB
+    ELECTRON_VERSION = "28.0.0"
+    http_file(
+        name = "electron_node_lib",
+        sha256 = "f130ddc5224d05a675da321255633297ea5a8d44781f2b091d51269764f0e2c5",
+        url = "https://artifacts.electronjs.org/headers/v"+ELECTRON_VERSION+"/win-x64/node.lib?force_headers_dist=1",
+    )
+
+    http_archive(
+        name = "electron_node_headers",
+        build_file = "@//:third_party/cpp/org/electronjs/BUILD",
+        sha256 = "01318d1f6f5c2ac35dbaf61b7459d63882e74f9fb72ae5445cc465e706603cd3",
+        strip_prefix = "node_headers/",
+        url = "https://artifacts.electronjs.org/headers/v"+ELECTRON_VERSION+"/node-v"+ELECTRON_VERSION+"-headers.tar.gz?force_headers_dist=1",
+    )
+
+    # Node gyp
+    http_archive(
+        name = "node_gyp",
+        url = "https://github.com/nodejs/node-gyp/archive/refs/tags/v10.0.1.tar.gz",
+        strip_prefix = "node-gyp-10.0.1/",
+        # sha256 = "1b909f35c0efd4b92bc03738097cc49c6b4fe10cf70a16ee0318ee6135895189",
+        build_file = "@//:third_party/cpp/com/github/nodejs/node-gyp/BUILD",
+    )
+
+    # Nan
+    http_archive(
+        name = "nan",
+        url = "https://github.com/nodejs/nan/archive/refs/tags/v2.18.0.tar.gz",
+        strip_prefix = "nan-2.18.0/",
+        build_file = "@//:third_party/cpp/com/github/nodejs/nan/BUILD",
     )

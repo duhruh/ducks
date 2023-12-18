@@ -9,6 +9,7 @@ load("@io_bazel_rules_go//go:def.bzl", "go_path")
 load("@hedron_compile_commands//:refresh_compile_commands.bzl", "refresh_compile_commands")
 load("@bazel_gazelle//:def.bzl", "gazelle")
 load("@npm//:defs.bzl", "npm_link_all_packages")
+load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 
 npm_link_all_packages(name = "node_modules")
 # gazelle:prefix github.com/duhruh/ducks
@@ -68,4 +69,15 @@ refresh_compile_commands(
     },
 )
 
+
+string_flag(
+    name = "node_arch",
+    build_setting_default = "node",
+)
+
+config_setting(
+    name = "electron",
+    flag_values  = {":node_arch": "electron"},
+    visibility = ["//visibility:public"],
+)
 
