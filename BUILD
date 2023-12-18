@@ -7,13 +7,13 @@
 
 load("@io_bazel_rules_go//go:def.bzl", "go_path")
 load("@hedron_compile_commands//:refresh_compile_commands.bzl", "refresh_compile_commands")
-load("@bazel_gazelle//:def.bzl", "gazelle")
+# load("@bazel_gazelle//:def.bzl", "gazelle")
 load("@npm//:defs.bzl", "npm_link_all_packages")
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 
 npm_link_all_packages(name = "node_modules")
 # gazelle:prefix github.com/duhruh/ducks
-gazelle(name = "gazelle")
+# gazelle(name = "gazelle")
 
 go_path(
     name = "gopath",
