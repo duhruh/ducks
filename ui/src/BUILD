@@ -52,6 +52,12 @@ ts_project(
         "//ui:node_modules/react",
         "//ui:node_modules/react-dom",
         "//ui:node_modules/web-vitals",
+        "//ui:node_modules/history",
+
+        "//ui/src/theme:theme_ts",
+        "//ui/src/store:store_ts",
+        "//ui/src/store:defaults_ts",
+        "//ui/src/containers:bootstrap_ts",
     ],
 )
 
