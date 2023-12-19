@@ -1,16 +1,32 @@
-import React from 'react';
-import ReactDOM from 'react-dom/client';
-import './index.css';
-import App from './App';
-import reportWebVitals from './reportWebVitals';
+import React from "react";
+import ReactDOM from "react-dom/client";
+import "./index.css";
+import App from "./App";
+import reportWebVitals from "./reportWebVitals";
+import Boostrap from "./containers/Bootstrap";
+import defaults from "./store/defaults";
+import configureStore, { history } from "./store";
+import configureTheme from "./theme";
+
+const { store, persistor } = configureStore(defaults);
+const services = {};
+const theme = configureTheme();
 
 const root = ReactDOM.createRoot(
-  document.getElementById('root') as HTMLElement
+  document.getElementById("root") as HTMLElement
 );
+
 root.render(
-  <React.StrictMode>
+  <Boostrap
+    store={store}
+    loading={null}
+    persistor={persistor}
+    services={services}
+    history={history}
+    theme={theme}
+  >
     <App />
-  </React.StrictMode>
+  </Boostrap>
 );
 
 // If you want to start measuring performance in your app, pass a function
