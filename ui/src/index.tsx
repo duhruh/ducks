@@ -1,9 +1,10 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import "./index.css";
-import App from "./App";
+// import App from "./App";
 import reportWebVitals from "./reportWebVitals";
 import Boostrap from "./containers/Bootstrap";
+import Root from './containers/Root';
 import defaults from "./store/defaults";
 import configureStore, { history } from "./store";
 import configureTheme from "./theme";
@@ -25,7 +26,7 @@ root.render(
     history={history}
     theme={theme}
   >
-    <App />
+    <Root />
   </Boostrap>
 );
 

@@ -58,6 +58,7 @@ ts_project(
         "//ui/src/store:store_ts",
         "//ui/src/store:defaults_ts",
         "//ui/src/containers:bootstrap_ts",
+        "//ui/src/containers:root_ts",
     ],
 )
 

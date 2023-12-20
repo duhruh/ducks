@@ -5,6 +5,7 @@ import  {ReactNode, StrictMode } from "react";
 import { Provider } from "react-redux";
 import { PersistGate } from "redux-persist/integration/react";
 import { History } from "history";
+import { BrowserRouter } from "react-router-dom";
 // import ServiceProvider from "../providers/ServiceProvider";
 
 
@@ -31,7 +32,7 @@ const Router = (props: RouterProps) => {
     return <Rou {...props.routerProps}>{props.children}</Rou>;
   }
   return (
-    <ConnectedRouter history={props.history}>{props.children}</ConnectedRouter>
+    <BrowserRouter>{props.children}</BrowserRouter>
   );
 };
 
