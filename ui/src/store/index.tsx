@@ -7,7 +7,7 @@ import storage from "redux-persist/lib/storage";
 // import thunk from "redux-thunk";
 // import createElectronStorage from "redux-persist-electron-storage";
 import createRootReducer from "../reducers";
-// import { configureServicesSingleton } from "../services/configureServices";
+import  configureServices  from "../services/configureServices";
 
 export const history = createHashHistory();
 
@@ -42,6 +42,17 @@ const storeRehydrationComplete = (store: any) => () => {
   // );
   // services.graph.setAccessToken(store.getState().auth.token);
 };
+const services = configureServices({
+  auth: {
+    token: "",
+    endpoint: "",
+  },
+  graph: {
+    token: "",
+    endpoint: "",
+  },
+  keybindings: {},
+});
 
 const configureStore = (preloadedState: any) => {
   // const composeEnhancer =
@@ -51,13 +62,18 @@ const configureStore = (preloadedState: any) => {
   // const enhancers = [applyMiddleware(...middlewares)];
   const store = reduxConfigureStore({
     reducer: persistedReducer,
-    middleware: (getDefaultMiddleware) => {
-      const middleware = getDefaultMiddleware({serializableCheck: false}).concat(
+    middleware: getDefaultMiddleware => 
+       getDefaultMiddleware({
+        serializableCheck: false,
+        thunk: {
+          extraArgument: { services }
+        }
+      }).concat(
         routerMiddleware(history)
-      );
+      )
 
-      return middleware;
-    },
+    
+    ,
     preloadedState,
   });
     // persistedReducer,

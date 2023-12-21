@@ -131,6 +131,8 @@ rules_jest_dependencies()
 
 load("@aspect_rules_js//npm:repositories.bzl", "npm_translate_lock")
 #https://docs-legacy.aspect.build/aspect-build/rules_js/v1.0.0-rc.1/docs/npm_import-docgen.html
+VSINSTALL="VCINSTALLDIR=C:\\\\Program Files (x86)\\\\Microsoft Visual Studio\\\\2019\\\\Community\\\\VC\\\\"
+
 npm_translate_lock(
     name = "npm",
     npmrc = "//:.npmrc",
@@ -139,6 +141,11 @@ npm_translate_lock(
     public_hoist_packages = {
         "eslint-config-react-app": ["ui"],
         "eslint@8.54.0": ["ui"],
+    },
+    lifecycle_hooks_envs = {
+         "tree-sitter": [VSINSTALL],
+         "tree-sitter-yaml": [VSINSTALL],
+         "tree-sitter-json": [VSINSTALL],
     },
 )
 
