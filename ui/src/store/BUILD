@@ -30,6 +30,8 @@ ts_project(
     tsconfig = "//ui:tsconfig",
     visibility = ["//visibility:public"],
     deps = [
+
+        "//ui/src/services:configure_services_ts",
         "//ui:node_modules/@reduxjs/toolkit",
         "//ui:node_modules/react",
         "//ui:node_modules/react-redux",
