@@ -5,11 +5,10 @@ import "./index.css";
 import reportWebVitals from "./reportWebVitals";
 import Boostrap from "./containers/Bootstrap";
 import Root from './containers/Root';
-import defaults from "./store/defaults";
-import configureStore, { history } from "./store";
+import  { store, persistor, history } from "./store";
 import configureTheme from "./theme";
 
-const { store, persistor } = configureStore(defaults);
+
 const services = {};
 const theme = configureTheme();
 

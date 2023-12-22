@@ -1,5 +1,6 @@
 import { routerMiddleware } from "connected-react-router";
 import { createHashHistory } from "history";
+import defaults from "../store/defaults";
 import { configureStore as reduxConfigureStore } from '@reduxjs/toolkit'
 // import { applyMiddleware, compose } from "redux";
 import { persistReducer, persistStore } from "redux-persist";
@@ -86,4 +87,11 @@ const configureStore = (preloadedState: any) => {
   return { store, persistor };
 };
 
-export default configureStore;
+const  { store, persistor } = configureStore(defaults);
+
+
+
+export { store, persistor };
+
+
+// export default configureStore;

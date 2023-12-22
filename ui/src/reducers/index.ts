@@ -1,6 +1,6 @@
 import { connectRouter } from "connected-react-router";
 import { combineReducers } from "@reduxjs/toolkit";
-// import auth from "./auth";
+import auth from "./auth";
 // import dashboard from "./dashboard";
 // import ducks from "./ducks";
 // import graph from "./graph";
@@ -19,7 +19,7 @@ const createRootReducer = (history: any) =>
     // ducks,
     // plugins,
     // graph,
-    // auth,
+    auth,
     // search,
     // soundboard,
   });
