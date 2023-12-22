@@ -9,6 +9,16 @@ import { styled } from "@mui/material/styles";
 import React, { Component } from "react";
 import ButtonGroupIconButton from "./ButtonGroupIconButton";
 
+
+import {
+  closeWindow,
+  windowMaximize,
+  lowerWindow,
+} from "../reducers/window";
+
+import { useAppDispatch, selectAuth, selectWindow } from "../store/hooks";
+import { shallowEqual, useSelector } from "react-redux";
+
 const StyledTopBar = styled(Box)(({ theme }) => ({
   height: "30px",
   backgroundColor: theme.palette.primary.main,
@@ -33,37 +43,35 @@ const StyledTitle = styled(Box)({
   justifyContent: "center",
 });
 
-export default class TopBar extends Component {
-  componentDidMount = () => {
-    this.props.windowService.registerCallbacks({
-      onRestored: this.props.onWindowRestored,
-      onMaximized: this.props.onWindowMaximized,
-    });
+const TopBar = () => {
+  const window = useSelector(selectWindow, shallowEqual);
+  const auth = useSelector(selectAuth, shallowEqual)
+  const dispatch = useAppDispatch();
+
+  const onClose = () => {
+    dispatch(closeWindow());
   };
-  onClose = () => {
-    this.props.windowService.closeWindow();
+  const onMaximize = () => {
+    dispatch(windowMaximize());
   };
-  onMaximize = () => {
-    this.props.windowService.maximizeWindow();
+  const onRestoreWindow = () => {
+    dispatch(windowMaximize());
   };
-  onRestoreWindow = () => {
-    this.props.windowService.maximizeWindow();
+  const onLower = () => {
+    dispatch(lowerWindow());
   };
-  onLower = () => {
-    this.props.windowService.lowerWindow();
-  };
-  generateMaxMinIcon = () => {
+  const generateMaxMinIcon = () => {
     let props = {
       "aria-label": "cropSquare",
       title: "Maximize",
-      onClick: this.onMaximize,
+      onClick: onMaximize,
       "data-testid": "min-max-button",
     };
     let icon = <CropSquareIcon fontSize="small" />;
-    if (this.props.window.isMaximized) {
+    if (window.isMaximized) {
       props["aria-label"] = "restoreDown";
       props.title = "Restore Down";
-      props.onClick = this.onRestoreWindow;
+      props.onClick = onRestoreWindow;
       icon = <FilterNoneIcon fontSize="small" />;
     }
 
@@ -74,40 +82,40 @@ export default class TopBar extends Component {
     );
   };
 
-  render() {
-    return (
-      <StyledTopBar data-testid="topbar">
-        <StyledTitleBar>
-          <StyledTitle>
-            {this.props.isLoggedIn ? <Typography>Ducks</Typography> : null}
-          </StyledTitle>
-        </StyledTitleBar>
-        <ButtonGroup
-          color="default"
-          variant="string"
-          aria-label="text button group"
+  return (
+    <StyledTopBar data-testid="topbar">
+      <StyledTitleBar>
+        <StyledTitle>
+          {auth.isLoggedIn ? <Typography>Ducks</Typography> : null}
+        </StyledTitle>
+      </StyledTitleBar>
+      <ButtonGroup
+        color="default"
+        variant="string"
+        aria-label="text button group"
+      >
+        <ButtonGroupIconButton
+          aria-label="remove"
+          size="small"
+          title="Minimize"
+          onClick={onLower}
+          data-testid="lower-button"
         >
-          <ButtonGroupIconButton
-            aria-label="remove"
-            size="small"
-            title="Minimize"
-            onClick={this.onLower}
-            data-testid="lower-button"
-          >
-            <RemoveIcon fontSize="small" />
-          </ButtonGroupIconButton>
-          {this.generateMaxMinIcon()}
-          <ButtonGroupIconButton
-            aria-label="clear"
-            size="small"
-            onClick={this.onClose}
-            title="Close"
-            data-testid="close-button"
-          >
-            <ClearIcon fontSize="small" />
-          </ButtonGroupIconButton>
-        </ButtonGroup>
-      </StyledTopBar>
-    );
-  }
+          <RemoveIcon fontSize="small" />
+        </ButtonGroupIconButton>
+        {generateMaxMinIcon()}
+        <ButtonGroupIconButton
+          aria-label="clear"
+          size="small"
+          onClick={onClose}
+          title="Close"
+          data-testid="close-button"
+        >
+          <ClearIcon fontSize="small" />
+        </ButtonGroupIconButton>
+      </ButtonGroup>
+    </StyledTopBar>
+  );
 }
+
+export default TopBar;

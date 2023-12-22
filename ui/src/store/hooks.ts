@@ -7,3 +7,4 @@ export const useAppDispatch: DispatchFunc = useDispatch
 export const useAppSelector: TypedUseSelectorHook<RootState> = useSelector
 
 export const selectAuth = (state: RootState) => state.auth;
+export const selectWindow = (state: RootState) => state.window;

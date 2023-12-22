@@ -40,13 +40,7 @@ const Root = (props) => {
   // const theme = useTheme();
   return (
     <StyledRoot {...props}>
-      <TopBar
-        isLoggedIn={isLoggedIn}
-        windowService={props.services.window}
-        window={props.window}
-        onWindowMaximized={props.windowMaximize}
-        onWindowRestored={props.windowRestore}
-      />
+      <TopBar />
       <Grid container spacing={0} columns={2} style={{ height: "100%" }}>
         {/* <Grid item style={{ backgroundColor: theme.palette.primary.main }}>
           {sideBar(isLoggedIn, isAudioServerRunning)}

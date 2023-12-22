@@ -29,6 +29,7 @@ ts_project(
     tsconfig = "//ui:tsconfig",
     deps = [
         ":auth_ts",
+        ":window_ts",
         # "//ui/src/actions:actions",
         "//ui:node_modules/react-redux",
         "//ui:node_modules/@reduxjs/toolkit",
@@ -39,6 +40,19 @@ ts_project(
 ts_project(
     name = "auth_ts",
     srcs = ["auth.ts"],
+    declaration = True,
+    resolve_json_module = True,
+    visibility = ["//visibility:public"],
+    transpiler = TRANSPILER,
+    tsconfig = "//ui:tsconfig",
+    deps = [
+        "//ui:node_modules/@reduxjs/toolkit",
+    ],
+)
+
+ts_project(
+    name = "window_ts",
+    srcs = ["window.ts"],
     declaration = True,
     resolve_json_module = True,
     visibility = ["//visibility:public"],

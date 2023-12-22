@@ -8,12 +8,12 @@ import auth from "./auth";
 // import search from "./search";
 // import settings from "./settings";
 // import soundboard from "./soundboard";
-// import window from "./window";
+import window from "./window";
 
 const createRootReducer = (history: any) =>
   combineReducers({
     router: connectRouter(history),
-    // window,
+    window,
     // dashboard,
     // settings,
     // ducks,

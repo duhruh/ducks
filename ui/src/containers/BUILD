@@ -98,6 +98,7 @@ ts_project(
     deps = [
         ":auth_route_ts",
         ":login_register_ts",
+        "//ui/src/components:top_bar_ts",
         "//ui:node_modules/react",
         "//ui:node_modules/react-router-dom",
         "//ui:node_modules/react-redux",
