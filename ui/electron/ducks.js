@@ -4,7 +4,7 @@ const { ipcMain, app } = require("electron");
 const { logger } = require("./logger");
 
 exports.enableDucksProxy = (win) => {
-  let ducksProtoPath = app.getAppPath() + "/proto/v1/audio/audio.proto";
+  let ducksProtoPath = app.getAppPath() + "/../audio/proto/v1/audio/audio.proto";
   let packageDefinition = protoLoader.loadSync(ducksProtoPath, {
     keepCase: true,
     longs: String,
@@ -12,7 +12,8 @@ exports.enableDucksProxy = (win) => {
     defaults: true,
     oneofs: true,
   });
-  let ducksProto = grpc.loadPackageDefinition(packageDefinition).proto.v1.audio;
+
+  let ducksProto = grpc.loadPackageDefinition(packageDefinition).audio.proto.v1.audio;
 
   let client = null;
 

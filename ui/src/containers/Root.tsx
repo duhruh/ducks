@@ -3,22 +3,23 @@ import { useTheme } from "@mui/material/styles";
 import { Box, styled } from "@mui/system";
 import React from "react";
 import { connect } from "react-redux";
-import { Redirect, Route, Routes, Navigate  } from "react-router-dom";
+import { Redirect, Route, Routes, Navigate } from "react-router-dom";
 // import { windowMaximize, windowRestore } from "../actions";
 // import DebugWindow from "../components/DebugWindow";
 // import SideBar from "../components/SideBar";
-// import TopBar from "../components/TopBar";
+import TopBar from "../components/TopBar";
 // import { isDevelopmentEnv } from "../core/utils";
 // import { withServices } from "../providers/serviceContext";
 // import Account from "./Account";
 // import AudioPlayground from "./AudioPlayground";
-// import AuthRoute from "./AuthRoute";
+import AuthRoute from "./AuthRoute";
 // import Dashboard from "./Dashboard";
 // import GraphEditor from "./GraphEditor";
 import LoginRegister from "./LoginRegister";
 // import Search from "./Search";
 // import Settings from "./Settings";
 // import Soundboard from "./Soundboard";
+import App from "../App";
 
 const StyledRoot = styled(Box)({
   height: "100%",
@@ -39,20 +40,28 @@ const Root = (props) => {
   // const theme = useTheme();
   return (
     <StyledRoot {...props}>
-      {/* <TopBar
+      <TopBar
         isLoggedIn={isLoggedIn}
         windowService={props.services.window}
         window={props.window}
         onWindowMaximized={props.windowMaximize}
         onWindowRestored={props.windowRestore}
-      /> */}
+      />
       <Grid container spacing={0} columns={2} style={{ height: "100%" }}>
         {/* <Grid item style={{ backgroundColor: theme.palette.primary.main }}>
           {sideBar(isLoggedIn, isAudioServerRunning)}
         </Grid> */}
         <Grid item xs>
           <Routes>
-            <Route  path="/" element={<Navigate replace to="/login" />} />
+            <Route path="/" element={<Navigate replace to="/dashboard" />} />
+            <Route
+              path="/dashboard"
+              element={
+                <AuthRoute>
+                  <App />
+                </AuthRoute>
+              }
+            />
             {/* <AuthRoute
               name="dashboard"
               path="/dashboard"
@@ -67,7 +76,7 @@ const Root = (props) => {
             />
             <AuthRoute name="settings" path="/settings" component={Settings} />
             <AuthRoute name="account" path="/account" component={Account} /> */}
-            <Route  path="/login" element={<LoginRegister />} />
+            <Route path="/login" element={<LoginRegister />} />
           </Routes>
         </Grid>
       </Grid>

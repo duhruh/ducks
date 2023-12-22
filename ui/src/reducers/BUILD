@@ -21,15 +21,30 @@ js_library(
 
 ts_project(
     name = "reducers_ts",
-    srcs = ["index.tsx"],
+    srcs = ["index.ts"],
     declaration = True,
     resolve_json_module = True,
     visibility = ["//visibility:public"],
     transpiler = TRANSPILER,
     tsconfig = "//ui:tsconfig",
     deps = [
+        ":auth_ts",
+        # "//ui/src/actions:actions",
         "//ui:node_modules/react-redux",
         "//ui:node_modules/@reduxjs/toolkit",
         "//ui:node_modules/connected-react-router",
+    ],
+)
+
+ts_project(
+    name = "auth_ts",
+    srcs = ["auth.ts"],
+    declaration = True,
+    resolve_json_module = True,
+    visibility = ["//visibility:public"],
+    transpiler = TRANSPILER,
+    tsconfig = "//ui:tsconfig",
+    deps = [
+        "//ui:node_modules/@reduxjs/toolkit",
     ],
 )

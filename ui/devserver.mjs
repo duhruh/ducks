@@ -19,11 +19,20 @@ const devserverLogger = log("devserver", chalk.green);
 
 const reactUrl = "http://127.0.0.1:3000";
 
-try {
-  startReact();
-  startElectron();
-} catch (e) {
-  devserverLogger(e);
+async function main() {
+  try {
+    startReact();
+    devserverLogger(
+      `Waiting for React app to become available at ${reactUrl}.`
+    );
+    await waitOn({
+      resources: [reactUrl],
+    });
+    devserverLogger(`React app is now available!`);
+    startElectron();
+  } catch (e) {
+    devserverLogger(e);
+  }
 }
 
 async function startReact() {
@@ -38,17 +47,10 @@ async function startReact() {
 async function startElectron() {
   const electronLogger = log("electron", chalk.blue);
 
-  electronLogger(`Waiting for React app to become available at ${reactUrl}.`);
-  await waitOn({
-    resources: [reactUrl],
-  });
-
   const { stdout } = await getCommandOutput(electron, ["--version"]);
 
   const abi = nodeAbi.getAbi(stdout.trim().replaceAll("v", ""), "electron");
   const emsg = `
-React app is now available!
-
 Starting Electron development ⚛️ ...
 
     ABI:     ${abi}
@@ -63,3 +65,5 @@ Starting Electron development ⚛️ ...
     close: electronLogger,
   });
 }
+
+main();

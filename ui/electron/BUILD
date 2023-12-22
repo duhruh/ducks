@@ -1,6 +1,5 @@
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 
-
 js_library(
     name = "audio",
     srcs = ["audio.js"],
@@ -19,6 +18,7 @@ js_library(
         "//ui:node_modules/@grpc/grpc-js",
         "//ui:node_modules/@grpc/proto-loader",
         "//ui:node_modules/electron",
+        "//audio/proto/v1/audio:audio_js_dep",
     ],
 )
 

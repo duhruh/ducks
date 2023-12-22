@@ -64,6 +64,30 @@ ts_project(
 )
 
 ts_project(
+    name = "auth_route_ts",
+    srcs = ["AuthRoute.tsx"],
+    declaration = True,
+    resolve_json_module = True,
+    transpiler = TRANSPILER,
+    tsconfig = "//ui:tsconfig",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//ui:node_modules/react",
+        "//ui:node_modules/react-redux",
+        "//ui:node_modules/jwt-decode",
+        "//ui/src/reducers:auth_ts",
+        "//ui/src/store:hooks_ts",
+        # "//ui:node_modules/redux-persist",
+        # "//ui:node_modules/connected-react-router",
+        # "//ui:node_modules/@mui/system",
+        # "//ui:node_modules/@mui/material",
+        # "//ui:node_modules/history",
+        "//ui:node_modules/react-router-dom",
+        # "//ui:node_modules/web-vitals",
+    ],
+)
+
+ts_project(
     name = "root_ts",
     srcs = ["Root.tsx"],
     declaration = True,
@@ -72,6 +96,7 @@ ts_project(
     tsconfig = "//ui:tsconfig",
     visibility = ["//visibility:public"],
     deps = [
+        ":auth_route_ts",
         ":login_register_ts",
         "//ui:node_modules/react",
         "//ui:node_modules/react-router-dom",

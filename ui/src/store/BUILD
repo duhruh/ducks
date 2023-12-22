@@ -56,3 +56,30 @@ ts_project(
     transpiler = TRANSPILER,
     tsconfig = "//ui:tsconfig",
 )
+
+ts_project(
+    name = "types_ts",
+    srcs = ["types.ts"],
+    declaration = True,
+    resolve_json_module = True,
+    visibility = ["//visibility:public"],
+    transpiler = TRANSPILER,
+    tsconfig = "//ui:tsconfig",
+    deps = [
+        ":store_ts",
+    ],
+)
+
+ts_project(
+    name = "hooks_ts",
+    srcs = ["hooks.ts"],
+    declaration = True,
+    resolve_json_module = True,
+    visibility = ["//visibility:public"],
+    transpiler = TRANSPILER,
+    tsconfig = "//ui:tsconfig",
+    deps = [
+        ":store_ts",
+         "//ui:node_modules/react-redux",
+    ],
+)
