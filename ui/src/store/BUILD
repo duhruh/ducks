@@ -79,7 +79,7 @@ ts_project(
     transpiler = TRANSPILER,
     tsconfig = "//ui:tsconfig",
     deps = [
-        ":store_ts",
+        ":types_ts",
          "//ui:node_modules/react-redux",
     ],
 )

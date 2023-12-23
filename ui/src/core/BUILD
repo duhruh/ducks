@@ -19,3 +19,13 @@ ts_project(
     transpiler = TRANSPILER,
     tsconfig = "//ui:tsconfig",
 )
+
+ts_project(
+    name = "serializer_ts",
+    srcs = ["Serializer.ts"],
+    declaration = True,
+    resolve_json_module = True,
+    visibility = ["//visibility:public"],
+    transpiler = TRANSPILER,
+    tsconfig = "//ui:tsconfig",
+)

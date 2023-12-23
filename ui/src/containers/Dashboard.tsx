@@ -16,16 +16,15 @@ import {
 import Container from "@mui/material/Container";
 import { alpha, styled } from "@mui/system";
 import { Component } from "react";
-import { connect } from "react-redux";
-import { withRouter } from "react-router";
-import {
-  setCurrentlyRunningGraph,
-  setDashboardGraphs,
-  setEditGraph,
-} from "../actions";
+import { useNavigate } from "react-router-dom";
+import { useAppDispatch, selectDashboard, selectDucks } from "../store/hooks";
+import { useSelector, shallowEqual } from "react-redux";
+import { listGraphs, createAndEnable, stopGraph } from "../reducers/dashboard";
+import { setEditGraph } from "../reducers/graph";
+import { setMasterGain } from "../reducers/ducks";
 import { protoToGraph } from "../components/graph/types";
 import SpectrumAnalyzer from "../components/SpectrumAnalyzer";
-import { withServices } from "../providers/serviceContext";
+// import { withServices } from "../providers/serviceContext";
 
 function ButtonGroupTooltip(props) {
   const { disableElevation, fullWidth, variant, ...switchProps } = props;
@@ -60,36 +59,37 @@ const StyledBottom = styled(Box)(({ theme }) => ({
   flexDirection: "row",
   flexGrow: 1,
 }));
-class Dashboard extends Component {
-  listGraphs = async () => {
-    let response = await this.props.services.audio.ListGraphs();
-    this.props.setDashboardGraphs(response.graphs);
+
+const Dashboard = () => {
+  const ducks = useSelector(selectDucks, shallowEqual);
+  const dashboard = useSelector(selectDashboard, shallowEqual);
+  const dispatch = useAppDispatch();
+  const navigate = useNavigate();
+
+  const listGraphs = async () => {
+    dispatch(listGraphs());
   };
-  toggleRun = async (graph) => {
-    if (!this.props.ducks.isRunning) {
+  const toggleRun = async (graph) => {
+    if (!ducks.isRunning) {
       return;
     }
 
-    if (this.isRunning(graph)) {
-      await this.props.services.audio.StopGraph();
-      this.props.setCurrentlyRunningGraph("");
+    if (isRunning(graph)) {
+      dispatch(stopGraph());
       return;
     }
-
-    await this.props.services.audio.CreateGraph({ graph });
-    await this.props.services.audio.EnableGraph({ graph: { id: graph.id } });
-
-    this.props.setCurrentlyRunningGraph(graph.id);
+    dispatch(createAndEnable(graph));
   };
-  isRunning = (graph) => {
-    return graph.id === this.props.dashboard.currentlyRunning;
+  const isRunning = (graph) => {
+    return graph.id === dashboard.currentlyRunning;
   };
-  edit = (graph) => {
-    this.props.setEditGraph(protoToGraph(graph));
-    this.props.history.push("/graph");
+  const edit = (graph) => {
+    dispatch(setEditGraph(protoToGraph(graph)));
+    // this.props.setEditGraph(protoToGraph(graph));
+    navigate("/graph");
   };
-  onGainChanged = (e, value) => {
-    if (!this.isRunningAndGraphSelected()) {
+  const onGainChanged = (e, value) => {
+    if (!isRunningAndGraphSelected()) {
       return;
     }
 
@@ -98,16 +98,13 @@ class Dashboard extends Component {
       floatVal = value;
     }
     floatVal = value / 100;
-
-    this.props.services.audio.SetMasterGain(floatVal);
+    dispatch(setMasterGain(floatVal));
   };
-  isRunningAndGraphSelected = () => {
-    return (
-      this.props.ducks.isRunning && this.props.dashboard.currentlyRunning !== ""
-    );
+  const isRunningAndGraphSelected = () => {
+    return ducks.isRunning && dashboard.currentlyRunning !== "";
   };
-  graphList = () => {
-    return this.props.dashboard.graphs.map((graph, i) => {
+  const graphList = () => {
+    return dashboard.graphs.map((graph, i) => {
       return (
         <ListItem key={i}>
           <Paper
@@ -141,20 +138,18 @@ class Dashboard extends Component {
               <Button
                 data-testid={"edit-graph-" + i}
                 onClick={(e) => {
-                  this.edit(graph);
+                  edit(graph);
                 }}
               >
                 Edit
               </Button>
-              <ButtonGroupTooltip
-                title={this.isRunning(graph) ? "Stop" : "Start"}
-              >
+              <ButtonGroupTooltip title={isRunning(graph) ? "Stop" : "Start"}>
                 <StyledSwitch
-                  disabled={!this.props.ducks.isRunning}
+                  disabled={!ducks.isRunning}
                   data-testid={"toggle-run-" + i}
-                  checked={this.isRunning(graph)}
+                  checked={isRunning(graph)}
                   onChange={(e) => {
-                    this.toggleRun(graph);
+                    toggleRun(graph);
                   }}
                   size="small"
                   color="default"
@@ -168,46 +163,36 @@ class Dashboard extends Component {
       );
     });
   };
-  render() {
-    return (
-      <StyledDashboard>
-        <SpectrumAnalyzer
-          ducks={this.props.services.audio}
-          isRunning={this.props.ducks.isRunning}
-          currentAudioDevice={this.props.ducks.currentAudioDevice}
-          debug={this.props.ducks.debug}
-        />
-        <Button data-testid="list-graphs" onClick={this.listGraphs}>
-          List Graphs
-        </Button>
-        <StyledBottom>
-          <StyledList>{this.graphList()}</StyledList>
-          <Box>
-            <Slider
-              data-testid="volume-slider"
-              aria-label="Gain"
-              orientation="vertical"
-              defaultValue={50}
-              onChangeCommitted={this.onGainChanged}
-              disabled={!this.isRunningAndGraphSelected()}
-            />
-          </Box>
-        </StyledBottom>
-      </StyledDashboard>
-    );
-  }
-}
-
-const mapDispatchToProps = {
-  setEditGraph,
-  setCurrentlyRunningGraph,
-  setDashboardGraphs,
-};
-const mapStateToProps = (state) => {
-  return { dashboard: state.dashboard, ducks: state.ducks };
+  const fakeAudio = {
+    registerStreamCallbacks: Function.prototype,
+    SpectrumAnalyserStop: Function.prototype,
+  };
+  return (
+    <StyledDashboard>
+      <SpectrumAnalyzer
+        ducks={fakeAudio}
+        isRunning={ducks.isRunning}
+        currentAudioDevice={ducks.currentAudioDevice}
+        debug={ducks.debug}
+      />
+      <Button data-testid="list-graphs" onClick={listGraphs}>
+        List Graphs
+      </Button>
+      <StyledBottom>
+        <StyledList>{graphList()}</StyledList>
+        <Box>
+          <Slider
+            data-testid="volume-slider"
+            aria-label="Gain"
+            orientation="vertical"
+            defaultValue={50}
+            onChangeCommitted={onGainChanged}
+            disabled={!isRunningAndGraphSelected()}
+          />
+        </Box>
+      </StyledBottom>
+    </StyledDashboard>
+  );
 };
 
-export default connect(
-  mapStateToProps,
-  mapDispatchToProps
-)(withRouter(withServices(Dashboard)));
+export default Dashboard;
