@@ -16,7 +16,7 @@ function createWindow() {
   const win = new BrowserWindow({
     width: 1422,
     height: 800,
-    // frame: false,
+    frame: false,
     // icon: __dirname + "/ducks512.png",
     webPreferences: {
       nodeIntegration: true,

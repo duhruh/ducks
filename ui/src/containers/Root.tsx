@@ -6,20 +6,23 @@ import { connect } from "react-redux";
 import { Redirect, Route, Routes, Navigate } from "react-router-dom";
 // import { windowMaximize, windowRestore } from "../actions";
 // import DebugWindow from "../components/DebugWindow";
-// import SideBar from "../components/SideBar";
+import SideBar from "../components/SideBar";
 import TopBar from "../components/TopBar";
 // import { isDevelopmentEnv } from "../core/utils";
 // import { withServices } from "../providers/serviceContext";
 // import Account from "./Account";
 // import AudioPlayground from "./AudioPlayground";
 import AuthRoute from "./AuthRoute";
-// import Dashboard from "./Dashboard";
+import Dashboard from "./Dashboard";
 // import GraphEditor from "./GraphEditor";
 import LoginRegister from "./LoginRegister";
 // import Search from "./Search";
 // import Settings from "./Settings";
 // import Soundboard from "./Soundboard";
-import App from "../App";
+// import App from "../App";
+
+import { useAppDispatch, selectAuth, selectWindow, selectDucks } from "../store/hooks";
+import { shallowEqual, useSelector } from "react-redux";
 
 const StyledRoot = styled(Box)({
   height: "100%",
@@ -27,24 +30,26 @@ const StyledRoot = styled(Box)({
   flexDirection: "column",
 });
 
-// const sideBar = (isLoggedIn, isAudioServerRunning) => {
-//   if (!isLoggedIn) {
-//     return null;
-//   }
+const sideBar = (isLoggedIn, isAudioServerRunning) => {
+  if (!isLoggedIn) {
+    return null;
+  }
 
-//   return <SideBar isRunning={isAudioServerRunning} />;
-// };
+  return <SideBar isRunning={isAudioServerRunning} />;
+};
 
-const Root = (props) => {
+const Root = (props: any) => {
+  const auth = useSelector(selectAuth, shallowEqual);
+  const ducks = useSelector(selectDucks, shallowEqual);
   // const { isAudioServerRunning, isLoggedIn, ...otherProps } = props;
-  // const theme = useTheme();
+  const theme = useTheme();
   return (
     <StyledRoot {...props}>
       <TopBar />
       <Grid container spacing={0} columns={2} style={{ height: "100%" }}>
-        {/* <Grid item style={{ backgroundColor: theme.palette.primary.main }}>
-          {sideBar(isLoggedIn, isAudioServerRunning)}
-        </Grid> */}
+        <Grid item style={{ backgroundColor: theme.palette.primary.main }}>
+          {sideBar(auth.isLoggedIn, ducks.isAudioServerRunning)}
+        </Grid>
         <Grid item xs>
           <Routes>
             <Route path="/" element={<Navigate replace to="/dashboard" />} />
@@ -52,7 +57,7 @@ const Root = (props) => {
               path="/dashboard"
               element={
                 <AuthRoute>
-                  <App />
+                  <Dashboard />
                 </AuthRoute>
               }
             />
