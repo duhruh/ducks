@@ -10,3 +10,5 @@ export const selectAuth = (state: RootState) => state.auth;
 export const selectWindow = (state: RootState) => state.window;
 export const selectDucks = (state: RootState) => state.ducks;
 export const selectDashboard = (state: RootState) => state.dashboard;
+export const selectGraph = (state: RootState) => state.graph;
+export const selectPlugins = (state: RootState) => state.plugins;

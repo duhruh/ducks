@@ -4,7 +4,7 @@ import auth from "./auth";
 import dashboard from "./dashboard";
 import ducks from "./ducks";
 import graph from "./graph";
-// import plugins from "./plugins";
+import plugins from "./plugins";
 // import search from "./search";
 // import settings from "./settings";
 // import soundboard from "./soundboard";
@@ -17,7 +17,7 @@ const createRootReducer = (history: any) =>
     dashboard,
     // settings,
     ducks,
-    // plugins,
+    plugins,
     graph,
     auth,
     // search,

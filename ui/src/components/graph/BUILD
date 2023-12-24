@@ -166,3 +166,18 @@ ts_project(
     ],
 )
 
+
+
+ts_project(
+    name = "connection_line_ts",
+    srcs = ["ConnectionLine.tsx"],
+    declaration = True,
+    resolve_json_module = True,
+    transpiler = TRANSPILER,
+    tsconfig = "//ui:tsconfig",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//ui:node_modules/@emotion/react",
+        "//ui:node_modules/react",
+    ],
+)

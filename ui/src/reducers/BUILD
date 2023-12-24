@@ -33,6 +33,7 @@ ts_project(
         ":ducks_ts",
         ":graph_ts",
         ":dashboard_ts",
+        ":plugins_ts",
         # "//ui/src/actions:actions",
         "//ui:node_modules/react-redux",
         "//ui:node_modules/@reduxjs/toolkit",
@@ -89,6 +90,10 @@ ts_project(
     tsconfig = "//ui:tsconfig",
     deps = [
         "//ui:node_modules/@reduxjs/toolkit",
+        "//ui/src/core:serializer_ts",
+        "//ui/src/core:utils_ts",
+        "//ui:node_modules/react-uuid",
+       "//ui/src/components/graph:types_ts",
     ],
 )
 
@@ -103,5 +108,23 @@ ts_project(
     tsconfig = "//ui:tsconfig",
     deps = [
         "//ui:node_modules/@reduxjs/toolkit",
+         "//ui/src/core:serializer_ts",
+         ":graph_ts",
+    ],
+)
+
+ts_project(
+    name = "plugins_ts",
+    srcs = ["plugins.ts"], 
+    declaration = True,
+    resolve_json_module = True,
+    visibility = ["//visibility:public"],
+    transpiler = TRANSPILER,
+    tsconfig = "//ui:tsconfig",
+    deps = [
+        "//ui:node_modules/@reduxjs/toolkit",
+        "//ui:node_modules/react-uuid",
+        "//ui/src/core:serializer_ts",
+        ":graph_ts",
     ],
 )

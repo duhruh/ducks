@@ -1,4 +1,8 @@
 import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
+import {addGraphMessage} from './graph';
+import Serializer from "../core/Serializer";
+
+const serializer = new Serializer();
 
 export const createAndEnable = createAsyncThunk(
   "audio/createEnableStatus",
@@ -41,6 +45,22 @@ export const stopGraph = createAsyncThunk(
   }
 );
 
+
+export const runGraph = createAsyncThunk(
+  "audio/runGraphStatus",
+  async (editGraph, thunkAPI) => {
+    let graph = serializer.toProto(editGraph);
+    Promise.all([
+      thunkAPI.dispatch(createAndEnable(graph)),
+      thunkAPI.dispatch(setCurrentlyRunningGraph(graph.id)),
+      thunkAPI.dispatch(addGraphMessage({
+        severity: "success",
+        text: "Playing: " + graph.id,
+      }))
+    ])
+  }
+);
+
 interface DashboardState {
   currentlyRunning: string;
   graphs: any;
@@ -60,6 +80,9 @@ const dashboardSlice = createSlice({
     updateGraphs: (state, action) => {
       state.graphs = action.payload.graphs;
     },
+    setCurrentlyRunningGraph: (state, action) => {
+      state.currentlyRunning = action.payload.id;
+    },
   },
   extraReducers: (builder) => {
     builder.addCase(listGraphs.fulfilled, (state, action) => {
@@ -74,7 +97,7 @@ const dashboardSlice = createSlice({
   },
 });
 
-export const { updateCurrentlyRunningGraph, updateGraphs } =
+export const { updateCurrentlyRunningGraph, updateGraphs, setCurrentlyRunningGraph } =
   dashboardSlice.actions;
 
 export default dashboardSlice.reducer;

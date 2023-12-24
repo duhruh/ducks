@@ -90,6 +90,32 @@ ts_project(
 )
 
 ts_project(
+    name = "graph_editor_ts",
+    srcs = ["GraphEditor.tsx"],
+    declaration = True,
+    resolve_json_module = True,
+    transpiler = TRANSPILER,
+    tsconfig = "//ui:tsconfig",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//ui:node_modules/@mui/material",
+        "//ui:node_modules/@mui/system",
+        "//ui:node_modules/react",
+        "//ui:node_modules/react-redux",
+        "//ui:node_modules/react-flow-renderer",
+        "//ui/src/components/graph:connection_line_ts",    
+        "//ui/src/components/graph:types_ts",
+        "//ui/src/components:graph_toolbar_ts",
+        "//ui/src/components:plugin_list_ts",
+        "//ui/src/core:utils_ts",
+        "//ui/src/store:hooks_ts",
+        "//ui/src/reducers:graph_ts",
+        "//ui/src/reducers:plugins_ts",
+        "//ui/src/reducers:dashboard_ts",
+    ],
+)
+
+ts_project(
     name = "auth_route_ts",
     srcs = ["AuthRoute.tsx"],
     declaration = True,
@@ -123,6 +149,7 @@ ts_project(
     visibility = ["//visibility:public"],
     deps = [
         ":auth_route_ts",
+        ":graph_editor_ts",
         ":dashboard_ts",
         ":login_register_ts",
         "//ui/src/components:top_bar_ts",
