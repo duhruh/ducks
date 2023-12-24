@@ -83,3 +83,38 @@ ts_project(
         # "//ui:node_modules/web-vitals",
     ],
 )
+
+
+ts_project(
+    name = "graph_toolbar_ts",
+    srcs = ["GraphToolbar.tsx"],
+    declaration = True,
+    resolve_json_module = True,
+    transpiler = TRANSPILER,
+    tsconfig = "//ui:tsconfig",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//ui:node_modules/@mui/icons-material",
+        "//ui:node_modules/@mui/material",
+         "//ui:node_modules/@mui/system",
+        "//ui:node_modules/react",
+        ":button_group_icon_ts",
+    ],
+)
+
+
+ts_project(
+    name = "plugin_list_ts",
+    srcs = ["PluginList.tsx"],
+    declaration = True,
+    resolve_json_module = True,
+    transpiler = TRANSPILER,
+    tsconfig = "//ui:tsconfig",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//ui:node_modules/@mui/icons-material",
+        "//ui:node_modules/@mui/material",
+         "//ui:node_modules/@mui/system",
+        "//ui:node_modules/react",
+    ],
+)

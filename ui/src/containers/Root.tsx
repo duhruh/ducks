@@ -14,7 +14,7 @@ import TopBar from "../components/TopBar";
 // import AudioPlayground from "./AudioPlayground";
 import AuthRoute from "./AuthRoute";
 import Dashboard from "./Dashboard";
-// import GraphEditor from "./GraphEditor";
+import GraphEditor from "./GraphEditor";
 import LoginRegister from "./LoginRegister";
 // import Search from "./Search";
 // import Settings from "./Settings";
@@ -61,6 +61,11 @@ const Root = (props: any) => {
                 </AuthRoute>
               }
             />
+            <Route  path="/graph" element={
+              <AuthRoute>
+              <GraphEditor />
+              </AuthRoute>
+              } />
             {/* <AuthRoute
               name="dashboard"
               path="/dashboard"
