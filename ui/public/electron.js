@@ -1,22 +1,22 @@
 const path = require("path");
-const { app, BrowserWindow } = require("electron");
+const { app, BrowserWindow, protocol } = require("electron");
 const isDev = require("electron-is-dev");
 
-const iohook = require('../../third_party/javascript/com/github/wilix-team/iohook');
+// const iohook = require('../../third_party/javascript/com/github/wilix-team/iohook';
 
-// const { enableWindowEvents } = require("../electron/window.js");
-// const { enableDucksProxy } = require("../electron/ducks");
-// const { enableProcessSpawner } = require("../electron/spawner");
-// const { registerAudioProtocol } = require("../electron/audio.js");
-// const { enableKeybinding } = require("../electron/keybinding.js");
-// const { enablePlatform } = require("../electron/platform.js");
+const { enableWindowEvents } = require("../electron/window");
+const { enableDucksProxy } = require("../electron/ducks");
+const { enableProcessSpawner } = require("../electron/spawner");
+const { registerAudioProtocol } = require("../electron/audio");
+const { enableKeybinding } = require("../electron/keybinding");
+const { enablePlatform } = require("../electron/platform");
 
 function createWindow() {
   // Create the browser window.
   const win = new BrowserWindow({
     width: 1422,
     height: 800,
-    // frame: false,
+    frame: false,
     // icon: __dirname + "/ducks512.png",
     webPreferences: {
       nodeIntegration: true,
@@ -36,12 +36,12 @@ function createWindow() {
     win.webContents.openDevTools({ mode: "detach" });
   }
 
-//   enableWindowEvents(win);
-//   enableDucksProxy(win);
-//   enableProcessSpawner(win);
-//   enableKeybinding(win);
-//   enablePlatform(win);
-//   registerAudioProtocol(protocol);
+  enableWindowEvents(win);
+  enableDucksProxy(win);
+  enableProcessSpawner(win);
+  enableKeybinding(win);
+  enablePlatform(win);
+  registerAudioProtocol(protocol);
 }
 
 // This method will be called when Electron has finished
