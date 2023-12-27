@@ -9,7 +9,7 @@ jobs:
         uses: bazelbuild/setup-bazelisk@v2
       - name: Check out repository code
         uses: actions/checkout@v4
-      - run: bazel build //audio/ducks:main
+      - run: bazel build audio/ducks:main
   Explore-GitHub-Actions:
     runs-on: ubuntu-latest
     steps:
