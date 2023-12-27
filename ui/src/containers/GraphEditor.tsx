@@ -83,7 +83,7 @@ const GraphEditor = () => {
   const reactFlowWrapper = useRef();
 
   const dismissAlert = (message) => {
-    dispatch(dismissGraphMessage(message));
+    dispatch(dismissGraphMessage({message}));
   };
 
   const messages = () => {
@@ -115,14 +115,14 @@ const GraphEditor = () => {
   };
 
   const onRunGraph = () => {
-    dispatch(runGraph(graph.editGraph));
+    dispatch(runGraph({editGraph: graph.editGraph}));
   };
 
   const onUpdateOwnedGraph = () => {
-    dispatch(updateOwnedGraph(graph.editGraph, graph.ownedGraph));
+    dispatch(updateOwnedGraph({editGraph: graph.editGraph, ownedGraph: graph.ownedGraph}));
   };
-  const onNameChange = (name) => {
-    dispatch(setOwnedGraphName(name));
+  const onNameChange = (name: string) => {
+    dispatch(setOwnedGraphName({name}));
     onUpdateOwnedGraph();
   };
 
@@ -149,7 +149,7 @@ const GraphEditor = () => {
       return;
     }
 
-    dispatch(createOwnedGraph(graph.editGraph));
+    dispatch(createOwnedGraph({editGraph: graph.editGraph}));
   };
 
   const hasMidi = () => {
@@ -185,18 +185,18 @@ const GraphEditor = () => {
       func = addMidiNodes;
     }
 
-    dispatch(func(graph.editGraph, isCurrentGraphRunning()));
+    dispatch(func({graph: graph.editGraph, updateAudioServer: isCurrentGraphRunning()}));
 
     onUpdateOwnedGraph();
   };
 
   const onDeleteGraph = () => {
-    dispatch(deleteGraph(graph.ownedGraph));
+    dispatch(deleteGraph({graph: graph.ownedGraph}));
   };
 
   const onRemoveLine = (id) => {
     dispatch(
-      removeGraphConnection(graph.editGraph, id, isCurrentGraphRunning())
+      removeGraphConnection({graph: graph.editGraph, connectionId: id, updateAudioServer: isCurrentGraphRunning()})
     );
     onUpdateOwnedGraph();
   };
@@ -209,7 +209,7 @@ const GraphEditor = () => {
   };
 
   const onNodeLocked = (id, data) => {
-    dispatch(toggleGraphNodeLock(id, !data.draggable));
+    dispatch(toggleGraphNodeLock({nodeId: id, locked: !data.draggable}));
   };
 
   const isNodePortConnected = (nodeId, portId) => {
@@ -266,18 +266,18 @@ const GraphEditor = () => {
 
   const onConnect = (connection) => {
     dispatch(
-      addGraphConnection(
-        graph.editGraph,
-        generateConnection(connection),
-        isCurrentGraphRunning()
-      )
+      addGraphConnection({
+        editGraph: graph.editGraph,
+        connection: generateConnection(connection),
+        updateAudioServer: isCurrentGraphRunning()
+  })
     );
 
     onUpdateOwnedGraph();
   };
 
   const onDeleteNode = (node) => {
-    dispatch(deleteGraphNode(graph.editGraph, node, isCurrentGraphRunning()));
+    dispatch(deleteGraphNode({editGraph: graph.editGraph, node, updateAudioServer: isCurrentGraphRunning()}));
 
     onUpdateOwnedGraph();
   };
@@ -318,7 +318,7 @@ const GraphEditor = () => {
     let g = graph.editGraph;
     let nodes = g.nodes.map(decorateNode);
     let connections = g.connections.map(decorateConnection);
-    return nodes.concat(connections);
+    return {nodes, connections};
   };
 
   const onNewDrop = (event) => {
@@ -328,7 +328,9 @@ const GraphEditor = () => {
     const position = getPositionFromDrop(event);
 
     dispatch(
-      addPluginNode(graph.editGraph, name, position, isCurrentGraphRunning())
+      addPluginNode({
+        editGraph: graph.editGraph, name, position, 
+        updateAudioServer: isCurrentGraphRunning()})
     );
 
     onUpdateOwnedGraph();
@@ -352,7 +354,7 @@ const GraphEditor = () => {
   };
   const onNodeDragStop = (event, node) => {
     console.log("onNodeDragStop called");
-    dispatch(updateGraphNodePosition(node, node.position));
+    dispatch(updateGraphNodePosition({node, position: node.position}));
   };
   const onDragPlugin = (event, plugin) => {
     event.dataTransfer.setData("application/reactflow", plugin.name);
@@ -365,6 +367,8 @@ const GraphEditor = () => {
   const onListPlugins = () => {
     dispatch(listPlugins());
   };
+
+  const {nodes, connections} = getElements();
   return (
     <StyledGraphEditor data-testid="graph">
       {messages()}
@@ -384,7 +388,8 @@ const GraphEditor = () => {
             <GraphWrapper ref={reactFlowWrapper}>
               <ReactFlow
                 data-testid="react-flow-drop"
-                elements={getElements()}
+                nodes={nodes}
+                edges={connections}
                 nodeTypes={nodeTypes}
                 edgeTypes={edgeTypes}
                 connectionLineComponent={ConnectionLine}

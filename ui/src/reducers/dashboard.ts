@@ -30,7 +30,7 @@ export const createGraph = createAsyncThunk(
 
 export const enableGraph = createAsyncThunk(
   "audio/enableGraphStatus",
-  async (graph, thunkAPI) => {
+  async ({graph}, thunkAPI) => {
     await thunkAPI.extra.services.audio.EnableGraph({
       graph: { id: graph.id },
     });
@@ -48,7 +48,7 @@ export const stopGraph = createAsyncThunk(
 
 export const runGraph = createAsyncThunk(
   "audio/runGraphStatus",
-  async (editGraph, thunkAPI) => {
+  async ({editGraph}, thunkAPI) => {
     let graph = serializer.toProto(editGraph);
     Promise.all([
       thunkAPI.dispatch(createAndEnable(graph)),

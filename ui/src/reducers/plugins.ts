@@ -11,9 +11,15 @@ export const listPlugins = createAsyncThunk(
   }
 );
 
+interface AddPluginOptions {
+  editGraph: any;
+  name: string;
+  position: any;
+  updateAudioServer: boolean;
+}
 export const addPluginNode = createAsyncThunk(
   "plugins/addPluginNodeStatus",
-  async ({editGraph, name, position, updateAudioServer}, thunkAPI) => {
+  async ({editGraph, name, position, updateAudioServer}: AddPluginOptions, thunkAPI) => {
     let response = await thunkAPI.extra.services.audio.DescribePlugin({ name });
 
     await thunkAPI.dispatch(updatePlugin(response.plugin));
