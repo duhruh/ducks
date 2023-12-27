@@ -5,7 +5,6 @@
 		}
 	],
 	"settings": {
-		"go.goroot": "${workspaceFolder}/bazel-${workspaceFolderBasename}/external/go_sdk",
 		"go.toolsEnvVars": {
 		  "GOPACKAGESDRIVER": "${workspaceFolder}/bazel-bin/tools/go_driver_/go_driver.exe",
 		  "GOPACKAGESDRIVER_BAZEL_BUILD_FLAGS": "--strategy=GoStdlibList=local"

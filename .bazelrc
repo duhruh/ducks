@@ -1,9 +1,7 @@
 # for platform-appropriate cxxopts
 common --enable_platform_specific_config
 
-# TODO: migrate all dependencies from WORKSPACE to MODULE.bazel
-# https://github.com/bazelbuild/buildtools/issues/1204
-common --noenable_bzlmod
+common --enable_bzlmod
 
 # passes an argument `--skipLibCheck` to *every* spawn of the TypeScript compiler, tsc
 build --@aspect_rules_ts//ts:skipLibCheck=always

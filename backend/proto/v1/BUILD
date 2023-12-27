@@ -1,5 +1,5 @@
 load("@rules_proto//proto:defs.bzl", "proto_library")
-load("@rules_proto_grpc//grpc-gateway:defs.bzl", "gateway_openapiv2_compile" ,"gateway_grpc_compile")
+load("@rules_proto_grpc_grpc_gateway//:defs.bzl", "gateway_openapiv2_compile" ,"gateway_grpc_compile")
 load("@io_bazel_rules_go//go:def.bzl", "go_library")
 
 package(
@@ -11,7 +11,7 @@ proto_library(
     srcs = ["auth.proto"],
     deps = [
         "@com_google_protobuf//:timestamp_proto",
-        "@go_googleapis//google/api:annotations_proto",
+        "@googleapis//google/api:annotations_proto",
         "@com_github_grpc_ecosystem_grpc_gateway//protoc-gen-openapiv2/options:options_proto"
     ],
 )
@@ -22,7 +22,7 @@ proto_library(
     deps = [
         "//audio/proto/v1/audio:audio_proto",
         "@com_google_protobuf//:timestamp_proto",
-        "@go_googleapis//google/api:annotations_proto",
+        "@googleapis//google/api:annotations_proto",
         "@com_github_grpc_ecosystem_grpc_gateway//protoc-gen-openapiv2/options:options_proto"
     ],
 )
@@ -47,7 +47,8 @@ GATEWAY_DEPS = [
     "@org_golang_google_protobuf//reflect/protoreflect:go_default_library",
     "@org_golang_google_protobuf//runtime/protoimpl:go_default_library",
     "@org_golang_google_protobuf//types/known/timestamppb:go_default_library",
-    "@org_golang_google_genproto//googleapis/api/annotations:go_default_library",
+    # "@org_golang_google_genproto//googleapis/api/annotations:go_default_library",
+    "@org_golang_google_genproto_googleapis_api//annotations:go_default_library",
     "@com_github_grpc_ecosystem_grpc_gateway_v2//runtime:go_default_library",
     "@com_github_grpc_ecosystem_grpc_gateway_v2//utilities:go_default_library",
     "@com_github_grpc_ecosystem_grpc_gateway//protoc-gen-openapiv2/options:options",

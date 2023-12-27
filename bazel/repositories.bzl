@@ -13,18 +13,26 @@ def archives():
     # GRPC Gateway
     http_archive(
         name = "com_github_grpc_ecosystem_grpc_gateway",
-        sha256 = "32772458056b867e5a0306d39c34f6b7c6ae6ce009e12e70f03bdb227e8f56d4",
-        strip_prefix = "grpc-gateway-2.15.2",
-        urls = ["https://github.com/grpc-ecosystem/grpc-gateway/archive/refs/tags/v2.15.2.zip"],
+        sha256 = "2e8b7a194ceca433adf3ab0c0fb739c61f497474fa428af436f70f428cfb98a4",
+        strip_prefix = "grpc-gateway-2.18.1",
+        urls = ["https://github.com/grpc-ecosystem/grpc-gateway/archive/refs/tags/v2.18.1.zip"],
+    )
+    http_archive(
+        name = "com_github_bazelbuild_buildtools",
+        sha256 = "05c3c3602d25aeda1e9dbc91d3b66e624c1f9fdadf273e5480b489e744ca7269",
+        strip_prefix = "buildtools-6.4.0",
+    #    latest, as of 2023-11-17
+        urls = ["https://github.com/bazelbuild/buildtools/archive/refs/tags/v6.4.0.tar.gz"],
     )
 
+
     # GRPC protobuf
-    http_archive(
-        name = "rules_proto_grpc",
-        sha256 = "928e4205f701b7798ce32f3d2171c1918b363e9a600390a25c876f075f1efc0a",
-        strip_prefix = "rules_proto_grpc-4.4.0",
-        urls = ["https://github.com/rules-proto-grpc/rules_proto_grpc/releases/download/4.4.0/rules_proto_grpc-4.4.0.tar.gz"],
-    )
+    # http_archive(
+    #     name = "rules_proto_grpc",
+    #     sha256 = "9ba7299c5eb6ec45b6b9a0ceb9916d0ab96789ac8218269322f0124c0c0d24e2",
+    #     strip_prefix = "rules_proto_grpc-4.5.0",
+    #     urls = ["https://github.com/rules-proto-grpc/rules_proto_grpc/releases/download/4.5.0/rules_proto_grpc-4.5.0.tar.gz"],
+    # )
 
     # GRPC
     http_archive(
@@ -36,25 +44,34 @@ def archives():
         ],
     )
 
-    # Golang
     http_archive(
-        name = "io_bazel_rules_go",
-        sha256 = "6dc2da7ab4cf5d7bfc7c949776b1b7c733f05e56edc4bcd9022bb249d2e2a996",
+        name = "googleapis",
+        sha256 = "9d1a930e767c93c825398b8f8692eca3fe353b9aaadedfbcf1fca2282c85df88",
+        strip_prefix = "googleapis-64926d52febbf298cb82a8f472ade4a3969ba922",
         urls = [
-            "https://mirror.bazel.build/github.com/bazelbuild/rules_go/releases/download/v0.39.1/rules_go-v0.39.1.zip",
-            "https://github.com/bazelbuild/rules_go/releases/download/v0.39.1/rules_go-v0.39.1.zip",
+            "https://github.com/googleapis/googleapis/archive/64926d52febbf298cb82a8f472ade4a3969ba922.zip",
         ],
     )
+
+    # Golang
+    # http_archive(
+    #     name = "io_bazel_rules_go",
+    #     sha256 = "6dc2da7ab4cf5d7bfc7c949776b1b7c733f05e56edc4bcd9022bb249d2e2a996",
+    #     urls = [
+    #         # "https://mirror.bazel.build/github.com/bazelbuild/rules_go/releases/download/v0.39.1/rules_go-v0.39.1.zip",
+    #         "https://github.com/bazelbuild/rules_go/releases/download/v0.39.1/rules_go-v0.39.1.zip",
+    #     ],
+    # )
     
     # Bazel build file generator supports go
-    http_archive(
-        name = "bazel_gazelle",
-        sha256 = "727f3e4edd96ea20c29e8c2ca9e8d2af724d8c7778e7923a854b2c80952bc405",
-        urls = [
-            "https://mirror.bazel.build/github.com/bazelbuild/bazel-gazelle/releases/download/v0.30.0/bazel-gazelle-v0.30.0.tar.gz",
-            "https://github.com/bazelbuild/bazel-gazelle/releases/download/v0.30.0/bazel-gazelle-v0.30.0.tar.gz",
-        ],
-    )
+    # http_archive(
+    #     name = "bazel_gazelle",
+    #     sha256 = "727f3e4edd96ea20c29e8c2ca9e8d2af724d8c7778e7923a854b2c80952bc405",
+    #     urls = [
+    #         "https://mirror.bazel.build/github.com/bazelbuild/bazel-gazelle/releases/download/v0.30.0/bazel-gazelle-v0.30.0.tar.gz",
+    #         "https://github.com/bazelbuild/bazel-gazelle/releases/download/v0.30.0/bazel-gazelle-v0.30.0.tar.gz",
+    #     ],
+    # )
 
     # CPP audio deps
     http_archive(

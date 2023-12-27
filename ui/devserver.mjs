@@ -1,76 +1,69 @@
-import waitOn  from 'wait-on';
-import chalk from 'chalk';
-// import child_process from 'child_process';
-import launcher from './launcher.mjs';
+import waitOn from "wait-on";
+import chalk from "chalk";
+import launcher, { getCommandOutput } from "./launcher.mjs";
+import nodeAbi from "node-abi";
 
-const reactScripts = "node_modules/react-scripts/bin/react-scripts.js"
-const electron = "node_modules/electron/cli.js"
-// const node = process.execPath;
+const reactScripts = "node_modules/react-scripts/bin/react-scripts.js";
+const electron = "node_modules/electron/cli.js";
 
+const log = (tag, color) => (msg) => {
+  msg
+    .toString()
+    .split(/\r?\n/)
+    .forEach((s) => {
+      console.log(color(`[${tag}] `) + s);
+    });
+};
 
+const devserverLogger = log("devserver", chalk.green);
 
-const log = (tag,color) => msg => {
-    msg.toString().split(/\r?\n/).forEach((s) => {
-        console.log(color(`[${tag}] `) + s)
-    })
-}
-
-const emsg = `
-Starting Electron development ⚛️ ...
-
-    Docs: https://www.electronjs.org/docs/latest
-`
 const reactUrl = "http://127.0.0.1:3000";
 
-try {
-    startReact() 
-    startElectron()
-}catch(e){
-    console.error("got error: ", e)
+async function main() {
+  try {
+    startReact();
+    devserverLogger(
+      `Waiting for React app to become available at ${reactUrl}.`
+    );
+    await waitOn({
+      resources: [reactUrl],
+    });
+    devserverLogger(`React app is now available!`);
+    startElectron();
+  } catch (e) {
+    devserverLogger(e);
+  }
 }
 
-async function startReact(){
-    const reactLogger = log("react", chalk.red);
-    launcher(reactScripts,  ["start"], {
-        stderr: reactLogger,
-        stdout: reactLogger,
-        close: reactLogger,
-    })
-    // const reactProc = child_process.spawn(node, [
-    //     reactScripts,
-    //     "start",
-    // ]);
-    
-    // reactProc.stdout.on('data', reactLogger);
-    // reactProc.stderr.on('data', reactLogger);
-    // reactProc.on('close', reactLogger);
+async function startReact() {
+  const reactLogger = log("react", chalk.red);
+  launcher(reactScripts, ["start"], {
+    stderr: reactLogger,
+    stdout: reactLogger,
+    close: reactLogger,
+  });
 }
-
 
 async function startElectron() {
-    const electronLogger = log("electron", chalk.blue);
+  const electronLogger = log("electron", chalk.blue);
 
+  const { stdout } = await getCommandOutput(electron, ["--version"]);
 
-    electronLogger(`Waiting for React app to become available at ${reactUrl}.`)
-     await waitOn({
-        resources: [reactUrl],
-    });
-    electronLogger(`React app is now available!`)
-    electronLogger(emsg)
+  const abi = nodeAbi.getAbi(stdout.trim().replaceAll("v", ""), "electron");
+  const emsg = `
+Starting Electron development ⚛️ ...
 
-    launcher(electron,  ["."], {
-        stderr: electronLogger,
-        stdout: electronLogger,
-        close: electronLogger,
-    })
+    ABI:     ${abi}
+    Version: ${stdout.trim()}
+    Docs:    https://www.electronjs.org/docs/latest
+`;
+  electronLogger(emsg);
 
-    // const electronProc = child_process.spawn(node, [
-    //     electron,
-    //     ".",
-    // ]);
-    
-    // electronProc.stdout.on('data', electronLogger);
-    // electronProc.stderr.on('data', electronLogger);
-    // electronProc.on('close', electronLogger);
+  launcher(electron, ["."], {
+    stderr: electronLogger,
+    stdout: electronLogger,
+    close: electronLogger,
+  });
 }
 
+main();
