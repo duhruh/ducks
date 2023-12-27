@@ -34,66 +34,87 @@ const GreenSwitch = styled(Switch)(({ theme }) => ({
     backgroundColor: theme.palette.success.main,
   },
 }));
-export default class GraphToolbar extends Component {
-  render() {
-    return (
-      <StyledGraphToolbar>
-        <TextField
-          data-testid="graph-name"
-          id="outlined-basic"
-          label="Name"
-          variant="outlined"
-          size="small"
-          value={this.props.name}
-          onChange={(e) => {
-            this.props.onNameChange(e.target.value);
-          }}
-          sx={{ flexGrow: 1, maxWidth: "300px" }}
-        />
-        <ButtonGroup variant="contained">
-          <ButtonGroupIconButton
-            onClick={this.props.newGraph}
-            data-testid="new-graph-button"
-          >
-            <AddIcon />
-          </ButtonGroupIconButton>
 
-          <ButtonGroupIconButton
-            onClick={this.props.onDelete}
-            data-testid="delete-graph-button"
-          >
-            <DeleteIcon />
-          </ButtonGroupIconButton>
-          <ButtonGroupIconButton
-            onClick={this.props.saveGraph}
-            data-testid="save-graph-button"
-          >
-            <SaveIcon />
-          </ButtonGroupIconButton>
-          <ButtonGroupIconButton>
-            <ShareIcon />
-          </ButtonGroupIconButton>
-          <ButtonGroupIconButton
-            onClick={this.props.runGraph}
-            data-testid="run-graph-button"
-          >
-            <PlayArrowIcon />
-          </ButtonGroupIconButton>
-        </ButtonGroup>
-
-        <FormGroup>
-          <FormControlLabel
-            control={
-              <GreenSwitch
-                checked={this.props.hasMidi}
-                onChange={this.props.addOrRemoveMidi}
-                data-testid="add-remove-midi-switch"
-              />
-            }
-            label="Midi"
-          />
-        </FormGroup>
-      </StyledGraphToolbar>
-    );
-  }
+interface GraphToolbarProps {
+  name: string;
+  onNameChange: Function;
+  newGraph: Function;
+  onDelete: Function;
+  saveGraph: Function;
+  runGraph: Function;
+  hasMidi: boolean;
+  addOrRemoveMidi: Function;
 }
+const GraphToolbar = ({
+  name,
+  onNameChange,
+  newGraph,
+  onDelete,
+  saveGraph,
+  runGraph,
+  hasMidi,
+  addOrRemoveMidi,
+}: GraphToolbarProps) => {
+
+  return (
+    <StyledGraphToolbar>
+      <TextField
+        data-testid="graph-name"
+        id="outlined-basic"
+        label="Name"
+        variant="outlined"
+        size="small"
+        value={name}
+        onChange={(e) => {
+          onNameChange(e.target.value);
+        }}
+        sx={{ flexGrow: 1, maxWidth: "300px" }}
+      />
+      <ButtonGroup variant="contained">
+        <ButtonGroupIconButton
+          onClick={newGraph}
+          data-testid="new-graph-button"
+        >
+          <AddIcon />
+        </ButtonGroupIconButton>
+
+        <ButtonGroupIconButton
+          onClick={onDelete}
+          data-testid="delete-graph-button"
+        >
+          <DeleteIcon />
+        </ButtonGroupIconButton>
+        <ButtonGroupIconButton
+          onClick={saveGraph}
+          data-testid="save-graph-button"
+        >
+          <SaveIcon />
+        </ButtonGroupIconButton>
+        <ButtonGroupIconButton>
+          <ShareIcon />
+        </ButtonGroupIconButton>
+        <ButtonGroupIconButton
+          onClick={runGraph}
+          data-testid="run-graph-button"
+        >
+          <PlayArrowIcon />
+        </ButtonGroupIconButton>
+      </ButtonGroup>
+
+      <FormGroup>
+        <FormControlLabel
+          control={
+            <GreenSwitch
+              checked={hasMidi}
+              onChange={addOrRemoveMidi}
+              data-testid="add-remove-midi-switch"
+            />
+          }
+          label="Midi"
+        />
+      </FormGroup>
+    </StyledGraphToolbar>
+  );
+}
+
+export default GraphToolbar;

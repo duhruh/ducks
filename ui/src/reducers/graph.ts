@@ -3,12 +3,18 @@ import Serializer from "../core/Serializer";
 import uuid from "react-uuid";
 import { getAudioNodes, getMidiNodes } from "../components/graph/types";
 import { deepCopy } from "../core/utils";
+import {AlertColor} from "@mui/material";
 
 const serializer = new Serializer();
 
+interface addGraphConnectionOptions {
+  editGraph: any;
+  connection: any;
+  updateAudioServer: boolean;
+}
 export const addGraphConnection = createAsyncThunk(
   "graph/addGraphConnectionStatus",
-  async ({ editGraph, connection, updateAudioServer }, thunkAPI) => {
+  async ({ editGraph, connection, updateAudioServer }: addGraphConnectionOptions, thunkAPI) => {
     if (updateAudioServer) {
       await thunkAPI.extra.services.audio.AddConnection({
         graph: { id: editGraph.id },
@@ -62,9 +68,14 @@ export const createAndEnable = createAsyncThunk(
   }
 );
 
+interface UpdateOwnedGraphOptions {
+  editGraph: any;
+  ownedGraph: any;
+}
+
 export const updateOwnedGraph = createAsyncThunk(
   "graph/updateOwnedGraphStatus",
-  async ({ editGraph, ownedGraph }, thunkAPI) => {
+  async ({ editGraph, ownedGraph }: UpdateOwnedGraphOptions, thunkAPI) => {
     const graph = serializer.toProto(editGraph);
     ownedGraph.graph = graph;
     return await thunkAPI.extra.services.graph.updateGraph(
@@ -73,15 +84,19 @@ export const updateOwnedGraph = createAsyncThunk(
     );
   }
 );
-
+interface DeleteGraphNodeOptions {
+  editGraph: any;
+  node: any;
+  updateAudioServer: boolean;
+}
 export const deleteGraphNode = createAsyncThunk(
   "graph/deleteGraphNodeStatus",
-  async ({ editGraph, node, updateAudioServer }, thunkAPI) => {
+  async ({ editGraph, node, updateAudioServer }: DeleteGraphNodeOptions, thunkAPI) => {
     const actions = editGraph.connections
       .filter((c) => c.source === node.id || c.target === node.id)
       .map((c) =>
         thunkAPI.dispatch(
-          removeGraphConnection(editGraph, c.id, updateAudioServer)
+          removeGraphConnection({graph: editGraph, connectionId: c.id, updateAudioServer})
         )
       );
 
@@ -100,23 +115,27 @@ export const deleteGraphNode = createAsyncThunk(
 
 export const deleteMidiNodes = createAsyncThunk(
   "graph/createAsyncThunkStatus",
-  async ({ editGraph, updateAudioServer }, thunkAPI) => {
+  async ({ editGraph, updateAudioServer }: AddRemoveMidiOptions, thunkAPI) => {
     const nodes = getMidiNodes();
 
-    const actions = nodes.map((n) =>
-      thunkAPI.dispatch(deleteGraphNode(editGraph, n, updateAudioServer))
+    const actions = nodes.map((node) =>
+      thunkAPI.dispatch(deleteGraphNode({editGraph, node, updateAudioServer}))
     );
 
     return Promise.all(actions);
   }
 );
 
+interface AddRemoveMidiOptions {
+  editGraph: any;
+  updateAudioServer: boolean;
+}
 export const addMidiNodes = createAsyncThunk(
   "graph/addMidiNodesStatus",
-  async ({ editGraph, updateAudioServer }, thunkAPI) => {
+  async ({ editGraph, updateAudioServer }: AddRemoveMidiOptions, thunkAPI) => {
     const nodes = getMidiNodes();
     nodes.map(async (n) => {
-      thunkAPI.dispatch(addGraphNode(n));
+      thunkAPI.dispatch(addGraphNode({node: n}));
       if (updateAudioServer) {
         await thunkAPI.extra.services.audio.AddNode({
           graph: { id: editGraph.id },
@@ -127,9 +146,14 @@ export const addMidiNodes = createAsyncThunk(
   }
 );
 
+interface RemoveConnectionOptions {
+  graph: any;
+  connectionId: string;
+  updateAudioServer: boolean;
+}
 export const removeGraphConnection = createAsyncThunk(
   "graph/removeGraphConnectionStatus",
-  async ({ graph, connectionId, updateAudioServer }, thunkAPI) => {
+  async ({ graph, connectionId, updateAudioServer }: RemoveConnectionOptions, thunkAPI) => {
     if (updateAudioServer) {
       const con = graph.connections.find((c) => c.id === connectionId);
       await thunkAPI.extra.services.audio.DeleteConnection({
@@ -190,11 +214,18 @@ interface OwnedGraph {
   graph: Graph;
 }
 interface GraphState {
-  messages: any;
+  messages: Array<Message>;
   editGraph: Graph;
   ownedGraph: OwnedGraph;
 }
 
+// enum Severity {
+//   INFO = "info"
+// }
+interface Message {
+  text: string;
+  severity: AlertColor;
+}
 const defaultState: GraphState = {
   messages: [],
   editGraph: {
@@ -219,10 +250,10 @@ const graphSlice = createSlice({
   initialState: defaultState,
   reducers: {
     addGraphMessage: (state, action) => {
-      if (state.messages.some((m) => m.text === action.payload.message.text)) {
+      if (state.messages.some((m) => m.text === action.payload.text)) {
         return;
       }
-      state.messages = state.messages.concat(action.payload.message);
+      state.messages = state.messages.concat(action.payload);
     },
     setEditGraph: (state, action) => {
       state.editGraph = action.payload.graph;
@@ -235,7 +266,7 @@ const graphSlice = createSlice({
     },
     dismissGraphMessage: (state, action) => {
       const leftover = state.messages.filter(
-        (m) => m.text !== action.payload.message.text
+        (m) => m.text !== action.payload.text
       );
       state.messages = leftover;
     },
