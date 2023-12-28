@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/duhruh/ducks/backend/proto/v1/audio"
+	"github.com/duhruh/ducks/audio/proto/v1/audio"
 	ps "github.com/duhruh/ducks/backend/proto/v1/graph"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
