@@ -2,14 +2,58 @@ name: GitHub Actions Demo
 run-name: ${{ github.actor }} is testing out GitHub Actions 🚀
 on: [push]
 jobs:
+  test:
+    runs-on: [windows-latest]
+    steps:
+      - name: Setup Bazelisk
+        uses: bazelbuild/setup-bazelisk@v2
+
+      - name: Mount bazel cache  # Optional
+        uses: actions/cache@v3
+        with:
+          path: "~/.cache/bazel"
+          key: bazel
+
+      - name: Check out repository code
+        uses: actions/checkout@v4
+
+      - name: Test GO
+        run: bazel test backend/..
+        shell: bash
   build:
     runs-on: [windows-latest]
     steps:
       - name: Setup Bazelisk
         uses: bazelbuild/setup-bazelisk@v2
+
+      - name: Mount bazel cache  # Optional
+        uses: actions/cache@v3
+        with:
+          path: "~/.cache/bazel"
+          key: bazel
+
       - name: Check out repository code
         uses: actions/checkout@v4
+
       - run: bazel build audio/ducks:main
+        shell: bash
+        name: Build Audio Server
+
+      - uses: actions/upload-artifact@v4
+        name: Upload audio server Binary
+        with:
+          name: audio
+          path: bazel-bin/audio/ducks/main.exe
+
+      - run: bazel build backend/cmd:main
+        shell: bash
+        name: Build GO backend
+
+      - uses: actions/upload-artifact@v4
+        name: Upload backend binary
+        with:
+          name: backend
+          path: bazel-bin/backend/cmd/main_/main.exe
   Explore-GitHub-Actions:
     runs-on: ubuntu-latest
     steps:
