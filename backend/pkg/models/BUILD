@@ -29,6 +29,7 @@ go_test(
     ],
     embed = [":models"],
     deps = [
+        "//audio/proto/v1/audio:audio_go_proto",
         "@com_github_google_uuid//:go_default_library",
         "@io_gorm_gorm//:go_default_library",
     ],
