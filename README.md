@@ -1,4 +1,6 @@
 # Ducks
+[![Ducks](https://github.com/duhruh/ducks/actions/workflows/github-actions-demo.yml/badge.svg)](https://github.com/duhruh/ducks/actions/workflows/github-actions-demo.yml)
+
 		"go.gopath": "${workspaceFolder}/bazel-bin/gopath",
 
 
