@@ -5,6 +5,7 @@ import chalk from "chalk";
 import launcher, {
   getBinaryOutput,
   getCommandOutput,
+  killProcessTree,
   launchBinary,
 } from "./launcher.mjs";
 
@@ -73,12 +74,8 @@ function shutdown(exitCode = 0) {
     return;
   }
   shuttingDown = true;
-  if (electronProc && electronProc.exitCode === null && !electronProc.killed) {
-    electronProc.kill();
-  }
-  if (viteProc && viteProc.exitCode === null && !viteProc.killed) {
-    viteProc.kill();
-  }
+  killProcessTree(electronProc);
+  killProcessTree(viteProc);
   process.exit(exitCode);
 }
 

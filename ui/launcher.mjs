@@ -19,6 +19,23 @@ export function launchBinary(bin, args, { stdout, stderr, close }, opts = {}) {
   return proc;
 }
 
+export function killProcessTree(proc) {
+  if (!proc || !proc.pid || proc.exitCode !== null) {
+    return;
+  }
+  try {
+    if (process.platform === "win32") {
+      child_process.spawnSync("taskkill", ["/T", "/F", "/PID", String(proc.pid)], {
+        stdio: "ignore",
+      });
+    } else {
+      proc.kill("SIGTERM");
+    }
+  } catch {
+    // Process may have already exited.
+  }
+}
+
 export async function getBinaryOutput(bin, args, opts = {}) {
   return await execFile(bin, args, opts);
 }

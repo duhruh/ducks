@@ -1,4 +1,4 @@
-load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_library", "js_run_devserver")
+load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_library")
 load("@npm//:defs.bzl", "npm_link_all_packages")
 load("@npm//ui:electron-builder/package_json.bzl", electron_builder_bin = "bin")
 load("@npm//ui:eslint/package_json.bzl", eslint_bin = "bin")
@@ -132,27 +132,28 @@ electron_builder_bin.electron_builder(
     out_dirs = ["dist"],
 )
 
-js_run_devserver(
+js_binary(
     name = "web_dev",
     args = [
         "vite",
         "node_modules/vite/bin/vite.js",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "5173",
     ],
     chdir = package_name(),
-    data = UI_DEPS,
-    tool = ":relaunch",
-)
-
-js_run_devserver(
-    name = "electron_dev",
-    chdir = package_name(),
-    data = UI_DEPS + ELECTRON_DEPS,
-    tool = ":devserver",
+    data = UI_DEPS + [
+        ":launcher",
+        ":node_modules/chalk",
+    ],
+    entry_point = "relaunch.mjs",
 )
 
 js_binary(
-    name = "devserver",
-    data = [
+    name = "electron_dev",
+    chdir = package_name(),
+    data = UI_DEPS + ELECTRON_DEPS + [
         ":launcher",
         ":node_modules/chalk",
         ":node_modules/concurrently",
@@ -178,15 +179,6 @@ js_binary(
         ],
         "//conditions:default": [],
     }),
-)
-
-js_binary(
-    name = "relaunch",
-    data = [
-        ":launcher",
-        ":node_modules/chalk",
-    ],
-    entry_point = "relaunch.mjs",
 )
 
 js_library(
