@@ -33,6 +33,7 @@ ducks_deps = use_extension("//:bazel/extensions.bzl", "ducks_deps")
 use_repo(
     ducks_deps,
     "asio",
+    "electron_win_x64",
     "juce",
     "libuiohook",
     "node_addon_api",

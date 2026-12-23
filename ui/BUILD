@@ -1,4 +1,4 @@
-load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_library", "js_run_devserver")
+load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_library")
 load("@npm//:defs.bzl", "npm_link_all_packages")
 load("@npm//ui:electron-builder/package_json.bzl", electron_builder_bin = "bin")
 load("@npm//ui:eslint/package_json.bzl", eslint_bin = "bin")
@@ -132,42 +132,53 @@ electron_builder_bin.electron_builder(
     out_dirs = ["dist"],
 )
 
-js_run_devserver(
+js_binary(
     name = "web_dev",
     args = [
         "vite",
         "node_modules/vite/bin/vite.js",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "5173",
     ],
     chdir = package_name(),
-    data = UI_DEPS,
-    tool = ":relaunch",
-)
-
-js_run_devserver(
-    name = "electron_dev",
-    chdir = package_name(),
-    data = UI_DEPS + ELECTRON_DEPS,
-    tool = ":devserver",
-)
-
-js_binary(
-    name = "devserver",
-    data = [
-        ":launcher",
-        ":node_modules/chalk",
-        ":node_modules/concurrently",
-        ":node_modules/wait-on",
-    ],
-    entry_point = "devserver.mjs",
-)
-
-js_binary(
-    name = "relaunch",
-    data = [
+    data = UI_DEPS + [
         ":launcher",
         ":node_modules/chalk",
     ],
     entry_point = "relaunch.mjs",
+)
+
+js_binary(
+    name = "electron_dev",
+    chdir = package_name(),
+    data = UI_DEPS + ELECTRON_DEPS + [
+        ":launcher",
+        ":node_modules/chalk",
+        ":node_modules/concurrently",
+        ":node_modules/wait-on",
+    ] + select({
+        "@platforms//os:windows": [
+            "@electron_win_x64//:electron_exe",
+            "@electron_win_x64//:runtime_files",
+        ],
+        "//conditions:default": [],
+    }),
+    entry_point = "devserver.mjs",
+    env = select({
+        "@platforms//os:windows": {
+            "ELECTRON_BIN": "$(rlocationpath @electron_win_x64//:electron_exe)",
+        },
+        "//conditions:default": {},
+    }),
+    no_copy_to_bin = select({
+        "@platforms//os:windows": [
+            "@electron_win_x64//:electron_exe",
+            "@electron_win_x64//:runtime_files",
+        ],
+        "//conditions:default": [],
+    }),
 )
 
 js_library(
