@@ -1,7 +1,7 @@
 import { yellow } from "@mui/material/colors";
-import { createTheme } from "@mui/material/styles";
+import { createTheme, type Theme } from "@mui/material/styles";
 
-const configureTheme = () => {
+const configureTheme = (): Theme => {
   return createTheme({
     palette: {
       warning: {

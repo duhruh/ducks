@@ -1,8 +1,21 @@
-import IconButton from "@mui/material/IconButton";
+import IconButton, { type IconButtonProps } from "@mui/material/IconButton";
 
-function ButtonGroupIconButton(props: any) {
-  // intercept props only implemented by `Button`
-  const { disableElevation, fullWidth, variant, ...iconButtonProps } = props;
+export interface ButtonGroupIconButtonProps extends IconButtonProps {
+  disableElevation?: boolean;
+  fullWidth?: boolean;
+  variant?: string;
+}
+
+function ButtonGroupIconButton(props: ButtonGroupIconButtonProps) {
+  const {
+    disableElevation: _disableElevation,
+    fullWidth: _fullWidth,
+    variant: _variant,
+    ...iconButtonProps
+  } = props;
+  void _disableElevation;
+  void _fullWidth;
+  void _variant;
   return <IconButton {...iconButtonProps} />;
 }
 

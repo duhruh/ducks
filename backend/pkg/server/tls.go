@@ -5,7 +5,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"fmt"
-	"io/ioutil"
+	"os"
 
 	"github.com/duhruh/ducks/backend/pkg/config"
 	"github.com/sirupsen/logrus"
@@ -16,7 +16,7 @@ import (
 
 func loadTLSCredentials(certs config.Certs) (credentials.TransportCredentials, error) {
 	// Load certificate of the CA who signed client's certificate
-	pemClientCA, err := ioutil.ReadFile(certs.CertificateAuthority)
+	pemClientCA, err := os.ReadFile(certs.CertificateAuthority)
 	if err != nil {
 		return nil, err
 	}

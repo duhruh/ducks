@@ -1,28 +1,18 @@
-import Grid from "@mui/material/Grid";
-import { useTheme } from "@mui/material/styles";
-import { Box, styled } from "@mui/system";
-import React from "react";
-import { connect } from "react-redux";
-import { Redirect, Route, Routes, Navigate } from "react-router-dom";
-// import { windowMaximize, windowRestore } from "../actions";
-// import DebugWindow from "../components/DebugWindow";
+import Box from "@mui/material/Box";
+import { styled, useTheme } from "@mui/material/styles";
+import { shallowEqual, useSelector } from "react-redux";
+import { Navigate, Route, Routes } from "react-router-dom";
 import SideBar from "../components/SideBar";
 import TopBar from "../components/TopBar";
-// import { isDevelopmentEnv } from "../core/utils";
-// import { withServices } from "../providers/serviceContext";
-// import Account from "./Account";
-// import AudioPlayground from "./AudioPlayground";
+import { selectAuth, selectDucks } from "../store/hooks";
+import Account from "./Account";
 import AuthRoute from "./AuthRoute";
 import Dashboard from "./Dashboard";
 import GraphEditor from "./GraphEditor";
 import LoginRegister from "./LoginRegister";
-// import Search from "./Search";
-// import Settings from "./Settings";
-// import Soundboard from "./Soundboard";
-// import App from "../App";
-
-import { useAppDispatch, selectAuth, selectWindow, selectDucks } from "../store/hooks";
-import { shallowEqual, useSelector } from "react-redux";
+import Search from "./Search";
+import Settings from "./Settings";
+import Soundboard from "./Soundboard";
 
 const StyledRoot = styled(Box)({
   height: "100%",
@@ -30,27 +20,21 @@ const StyledRoot = styled(Box)({
   flexDirection: "column",
 });
 
-const sideBar = (isLoggedIn, isAudioServerRunning) => {
-  if (!isLoggedIn) {
-    return null;
-  }
-
-  return <SideBar isRunning={isAudioServerRunning} />;
-};
-
-const Root = (props: any) => {
+const Root = () => {
   const auth = useSelector(selectAuth, shallowEqual);
   const ducks = useSelector(selectDucks, shallowEqual);
-  // const { isAudioServerRunning, isLoggedIn, ...otherProps } = props;
   const theme = useTheme();
+
   return (
-    <StyledRoot {...props}>
+    <StyledRoot>
       <TopBar />
-      <Grid container spacing={0} columns={2} style={{ height: "100%" }}>
-        <Grid item style={{ backgroundColor: theme.palette.primary.main }}>
-          {sideBar(auth.isLoggedIn, ducks.isAudioServerRunning)}
-        </Grid>
-        <Grid item xs>
+      <Box sx={{ display: "flex", flexDirection: "row", flexGrow: 1, minHeight: 0 }}>
+        {auth.isLoggedIn && (
+          <Box sx={{ backgroundColor: theme.palette.primary.main }}>
+            <SideBar isRunning={ducks.isRunning} />
+          </Box>
+        )}
+        <Box sx={{ flexGrow: 1, minWidth: 0, overflow: "auto" }}>
           <Routes>
             <Route path="/" element={<Navigate replace to="/dashboard" />} />
             <Route
@@ -61,47 +45,53 @@ const Root = (props: any) => {
                 </AuthRoute>
               }
             />
-            <Route  path="/graph" element={
-              <AuthRoute>
-              <GraphEditor />
-              </AuthRoute>
-              } />
-            {/* <AuthRoute
-              name="dashboard"
-              path="/dashboard"
-              component={Dashboard}
+            <Route
+              path="/graph"
+              element={
+                <AuthRoute>
+                  <GraphEditor />
+                </AuthRoute>
+              }
             />
-            <AuthRoute name="graph" path="/graph" component={GraphEditor} />
-            <AuthRoute name="search" path="/search" component={Search} />
-            <AuthRoute
-              name="soundboard"
+            <Route
               path="/soundboard"
-              component={Soundboard}
+              element={
+                <AuthRoute>
+                  <Soundboard />
+                </AuthRoute>
+              }
             />
-            <AuthRoute name="settings" path="/settings" component={Settings} />
-            <AuthRoute name="account" path="/account" component={Account} /> */}
+            <Route
+              path="/search"
+              element={
+                <AuthRoute>
+                  <Search />
+                </AuthRoute>
+              }
+            />
+            <Route
+              path="/settings/*"
+              element={
+                <AuthRoute>
+                  <Settings />
+                </AuthRoute>
+              }
+            />
+            <Route
+              path="/account"
+              element={
+                <AuthRoute>
+                  <Account />
+                </AuthRoute>
+              }
+            />
             <Route path="/login" element={<LoginRegister />} />
+            <Route path="*" element={<Navigate replace to="/dashboard" />} />
           </Routes>
-        </Grid>
-      </Grid>
-      {/* {isDevelopmentEnv() ? (
-        <DebugWindow windowService={props.services.window} />
-      ) : null} */}
+        </Box>
+      </Box>
     </StyledRoot>
   );
 };
 
-// const mapDispatchToProps = {
-//   windowMaximize,
-//   windowRestore,
-// };
-// const mapStateToProps = (state) => {
-//   return {
-//     isAudioServerRunning: state.ducks.isRunning,
-//     isLoggedIn: state.auth.isLoggedIn,
-//     window: state.window,
-//   };
-// };
-
-// export default connect(mapStateToProps, mapDispatchToProps)(withServices(Root));
 export default Root;

@@ -1,4 +1,6 @@
-import Serializer from "../../core/Serializer";
+import type { EdgeTypes, NodeTypes } from "@xyflow/react";
+import Serializer, { NodeEnums } from "../../core/Serializer";
+import type { GraphPosition } from "../../types/models";
 import AudioInputNode from "./AudioInputNode";
 import AudioOutputNode from "./AudioOutputNode";
 import CrazyEdge from "./CrazyEdge";
@@ -8,15 +10,7 @@ import PluginNode from "./PluginNode";
 
 const serializer = new Serializer();
 
-const NodeEnums = {
-  Plugin: "Plugin",
-  InputAudio: "InputAudio",
-  OutputAudio: "OutputAudio",
-  InputMidi: "InputMidi",
-  OutputMidi: "OutputMidi",
-};
-
-const NodeEnumStrings = {
+export const NodeEnumStrings = {
   UNIMPLEMENTED: 0,
   Plugin: 1,
   InputAudio: 2,
@@ -26,9 +20,9 @@ const NodeEnumStrings = {
   Graph: 6,
   MasterGain: 7,
   Analyser: 8,
-};
+} as const;
 
-const nodeTypes = {
+export const nodeTypes: NodeTypes = {
   Plugin: PluginNode,
   InputAudio: AudioInputNode,
   OutputAudio: AudioOutputNode,
@@ -36,71 +30,39 @@ const nodeTypes = {
   OutputMidi: MidiOutputNode,
 };
 
-const edgeTypes = {
+export const edgeTypes: EdgeTypes = {
   custom: CrazyEdge,
 };
 
-const edgeTypeNames = {
+export const edgeTypeNames = {
   custom: "custom",
-};
+} as const;
 
-const DEFAULT_MIDI_POSITION = {
+const DEFAULT_MIDI_POSITION: { input: GraphPosition; output: GraphPosition } = {
   input: { x: 10, y: 500 },
   output: { x: 500, y: 500 },
 };
-const getMidiNodes = (positioning = DEFAULT_MIDI_POSITION) => {
-  return [
-    serializer.generateMidiNode(NodeEnums.InputMidi, positioning.input),
-    serializer.generateMidiNode(NodeEnums.OutputMidi, positioning.output),
-  ];
-};
-// okay this is a bit confusing
-// so we call the audio our mic comes from
-// the Audio Input however the audio input
-// only has 2 ports of which both are outputs
-// and vica-versa
-///------------
-///Audio Input      ----------- Audio Output
-///        output-0              input-0
-///        ouput-1               input-1
-const DEFAULT_AUDIO_POSITIONS = {
+
+export const getMidiNodes = (positioning = DEFAULT_MIDI_POSITION) => [
+  serializer.generateMidiNode(NodeEnums.InputMidi, positioning.input),
+  serializer.generateMidiNode(NodeEnums.OutputMidi, positioning.output),
+];
+
+const DEFAULT_AUDIO_POSITIONS: { input: GraphPosition; output: GraphPosition } = {
   input: { x: 10, y: 10 },
   output: { x: 500, y: 10 },
 };
-const getAudioNodes = (positioning = DEFAULT_AUDIO_POSITIONS) => {
-  return [
-    serializer.generateAudioNode(NodeEnums.InputAudio, positioning.input),
-    serializer.generateAudioNode(NodeEnums.OutputAudio, positioning.output),
-  ];
-};
 
-const generatePluginNode = serializer.generatePluginNode;
+export const getAudioNodes = (positioning = DEFAULT_AUDIO_POSITIONS) => [
+  serializer.generateAudioNode(NodeEnums.InputAudio, positioning.input),
+  serializer.generateAudioNode(NodeEnums.OutputAudio, positioning.output),
+];
 
-const protoToGraph = serializer.toGraph;
+export const generatePluginNode = serializer.generatePluginNode;
+export const protoToGraph = serializer.toGraph;
+export const generateConnectionProto = serializer.generateConnectionProto;
+export const generateNodeProto = serializer.generateNodeProto;
+export const graphToProto = serializer.toProto;
+export const idFromConnection = serializer.idFromConnection;
 
-/////////////////////////////////////////////////
-/// FROM HERE ON IS TO GO FROM ReactFlow to Proto
-
-const generateConnectionProto = serializer.generateConnectionProto;
-
-const generateNodeProto = serializer.generateNodeProto;
-
-const graphToProto = serializer.toProto;
-
-const idFromConnection = serializer.idFromConnection;
-
-export {
-  generateConnectionProto,
-  generateNodeProto,
-  generatePluginNode,
-  protoToGraph,
-  graphToProto,
-  nodeTypes,
-  edgeTypes,
-  getMidiNodes,
-  getAudioNodes,
-  NodeEnums,
-  NodeEnumStrings,
-  idFromConnection,
-  edgeTypeNames,
-};
+export { NodeEnums };

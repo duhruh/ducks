@@ -1,58 +1,87 @@
 const path = require("path");
 const { app, BrowserWindow, protocol } = require("electron");
-const isDev = require("electron-is-dev");
 
-// const iohook = require('../../third_party/javascript/com/github/wilix-team/iohook';
-
-const { enableWindowEvents } = require("../electron/window");
+const { enableWindowEvents, attachWindowListeners } = require("../electron/window");
 const { enableDucksProxy } = require("../electron/ducks");
 const { enableProcessSpawner } = require("../electron/spawner");
-const { registerAudioProtocol } = require("../electron/audio");
+const { AUDIO_SCHEME_PRIVILEGE, registerAudioProtocol } = require("../electron/audio");
 const { enableKeybinding } = require("../electron/keybinding");
 const { enablePlatform } = require("../electron/platform");
 
+protocol.registerSchemesAsPrivileged([AUDIO_SCHEME_PRIVILEGE]);
+
+let mainWindow = null;
+let stopProcess = () => {};
+let stopKeybinding = () => {};
+let closeDucksClient = () => {};
+let handlersRegistered = false;
+
+const getWindow = () => mainWindow;
+
+function registerIpcAndProtocols() {
+  if (handlersRegistered) {
+    return;
+  }
+  handlersRegistered = true;
+
+  registerAudioProtocol(protocol);
+  enableWindowEvents(getWindow);
+  closeDucksClient = enableDucksProxy();
+  stopProcess = enableProcessSpawner(getWindow);
+  stopKeybinding = enableKeybinding(getWindow);
+  enablePlatform();
+}
+
 function createWindow() {
-  // Create the browser window.
+  const isDev = !app.isPackaged;
+  const preloadPath = path.resolve(__dirname, "../electron/preload.js");
+
   const win = new BrowserWindow({
     width: 1422,
     height: 800,
     frame: false,
-    // icon: __dirname + "/ducks512.png",
     webPreferences: {
-      nodeIntegration: true,
-      contextIsolation: false,
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: false,
+      preload: preloadPath,
     },
   });
 
-  // and load the index.html of the app.
-  // win.loadFile("index.html");
+  mainWindow = win;
+  attachWindowListeners(win);
+
+  win.on("closed", () => {
+    if (mainWindow === win) {
+      mainWindow = null;
+    }
+  });
+
+  const devUrl = process.env.VITE_DEV_SERVER_URL || "http://localhost:5173";
   win.loadURL(
     isDev
-      ? "http://localhost:3000"
+      ? devUrl
       : `file://${path.join(__dirname, "../build/index.html")}`
   );
-  // Open the DevTools.
+
   if (isDev) {
     win.webContents.openDevTools({ mode: "detach" });
   }
-
-  enableWindowEvents(win);
-  enableDucksProxy(win);
-  enableProcessSpawner(win);
-  enableKeybinding(win);
-  enablePlatform(win);
-  registerAudioProtocol(protocol);
 }
 
-// This method will be called when Electron has finished
-// initialization and is ready to create browser windows.
-// Some APIs can only be used after this event occurs.
-app.whenReady().then(createWindow);
+app.whenReady().then(() => {
+  registerIpcAndProtocols();
+  createWindow();
+});
 
-// Quit when all windows are closed, except on macOS. There, it's common
-// for applications and their menu bar to stay active until the user quits
-// explicitly with Cmd + Q.
+app.on("before-quit", () => {
+  stopKeybinding();
+  closeDucksClient();
+  stopProcess();
+});
+
 app.on("window-all-closed", () => {
+  stopProcess();
   if (process.platform !== "darwin") {
     app.quit();
   }

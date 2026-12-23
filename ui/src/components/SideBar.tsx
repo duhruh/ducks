@@ -3,22 +3,33 @@ import GraphicEqIcon from "@mui/icons-material/GraphicEq";
 import HeadphonesIcon from "@mui/icons-material/Headphones";
 import PlaylistPlayIcon from "@mui/icons-material/PlaylistPlay";
 import SearchIcon from "@mui/icons-material/Search";
-// import Grid from "@mui/material/Grid";
-// import { withTheme } from "@mui/styles";
 import SettingsIcon from "@mui/icons-material/Settings";
 import Box from "@mui/material/Box";
 import ButtonGroup from "@mui/material/ButtonGroup";
-import IconButton from "@mui/material/IconButton";
+import IconButton, { type IconButtonProps } from "@mui/material/IconButton";
 import { styled } from "@mui/material/styles";
-// import { Component } from "react";
-// import { styled } from "@mui/system";
-import { NavLink } from "react-router-dom";
-import { ReactComponent as DuckSvg } from "./ducksStroke.svg";
+import { NavLink, type NavLinkProps } from "react-router-dom";
+import DuckSvg from "./ducksStroke.svg?react";
 
-function ButtonGroupIconButton(props: any) {
-  // intercept props only implemented by `Button`
-  const { disableElevation, fullWidth, variant, ...iconButtonProps } = props;
-  return <ActiveStyle {...iconButtonProps} />;
+type NavIconButtonProps = IconButtonProps &
+  Partial<NavLinkProps> & {
+    component?: typeof NavLink;
+    disableElevation?: boolean;
+    fullWidth?: boolean;
+    variant?: string;
+  };
+
+function ButtonGroupIconButton(props: NavIconButtonProps) {
+  const {
+    disableElevation: _d,
+    fullWidth: _f,
+    variant: _v,
+    ...iconButtonProps
+  } = props;
+  void _d;
+  void _f;
+  void _v;
+  return <ActiveStyle {...(iconButtonProps as IconButtonProps)} />;
 }
 
 const StyledSideBar = styled(Box)(({ theme }) => ({
@@ -32,14 +43,14 @@ const StyledSideBar = styled(Box)(({ theme }) => ({
 const ActiveStyle = styled(IconButton)(({ theme }) => ({
   "&.active": {
     borderRadius: 0,
-    borderLeft: "2px solid " + theme.palette.common.white,
+    borderLeft: `2px solid ${theme.palette.common.white}`,
     paddingLeft: "10px",
   },
 }));
-//https://github.com/mui-org/material-ui/issues/25925
+
 const StyledDucksLogo = styled(DuckSvg, {
   shouldForwardProp: (prop) => prop !== "active",
-})(({ theme, active }) => ({
+})<{ active?: boolean }>(({ theme, active }) => ({
   overflow: "visible",
   height: "30px",
   ".duck": {
@@ -55,31 +66,29 @@ const StyledDucksLogo = styled(DuckSvg, {
   },
 }));
 
-interface SideBarProps {
+export interface SideBarProps {
   isRunning: boolean;
 }
-const SideBar = (props: SideBarProps) => {
+
+const SideBar = ({ isRunning }: SideBarProps) => {
   return (
     <StyledSideBar data-testid="sidebar">
       <Box
-        title={props.isRunning ? "Engine Running" : "Engine Stopped"}
+        title={isRunning ? "Engine Running" : "Engine Stopped"}
         sx={{
           display: "flex",
-          flexGrow: 1,
           justifyContent: "center",
           padding: "5px",
           marginTop: "-23px",
         }}
       >
-        <StyledDucksLogo active={props.isRunning} />
+        <StyledDucksLogo active={isRunning} />
       </Box>
       <Box sx={{ display: "flex", flexDirection: "column", height: "100%" }}>
-        <Box sx={{}}>
+        <Box>
           <ButtonGroup
-            color="default"
-            variant="string"
             orientation="vertical"
-            aria-label="outlined primary button group"
+            aria-label="Primary navigation"
           >
             <ButtonGroupIconButton
               aria-label="create"
@@ -87,7 +96,6 @@ const SideBar = (props: SideBarProps) => {
               title="Create"
               component={NavLink}
               to="/graph"
-              // onClick={this.onLower}
             >
               <GraphicEqIcon fontSize="large" />
             </ButtonGroupIconButton>
@@ -98,7 +106,6 @@ const SideBar = (props: SideBarProps) => {
               title="List"
               component={NavLink}
               to="/dashboard"
-              // onClick={this.onLower}
             >
               <PlaylistPlayIcon fontSize="large" />
             </ButtonGroupIconButton>
@@ -109,7 +116,6 @@ const SideBar = (props: SideBarProps) => {
               title="Soundboard"
               component={NavLink}
               to="/soundboard"
-              // onClick={this.onLower}
             >
               <HeadphonesIcon fontSize="large" />
             </ButtonGroupIconButton>
@@ -120,7 +126,6 @@ const SideBar = (props: SideBarProps) => {
               title="Search"
               component={NavLink}
               to="/search"
-              // onClick={this.onLower}
             >
               <SearchIcon fontSize="large" />
             </ButtonGroupIconButton>
@@ -128,10 +133,8 @@ const SideBar = (props: SideBarProps) => {
         </Box>
         <Box sx={{ marginTop: "auto" }}>
           <ButtonGroup
-            color="default"
-            variant="string"
             orientation="vertical"
-            aria-label="outlined primary button group"
+            aria-label="Account and settings"
           >
             <ButtonGroupIconButton
               aria-label="account"
@@ -148,7 +151,6 @@ const SideBar = (props: SideBarProps) => {
               title="Settings"
               component={NavLink}
               to="/settings/ducks"
-              // onClick={this.onLower}
             >
               <SettingsIcon fontSize="large" />
             </ButtonGroupIconButton>

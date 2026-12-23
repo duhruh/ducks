@@ -1,0 +1,107 @@
+name: Ducks Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+jobs:
+  backend:
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Bazelisk
+        uses: bazelbuild/setup-bazelisk@v3
+
+      - name: Cache Bazel
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/bazel
+            ~/.cache/bazelisk
+          key: bazel-backend-${{ runner.os }}-${{ hashFiles('MODULE.bazel', 'MODULE.bazel.lock', 'go.mod', 'go.sum', '.bazelversion', '.bazelrc') }}
+          restore-keys: |
+            bazel-backend-${{ runner.os }}-
+
+      - name: Test backend
+        shell: bash
+        run: bazel test //backend/...
+
+      - name: Build backend
+        shell: bash
+        run: bazel build //backend/cmd:main
+
+      - name: Upload backend binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend
+          path: bazel-bin/backend/cmd/main_/main.exe
+
+  audio:
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Bazelisk
+        uses: bazelbuild/setup-bazelisk@v3
+
+      - name: Cache Bazel
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/bazel
+            ~/.cache/bazelisk
+          key: bazel-audio-${{ runner.os }}-${{ hashFiles('MODULE.bazel', 'MODULE.bazel.lock', 'bazel/extensions.bzl', '.bazelversion', '.bazelrc') }}
+          restore-keys: |
+            bazel-audio-${{ runner.os }}-
+
+      - name: Test audio engine
+        shell: bash
+        run: bazel test //audio/...
+
+      - name: Build audio engine
+        shell: bash
+        run: bazel build //audio/ducks:main
+
+      - name: Upload audio binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: audio
+          path: bazel-bin/audio/ducks/main.exe
+
+  ui:
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Bazelisk
+        uses: bazelbuild/setup-bazelisk@v3
+
+      - name: Cache Bazel
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/bazel
+            ~/.cache/bazelisk
+          key: bazel-ui-${{ runner.os }}-${{ hashFiles('MODULE.bazel', 'MODULE.bazel.lock', 'pnpm-lock.yaml', 'ui/package.json', '.bazelversion', '.bazelrc') }}
+          restore-keys: |
+            bazel-ui-${{ runner.os }}-
+
+      - name: Test UI
+        shell: bash
+        run: bazel test //ui/...
+
+      - name: Build and package UI
+        shell: bash
+        run: bazel build //ui:build //ui:package
+
+      - name: Upload Electron UI
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui
+          path: bazel-bin/ui/dist

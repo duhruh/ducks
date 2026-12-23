@@ -3,8 +3,8 @@
 
 #include <grpcpp/grpcpp.h>
 
-#include "grpc_audio_streamer.h"
 #include "audio/proto/v1/audio/audio.grpc.pb.h"
+#include "grpc_audio_streamer.h"
 
 namespace ducks
 {
@@ -14,9 +14,11 @@ namespace ducks
         grpc::ServerWriter<audio::proto::v1::audio::SpectrumAnalyserResponse> *writer;
 
     public:
-        GrpcSpectrumAnalyserStreamer(grpc::ServerWriter<audio::proto::v1::audio::SpectrumAnalyserResponse> *w);
+        explicit GrpcSpectrumAnalyserStreamer(grpc::ServerWriter<audio::proto::v1::audio::SpectrumAnalyserResponse> *w);
+        ~GrpcSpectrumAnalyserStreamer() override = default;
 
-        void streamAudio(float *buffer);
+        void streamAudio(float *buffer) override;
     };
 } // namespace ducks
+
 #endif

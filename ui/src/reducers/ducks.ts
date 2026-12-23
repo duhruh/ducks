@@ -1,28 +1,23 @@
-import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
+import { createAsyncThunk, createSlice, type PayloadAction } from "@reduxjs/toolkit";
+import type { AudioDevice } from "../types/models";
+import type { ThunkExtra } from "../store/types";
 
-export const setMasterGain = createAsyncThunk(
-  "ducks/setMasterGainStatus",
+export const setMasterGain = createAsyncThunk<unknown, number, { extra: ThunkExtra }>(
+  "ducks/setMasterGain",
   async (gain, thunkAPI) => {
-    return await thunkAPI.extra.services.audio.SetMasterGain(gain);
+    return thunkAPI.extra.services.audio.SetMasterGain(gain);
   }
 );
 
-interface AudioDevice {
-  type: string;
-  name: string;
-  bufferSize: number;
-  sampleRate: number;
-}
-
-interface DucksState {
+export interface DucksState {
   debug: boolean;
   isStarted: boolean;
   isRunning: boolean;
-  audioDevices: any;
+  audioDevices: AudioDevice[];
   currentAudioDevice: AudioDevice;
 }
 
-const defaultState: DucksState = {
+const initialState: DucksState = {
   debug: false,
   isStarted: false,
   isRunning: false,
@@ -37,19 +32,19 @@ const defaultState: DucksState = {
 
 const ducksSlice = createSlice({
   name: "ducks",
-  initialState: defaultState,
+  initialState,
   reducers: {
-    toggleDucksIsStarted: (state, action) => {
-      state.isStarted = action.payload.started;
+    toggleDucksIsStarted: (state, action: PayloadAction<boolean>) => {
+      state.isStarted = action.payload;
     },
-    toggleDucksIsRunning: (state, action) => {
-      state.isRunning = action.payload.running;
+    toggleDucksIsRunning: (state, action: PayloadAction<boolean>) => {
+      state.isRunning = action.payload;
     },
-    setAudioDevice: (state, action) => {
-      state.currentAudioDevice = action.payload.device;
+    setAudioDevice: (state, action: PayloadAction<AudioDevice>) => {
+      state.currentAudioDevice = action.payload;
     },
-    setAudioDevices: (state, action) => {
-      state.audioDevices = action.payload.devices;
+    setAudioDevices: (state, action: PayloadAction<AudioDevice[]>) => {
+      state.audioDevices = action.payload;
     },
   },
 });

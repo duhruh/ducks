@@ -1,56 +1,60 @@
 import CssBaseline from "@mui/material/CssBaseline";
-import { ThemeProvider } from "@mui/material/styles";
-import { ConnectedRouter } from "connected-react-router";
-import  {ReactNode, StrictMode } from "react";
+import { ThemeProvider, type Theme } from "@mui/material/styles";
+import type { Store } from "@reduxjs/toolkit";
+import { StrictMode, type ComponentType, type ReactNode } from "react";
 import { Provider } from "react-redux";
+import { HashRouter } from "react-router-dom";
+import type { Persistor } from "redux-persist";
 import { PersistGate } from "redux-persist/integration/react";
-import { History } from "history";
-import { BrowserRouter } from "react-router-dom";
-// import ServiceProvider from "../providers/ServiceProvider";
 
-
-interface RouterProps {
-    testing: boolean
-    router: ReactNode
-    routerProps: object
-    children: ReactNode
-    history: History
+export interface BootstrapProps {
+  store: Store;
+  persistor: Persistor;
+  theme: Theme;
+  loading?: ReactNode;
+  testing?: boolean;
+  router?: ComponentType<{ children: ReactNode; initialEntries?: string[] }>;
+  routerProps?: { initialEntries?: string[] };
+  children: ReactNode;
 }
-interface BootstrapProps extends RouterProps {
-    store: object
-    loading:  object
-    persistor: object
-    services: object
-    theme: object
-    children: ReactNode
-  }
 
-
-const Router = (props: RouterProps) => {
-  if (props.testing) {
-    let Rou = props.router;
-    return <Rou {...props.routerProps}>{props.children}</Rou>;
+const RouterWrapper = ({
+  testing,
+  router: CustomRouter,
+  routerProps,
+  children,
+}: Pick<BootstrapProps, "testing" | "router" | "routerProps" | "children">) => {
+  if (testing && CustomRouter) {
+    return <CustomRouter {...routerProps}>{children}</CustomRouter>;
   }
-  return (
-    <BrowserRouter>{props.children}</BrowserRouter>
-  );
+  return <HashRouter>{children}</HashRouter>;
 };
 
-
-const Bootstrap = (props: BootstrapProps) => {
+const Bootstrap = ({
+  store,
+  persistor,
+  theme,
+  loading = null,
+  testing,
+  router,
+  routerProps,
+  children,
+}: BootstrapProps) => {
   return (
-    <Provider store={props.store}>
-      <PersistGate loading={props.loading} persistor={props.persistor}>
-        {/* <ServiceProvider services={props.services}> */}
-          <Router {...props}>
-            <StrictMode>
-              <ThemeProvider theme={props.theme}>
-                <CssBaseline />
-                {props.children}
-              </ThemeProvider>
-            </StrictMode>
-          </Router>
-        {/* </ServiceProvider> */}
+    <Provider store={store}>
+      <PersistGate loading={loading} persistor={persistor}>
+        <RouterWrapper
+          testing={testing}
+          router={router}
+          routerProps={routerProps}
+        >
+          <StrictMode>
+            <ThemeProvider theme={theme}>
+              <CssBaseline />
+              {children}
+            </ThemeProvider>
+          </StrictMode>
+        </RouterWrapper>
       </PersistGate>
     </Provider>
   );

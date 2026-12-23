@@ -1,10 +1,10 @@
-import { Button, Card, Container, TextField, Typography } from "@mui/material";
-import { Box, styled } from "@mui/system";
-import {  useState } from "react";
-import {  useSelector } from "react-redux";
-// import { Redirect } from "react-router";
-// import { setAuthUser, setAuthUserToken, setCredentials } from "../actions";
-// import { withServices } from "../providers/serviceContext";
+import { Alert, Box, Button, Card, Container, TextField, Typography } from "@mui/material";
+import { styled } from "@mui/material/styles";
+import { useState, type FormEvent } from "react";
+import { shallowEqual, useSelector } from "react-redux";
+import { Navigate } from "react-router-dom";
+import { clearAuthError, loginUser, registerUser } from "../reducers/auth";
+import { selectAuth, useAppDispatch } from "../store/hooks";
 
 const StyledLoginRegister = styled(Box)(({ theme }) => ({
   height: "100%",
@@ -14,108 +14,88 @@ const StyledLoginRegister = styled(Box)(({ theme }) => ({
   background: theme.palette.primary.main,
 }));
 
-const LoginRegisterCard = styled(Card)(({ theme }) => ({
+const LoginRegisterCard = styled(Card)({
   padding: "50px",
   display: "flex",
   flexDirection: "row",
   alignItems: "center",
-}));
+  gap: "32px",
+});
 
-const SideBySideBox = styled(Box)(({ theme }) => ({
+const SideBySideBox = styled(Box)({
   flex: 1,
-}));
+});
 
 const LoginRegisterButton = styled(Button)(({ theme }) => ({
-  marginTop: 3,
-  marginBottom: 2,
+  marginTop: theme.spacing(2),
+  marginBottom: theme.spacing(1),
 }));
 
+async function digestPassword(password: string): Promise<string> {
+  const encoder = new TextEncoder();
+  const data = encoder.encode(password);
+  const buffer = await crypto.subtle.digest("SHA-512", data);
+  const uint8 = new Uint8Array(buffer);
+  return Array.from(uint8)
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
 
-
- const LoginRegister = (props) => {
+const LoginRegister = () => {
   const [isRegister, setIsRegister] = useState(false);
+  const auth = useSelector(selectAuth, shallowEqual);
+  const dispatch = useAppDispatch();
 
-  const auth = useSelector((state) => state.auth)
-
-  const formSubmit = async (event) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    let data = new FormData(event.currentTarget);
-
-    // we sha-512 the password so the users plain text password
-    // never leaves the system
-    let response = await digestPassword(data.get("password"));
-    data.set("password", response);
+    const formData = new FormData(event.currentTarget);
+    const email = String(formData.get("email") ?? "").trim();
+    const username = String(formData.get("username") ?? "").trim();
+    const rawPassword = String(formData.get("password") ?? "");
+    const password = await digestPassword(rawPassword);
 
     if (isRegister) {
-      register(data);
+      await dispatch(registerUser({ email, username, password }));
     } else {
-      login(data);
+      await dispatch(loginUser({ email, password }));
     }
-  }
-
-  const  login = async (data) => {
-    // const { body } = await this.props.services.auth.loginUser({
-    //   user: {
-    //     email: data.get("email"),
-    //     username: data.get("username"),
-    //     password: data.get("password"),
-    //   },
-    // });
-
-    // this.props.setCredentials(data.get("email"), data.get("password"));
-    // this.props.services.graph.setAccessToken(body.accessToken.token);
-    // this.props.setAuthUserToken(body.accessToken.token);
   };
 
-  const register = async (data) => {
-    console.log(data);
-    // const { body } = await this.props.services.auth.createUser({
-    //   user: {
-    //     email: data.get("email"),
-    //     username: data.get("username"),
-    //     password: data.get("password"),
-    //   },
-    // });
-    //update user
-    // this.props.setAuthUser(body.user);
-    login(data);
+  const toggleForm = () => {
+    dispatch(clearAuthError());
+    setIsRegister((prev) => !prev);
   };
 
-  const digestPassword = async (password) => {
-    const encoder = new TextEncoder();
-    const data = encoder.encode(password);
-    const buffer = await crypto.subtle.digest("SHA-512", data);
-
-    // now convert the buffer to a hex string
-    const uint8 = new Uint8Array(buffer);
-    return [...uint8].map((b) => b.toString(16).padStart(2, "0")).join("");
-  };
-
-  const toggleForm = () => setIsRegister(!isRegister);
-
-  if (false) {
-    // return <Redirect to="/dashboard" />;
+  if (auth.isLoggedIn) {
+    return <Navigate replace to="/dashboard" />;
   }
 
   return (
     <StyledLoginRegister data-testid="login-register">
-      <Container sx={{}} component="main" maxWidth="md">
+      <Container component="main" maxWidth="md">
         <LoginRegisterCard elevation={5}>
           <SideBySideBox>
             <Typography variant="h3" color="primary">
               ducks
             </Typography>
-            <Typography variant="p">Something about sound here.</Typography>
+            <Typography variant="body1">
+              Audio plugin hosting, routing, and soundboard.
+            </Typography>
           </SideBySideBox>
           <SideBySideBox>
             <Box
               component="form"
-              onSubmit={formSubmit}
+              onSubmit={handleSubmit}
               data-testid="login-register-form"
             >
               <Typography variant="h5" data-testid="login-register-text">
                 {isRegister ? "Register" : "Login"}
               </Typography>
+              {auth.error && (
+                <Alert severity="error" sx={{ mt: 2 }}>
+                  {auth.error}
+                </Alert>
+              )}
               <TextField
                 label="Email"
                 autoComplete="email"
@@ -124,40 +104,41 @@ const LoginRegisterButton = styled(Button)(({ theme }) => ({
                 fullWidth
                 autoFocus
                 margin="normal"
-                data-testid="email-textbox"
+                inputProps={{ "data-testid": "email-textbox" }}
               />
-              {isRegister ? (
+              {isRegister && (
                 <TextField
                   label="Username"
                   required
                   fullWidth
                   name="username"
                   margin="normal"
-                  data-testid="username-textbox"
+                  inputProps={{ "data-testid": "username-textbox" }}
                 />
-              ) : null}
+              )}
               <TextField
                 label="Password"
                 required
                 fullWidth
                 name="password"
                 type="password"
-                autoComplete="current-password"
+                autoComplete={isRegister ? "new-password" : "current-password"}
                 margin="normal"
-                data-testid="password-textbox"
+                inputProps={{ "data-testid": "password-textbox" }}
               />
 
               <LoginRegisterButton
                 type="submit"
                 fullWidth
                 variant="contained"
+                disabled={auth.isUpdating}
                 data-testid="login-register-button"
               >
                 {isRegister ? "Register" : "Login"}
               </LoginRegisterButton>
             </Box>
             <Button
-              type="link"
+              type="button"
               onClick={toggleForm}
               size="small"
               data-testid="login-register-switch-button"
@@ -171,21 +152,6 @@ const LoginRegisterButton = styled(Button)(({ theme }) => ({
       </Container>
     </StyledLoginRegister>
   );
-}
+};
 
-
-// const mapDispatchToProps = {
-//   setAuthUser,
-//   setAuthUserToken,
-//   setCredentials,
-// };
-// const mapStateToProps = (state) => {
-//   return {
-//     auth: state.auth,
-//   };
-// };
 export default LoginRegister;
-// export default connect(
-//   mapStateToProps,
-//   mapDispatchToProps
-// )(withServices(LoginRegister));

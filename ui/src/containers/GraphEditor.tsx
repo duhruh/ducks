@@ -1,9 +1,15 @@
-import { Alert, Paper } from "@mui/material";
-import Snackbar from "@mui/material/Snackbar";
-import { Box, styled } from "@mui/system";
-import { useRef, useState } from "react";
-import ReactFlow, { Background, ReactFlowProvider } from "react-flow-renderer";
-
+import { Alert, Box, Paper, Snackbar } from "@mui/material";
+import { styled } from "@mui/material/styles";
+import {
+  Background,
+  BackgroundVariant,
+  ReactFlow,
+  ReactFlowProvider,
+  type ReactFlowInstance,
+} from "@xyflow/react";
+import "@xyflow/react/dist/style.css";
+import { useState, type DragEvent } from "react";
+import { shallowEqual, useSelector } from "react-redux";
 import ConnectionLine from "../components/graph/ConnectionLine";
 import {
   edgeTypeNames,
@@ -15,64 +21,72 @@ import {
 import GraphToolbar from "../components/GraphToolbar";
 import PluginList from "../components/PluginList";
 import { deepCopy } from "../core/utils";
-
+import { runGraph } from "../reducers/dashboard";
 import {
-  useAppDispatch,
+  addGraphConnection,
+  addGraphMessage,
+  addMidiNodes,
+  deleteGraph,
+  deleteGraphNode,
+  deleteMidiNodes,
+  dismissGraphMessage,
+  launchPluginEditor,
+  newGraph,
+  removeGraphConnection,
+  saveGraphToAudioServer,
+  setOwnedGraphName,
+  toggleGraphNodeLock,
+  updateGraphNodePosition,
+  updateOwnedGraph,
+} from "../reducers/graph";
+import {
+  addPluginNode,
+  listPlugins,
+  setPluginFilter,
+} from "../reducers/plugins";
+import {
   selectDashboard,
   selectDucks,
   selectGraph,
   selectPlugins,
+  useAppDispatch,
 } from "../store/hooks";
-import { useSelector, shallowEqual } from "react-redux";
-import {
-  dismissGraphMessage,
-  newGraph,
-  deleteMidiNodes,
-  addMidiNodes,
-  toggleGraphNodeLock,
-  createOwnedGraph,
-  updateOwnedGraph,
-  setOwnedGraphName,
-  addGraphMessage,
-  deleteGraph,
-  removeGraphConnection,
-  addGraphConnection,
-  deleteGraphNode,
-  launchPluginEditor,
-  updateGraphNodePosition,
-} from "../reducers/graph";
-import {
-  addPluginNode,
-  setPluginFilter,
-  listPlugins,
-} from "../reducers/plugins";
-import { runGraph } from "../reducers/dashboard";
+import type {
+  FlowGraphEdge,
+  FlowGraphNode,
+  GraphMessage,
+  GraphNodeData,
+  PluginInfo,
+} from "../types/models";
 
-const StyledGraphEditor = styled(Box)(({ theme }) => ({
+const StyledGraphEditor = styled(Box)({
   flexGrow: 1,
   padding: "20px",
   height: "100%",
   display: "flex",
   flexDirection: "column",
   gap: "10px",
-}));
+});
 
-const GraphContent = styled(Box)(({ theme }) => ({
+const GraphContent = styled(Box)({
   flexGrow: 1,
-  height: "100%",
+  minHeight: 0,
   display: "flex",
   flexDirection: "row",
   gap: "25px",
-}));
+});
 
-const GraphArea = styled(Box)(({ theme }) => ({
+const GraphArea = styled(Box)({
   display: "flex",
   flexGrow: 1,
-}));
+  minWidth: 0,
+});
 
-const GraphWrapper = styled(Paper)(({ theme }) => ({
+const GraphWrapper = styled(Paper)({
   flexGrow: 1,
-}));
+  height: "100%",
+  overflow: "hidden",
+});
 
 const GraphEditor = () => {
   const ducks = useSelector(selectDucks, shallowEqual);
@@ -80,54 +94,43 @@ const GraphEditor = () => {
   const graph = useSelector(selectGraph, shallowEqual);
   const plugins = useSelector(selectPlugins, shallowEqual);
   const dispatch = useAppDispatch();
-  const reactFlowWrapper = useRef();
+  const [reactFlowInstance, setReactFlowInstance] = useState<
+    ReactFlowInstance<FlowGraphNode, FlowGraphEdge> | null
+  >(null);
 
-  const dismissAlert = (message) => {
-    dispatch(dismissGraphMessage({message}));
+  const dismissAlert = (message: GraphMessage) => {
+    dispatch(dismissGraphMessage(message.text));
   };
 
-  const messages = () => {
-    return graph.messages.map((message, i) => {
-      return (
-        <Snackbar
-          key={i + "snack"}
-          open={true}
-          autoHideDuration={6000}
-          onClose={(e, reason) => {
-            if (reason !== "clickaway") {
-              dismissAlert(message);
-            }
-          }}
-        >
-          <Alert
-            key={i}
-            severity={message.severity}
-            onClose={() => {
-              dismissAlert(message);
-            }}
-            data-testid={"graph-message-" + i}
-          >
-            {message.text}
-          </Alert>
-        </Snackbar>
-      );
-    });
+  const hasMidi = () =>
+    graph.editGraph.nodes.some((node) => node.type === NodeEnums.InputMidi);
+
+  const hasAudio = () =>
+    graph.editGraph.nodes.some((node) => node.type === NodeEnums.InputAudio);
+
+  const isCurrentGraphRunning = () =>
+    graph.editGraph.id !== "" &&
+    graph.editGraph.id === dashboard.currentlyRunning &&
+    ducks.isRunning;
+
+  const onUpdateOwnedGraph = () => {
+    void dispatch(
+      updateOwnedGraph({
+        editGraph: graph.editGraph,
+        ownedGraph: graph.ownedGraph,
+      })
+    );
   };
 
   const onRunGraph = () => {
-    dispatch(runGraph({editGraph: graph.editGraph}));
+    void dispatch(runGraph(graph.editGraph));
   };
 
-  const onUpdateOwnedGraph = () => {
-    dispatch(updateOwnedGraph({editGraph: graph.editGraph, ownedGraph: graph.ownedGraph}));
-  };
   const onNameChange = (name: string) => {
-    dispatch(setOwnedGraphName({name}));
+    dispatch(setOwnedGraphName(name));
     onUpdateOwnedGraph();
   };
 
-  // makes an api call to our audio server to
-  // to store the graph
   const onSaveGraph = () => {
     if (graph.editGraph.id === "") {
       dispatch(
@@ -149,103 +152,79 @@ const GraphEditor = () => {
       return;
     }
 
-    dispatch(createOwnedGraph({editGraph: graph.editGraph}));
+    void dispatch(saveGraphToAudioServer({ editGraph: graph.editGraph }));
   };
-
-  const hasMidi = () => {
-    return graph.editGraph.nodes.some(
-      (node) => node.type === NodeEnums.InputMidi
-    );
-  };
-
-  const isEditGraphRunningGraph = () =>
-    graph.editGraph.id === dashboard.currentlyRunning;
-
-  const isAudioServerRunning = () => ducks.isRunning;
-
-  const isCurrentGraphRunning = () =>
-    isEditGraphRunningGraph() && isAudioServerRunning();
-
-  const hasAudio = () =>
-    graph.editGraph.nodes.some((node) => node.type === NodeEnums.InputAudio);
 
   const onNewGraph = () => {
     if (hasAudio()) {
       return;
     }
-
-    dispatch(newGraph());
+    void dispatch(newGraph());
   };
 
   const addOrRemoveMidi = () => {
-    let func = Function.prototype;
-    if (hasMidi()) {
-      func = deleteMidiNodes;
-    } else {
-      func = addMidiNodes;
-    }
-
-    dispatch(func({graph: graph.editGraph, updateAudioServer: isCurrentGraphRunning()}));
-
+    const thunk = hasMidi() ? deleteMidiNodes : addMidiNodes;
+    void dispatch(
+      thunk({
+        editGraph: graph.editGraph,
+        updateAudioServer: isCurrentGraphRunning(),
+      })
+    );
     onUpdateOwnedGraph();
   };
 
   const onDeleteGraph = () => {
-    dispatch(deleteGraph({graph: graph.ownedGraph}));
+    void dispatch(deleteGraph({ ownedGraph: graph.ownedGraph }));
   };
 
-  const onRemoveLine = (id) => {
-    dispatch(
-      removeGraphConnection({graph: graph.editGraph, connectionId: id, updateAudioServer: isCurrentGraphRunning()})
+  const onRemoveLine = (id: string) => {
+    void dispatch(
+      removeGraphConnection({
+        graph: graph.editGraph,
+        connectionId: id,
+        updateAudioServer: isCurrentGraphRunning(),
+      })
     );
     onUpdateOwnedGraph();
   };
 
-  const decorateConnection = (c) => {
-    let connectionCopy = deepCopy(c);
-    connectionCopy.data.onRemoveLine = onRemoveLine;
-
-    return connectionCopy;
+  const onNodeLocked = (nodeId: string, data: GraphNodeData) => {
+    dispatch(
+      toggleGraphNodeLock({
+        nodeId,
+        draggable: !data.draggable,
+      })
+    );
   };
 
-  const onNodeLocked = (id, data) => {
-    dispatch(toggleGraphNodeLock({nodeId: id, locked: !data.draggable}));
-  };
-
-  const isNodePortConnected = (nodeId, portId) => {
-    const { connections } = graph.editGraph;
-
-    return connections.some((con) => {
-      return (
+  const isNodePortConnected = (nodeId: string, portId: string): boolean => {
+    return graph.editGraph.connections.some(
+      (con) =>
         (con.source === nodeId && con.sourceHandle === portId) ||
         (con.target === nodeId && con.targetHandle === portId)
-      );
-    });
+    );
   };
 
-  const isConnectionValid = (data) => {
-    const source = graph.editGraph.nodes.find(
-      (node) => node.id === data.source
-    );
-    const target = graph.editGraph.nodes.find(
-      (node) => node.id === data.target
-    );
-
-    const sourcePort = source.data.ports.find(
+  const isConnectionValid = (data: {
+    source: string;
+    target: string;
+    sourceHandle?: string | null;
+    targetHandle?: string | null;
+  }): boolean => {
+    const source = graph.editGraph.nodes.find((node) => node.id === data.source);
+    const target = graph.editGraph.nodes.find((node) => node.id === data.target);
+    const sourcePort = source?.data.ports.find(
       (port) => port.id === data.sourceHandle
     );
-    const targetPort = target.data.ports.find(
+    const targetPort = target?.data.ports.find(
       (port) => port.id === data.targetHandle
     );
+    if (!sourcePort || !targetPort) {
+      return false;
+    }
 
-    // a connection is valid if either both ports are midi
-    // or both ports arent. You cannot connect a midi port
-    // to a non-midi port.
-    let isValid =
-      (sourcePort.isMidi && targetPort.isMidi) ||
-      (!sourcePort.isMidi && !targetPort.isMidi);
-
-    if (!isValid) {
+    const valid = sourcePort.isMidi === targetPort.isMidi;
+    if (!valid) {
       dispatch(
         addGraphMessage({
           severity: "warning",
@@ -253,125 +232,170 @@ const GraphEditor = () => {
         })
       );
     }
-
-    return isValid;
+    return valid;
   };
 
-  const generateConnection = (connection) => ({
-    ...connection,
-    id: idFromConnection(connection),
-    type: edgeTypeNames.custom,
-    data: {},
-  });
+  const onConnect = (connection: {
+    source: string | null;
+    target: string | null;
+    sourceHandle: string | null;
+    targetHandle: string | null;
+  }) => {
+    if (!connection.source || !connection.target) {
+      return;
+    }
+    const edge: FlowGraphEdge = {
+      id: idFromConnection({
+        source: connection.source,
+        target: connection.target,
+        sourceHandle: connection.sourceHandle,
+        targetHandle: connection.targetHandle,
+      }),
+      source: connection.source,
+      target: connection.target,
+      sourceHandle: connection.sourceHandle ?? undefined,
+      targetHandle: connection.targetHandle ?? undefined,
+      type: edgeTypeNames.custom,
+      data: {},
+    };
 
-  const onConnect = (connection) => {
-    dispatch(
+    void dispatch(
       addGraphConnection({
         editGraph: graph.editGraph,
-        connection: generateConnection(connection),
-        updateAudioServer: isCurrentGraphRunning()
-  })
+        connection: edge,
+        updateAudioServer: isCurrentGraphRunning(),
+      })
     );
-
     onUpdateOwnedGraph();
   };
 
-  const onDeleteNode = (node) => {
-    dispatch(deleteGraphNode({editGraph: graph.editGraph, node, updateAudioServer: isCurrentGraphRunning()}));
-
+  const onDeleteNode = (node: { id: string }) => {
+    void dispatch(
+      deleteGraphNode({
+        editGraph: graph.editGraph,
+        node,
+        updateAudioServer: isCurrentGraphRunning(),
+      })
+    );
     onUpdateOwnedGraph();
   };
 
-  const onLaunchPluginEditor = (id, data) => {
-    dispatch(launchPluginEditor({ graph, id }));
+  const onLaunchPluginEditor = (nodeId: string) => {
+    void dispatch(
+      launchPluginEditor({
+        editGraphId: graph.editGraph.id,
+        nodeId,
+      })
+    );
   };
 
-  const decorateNode = (node, index) => {
-    let nodeCopy = deepCopy(node);
-    nodeCopy.data.index = index;
-    nodeCopy.data.onNodeLocked = onNodeLocked;
-    nodeCopy.data.isNodePortConnected = isNodePortConnected;
-    nodeCopy.data.isConnectionValid = isConnectionValid;
-    nodeCopy.data.onConnect = onConnect;
-    nodeCopy.data.draggable = nodeCopy.draggable;
-    nodeCopy.data.isCurrentGraphRunning = isCurrentGraphRunning;
+  const decoratedNodes: FlowGraphNode[] = graph.editGraph.nodes.map(
+    (node, index) => {
+      const nodeCopy = deepCopy(node);
+      nodeCopy.data.index = index;
+      nodeCopy.data.onNodeLocked = onNodeLocked;
+      nodeCopy.data.isNodePortConnected = isNodePortConnected;
+      nodeCopy.data.isConnectionValid = isConnectionValid;
+      nodeCopy.data.onConnect = onConnect;
+      nodeCopy.data.draggable = Boolean(nodeCopy.draggable);
+      nodeCopy.data.isCurrentGraphRunning = isCurrentGraphRunning;
 
-    if (nodeCopy.type === NodeEnums.Plugin) {
-      let instance = plugins.plugins.find(
-        (plug) => plug.name === nodeCopy.data.name
-      );
-      if (typeof instance !== "undefined") {
-        nodeCopy.data.instance = instance;
+      if (nodeCopy.type === NodeEnums.Plugin) {
+        const instance = plugins.plugins.find(
+          (plug) => plug.name === nodeCopy.data.name
+        );
+        if (instance) {
+          nodeCopy.data.instance = instance;
+        }
+        nodeCopy.data.deleteNode = onDeleteNode;
+        nodeCopy.data.launchPluginEditor = (id: string) =>
+          onLaunchPluginEditor(id);
       }
-      nodeCopy.data.deleteNode = onDeleteNode;
-      nodeCopy.data.launchPluginEditor = onLaunchPluginEditor;
+
+      if (
+        nodeCopy.type === NodeEnums.InputAudio ||
+        nodeCopy.type === NodeEnums.OutputAudio
+      ) {
+        nodeCopy.data.device = ducks.currentAudioDevice.name;
+      }
+
+      return nodeCopy;
     }
+  );
 
-    if ([NodeEnums.InputAudio, NodeEnums.OutputAudio].includes(nodeCopy.type)) {
-      nodeCopy.data.device = ducks.currentAudioDevice.name;
-    }
+  const decoratedEdges: FlowGraphEdge[] = graph.editGraph.connections.map((c) => {
+    const copy = deepCopy(c);
+    copy.data = { ...copy.data, onRemoveLine };
+    return copy;
+  });
 
-    return nodeCopy;
-  };
-
-  const getElements = () => {
-    let g = graph.editGraph;
-    let nodes = g.nodes.map(decorateNode);
-    let connections = g.connections.map(decorateConnection);
-    return {nodes, connections};
-  };
-
-  const onNewDrop = (event) => {
+  const onDrop = (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault();
     const name = event.dataTransfer.getData("application/reactflow");
+    if (!name || !reactFlowInstance) {
+      return;
+    }
 
-    const position = getPositionFromDrop(event);
+    const position = reactFlowInstance.screenToFlowPosition({
+      x: event.clientX,
+      y: event.clientY,
+    });
 
-    dispatch(
+    void dispatch(
       addPluginNode({
-        editGraph: graph.editGraph, name, position, 
-        updateAudioServer: isCurrentGraphRunning()})
+        editGraph: graph.editGraph,
+        name,
+        position,
+        updateAudioServer: isCurrentGraphRunning(),
+      })
     );
-
     onUpdateOwnedGraph();
   };
 
-  const getPositionFromDrop = (event) => {
-    const reactFlowBounds = reactFlowWrapper.current.getBoundingClientRect();
-    return reactFlowInstance.project({
-      x: event.clientX - reactFlowBounds.left,
-      y: event.clientY - reactFlowBounds.top,
-    });
-  };
-  const [reactFlowInstance, setReactFlowInstance] = useState();
-
-  const onFlowLoad = (r) => {
-    setReactFlowInstance(r);
-  };
-  const onDragOver = (event) => {
+  const onDragOver = (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault();
     event.dataTransfer.dropEffect = "move";
   };
-  const onNodeDragStop = (event, node) => {
-    console.log("onNodeDragStop called");
-    dispatch(updateGraphNodePosition({node, position: node.position}));
+
+  const onNodeDragStop = (_event: unknown, node: FlowGraphNode) => {
+    dispatch(
+      updateGraphNodePosition({
+        nodeId: node.id,
+        position: node.position,
+      })
+    );
   };
-  const onDragPlugin = (event, plugin) => {
+
+  const onDragPlugin = (
+    event: DragEvent<HTMLLIElement>,
+    plugin: PluginInfo
+  ) => {
     event.dataTransfer.setData("application/reactflow", plugin.name);
     event.dataTransfer.effectAllowed = "move";
   };
 
-  const onSetPluginFilter = (filter) => {
-    dispatch(setPluginFilter(filter));
-  };
-  const onListPlugins = () => {
-    dispatch(listPlugins());
-  };
-
-  const {nodes, connections} = getElements();
   return (
     <StyledGraphEditor data-testid="graph">
-      {messages()}
+      {graph.messages.map((message, i) => (
+        <Snackbar
+          key={`${message.text}-${i}`}
+          open
+          autoHideDuration={6000}
+          onClose={(_e, reason) => {
+            if (reason !== "clickaway") {
+              dismissAlert(message);
+            }
+          }}
+        >
+          <Alert
+            severity={message.severity}
+            onClose={() => dismissAlert(message)}
+            data-testid={`graph-message-${i}`}
+          >
+            {message.text}
+          </Alert>
+        </Snackbar>
+      ))}
       <GraphToolbar
         name={graph.ownedGraph.name}
         runGraph={onRunGraph}
@@ -385,21 +409,22 @@ const GraphEditor = () => {
       <ReactFlowProvider>
         <GraphContent>
           <GraphArea>
-            <GraphWrapper ref={reactFlowWrapper}>
+            <GraphWrapper>
               <ReactFlow
                 data-testid="react-flow-drop"
-                nodes={nodes}
-                edges={connections}
+                nodes={decoratedNodes}
+                edges={decoratedEdges}
                 nodeTypes={nodeTypes}
                 edgeTypes={edgeTypes}
                 connectionLineComponent={ConnectionLine}
-                onDrop={onNewDrop}
+                onConnect={onConnect}
+                onDrop={onDrop}
                 onDragOver={onDragOver}
-                onLoad={onFlowLoad}
+                onInit={setReactFlowInstance}
                 onNodeDragStop={onNodeDragStop}
-                defaultZoom={0.7}
+                defaultViewport={{ x: 0, y: 0, zoom: 0.7 }}
               >
-                <Background variant="dots" gap={30} size={1} />
+                <Background variant={BackgroundVariant.Dots} gap={30} size={1} />
               </ReactFlow>
             </GraphWrapper>
           </GraphArea>
@@ -407,8 +432,8 @@ const GraphEditor = () => {
             <PluginList
               plugins={plugins}
               onDragPlugin={onDragPlugin}
-              setPluginFilter={onSetPluginFilter}
-              refreshPlugins={onListPlugins}
+              setPluginFilter={(filter) => dispatch(setPluginFilter(filter))}
+              refreshPlugins={() => void dispatch(listPlugins())}
             />
           </Box>
         </GraphContent>
