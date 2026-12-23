@@ -1,161 +1,167 @@
-import AccountCircleIcon from "@mui/icons-material/AccountCircle";
-import GraphicEqIcon from "@mui/icons-material/GraphicEq";
-import HeadphonesIcon from "@mui/icons-material/Headphones";
-import PlaylistPlayIcon from "@mui/icons-material/PlaylistPlay";
-import SearchIcon from "@mui/icons-material/Search";
-import SettingsIcon from "@mui/icons-material/Settings";
+import EqualizerRoundedIcon from "@mui/icons-material/EqualizerRounded";
+import ExploreRoundedIcon from "@mui/icons-material/ExploreRounded";
+import GridViewRoundedIcon from "@mui/icons-material/GridViewRounded";
+import HubRoundedIcon from "@mui/icons-material/HubRounded";
+import PersonRoundedIcon from "@mui/icons-material/PersonRounded";
+import TuneRoundedIcon from "@mui/icons-material/TuneRounded";
 import Box from "@mui/material/Box";
-import ButtonGroup from "@mui/material/ButtonGroup";
-import IconButton, { type IconButtonProps } from "@mui/material/IconButton";
+import IconButton from "@mui/material/IconButton";
+import Tooltip from "@mui/material/Tooltip";
 import { styled } from "@mui/material/styles";
-import { NavLink, type NavLinkProps } from "react-router-dom";
-import DuckSvg from "./ducksStroke.svg?react";
+import type { ReactNode } from "react";
+import { NavLink } from "react-router-dom";
+import { DECK_COLORS } from "../theme";
 
-type NavIconButtonProps = IconButtonProps &
-  Partial<NavLinkProps> & {
-    component?: typeof NavLink;
-    disableElevation?: boolean;
-    fullWidth?: boolean;
-    variant?: string;
-  };
-
-function ButtonGroupIconButton(props: NavIconButtonProps) {
-  const {
-    disableElevation: _d,
-    fullWidth: _f,
-    variant: _v,
-    ...iconButtonProps
-  } = props;
-  void _d;
-  void _f;
-  void _v;
-  return <ActiveStyle {...(iconButtonProps as IconButtonProps)} />;
-}
-
-const StyledSideBar = styled(Box)(({ theme }) => ({
-  backgroundColor: theme.palette.primary.main,
+const StyledSideBar = styled(Box)({
+  backgroundColor: DECK_COLORS.shell,
+  width: "68px",
   height: "100%",
   display: "flex",
-  flexGrow: 1,
   flexDirection: "column",
-}));
+  alignItems: "center",
+  paddingTop: "12px",
+  paddingBottom: "14px",
+  gap: "6px",
+});
 
-const ActiveStyle = styled(IconButton)(({ theme }) => ({
+const NavRailButton = styled(IconButton)<{ component?: typeof NavLink; to?: string }>({
+  position: "relative",
+  width: "44px",
+  height: "44px",
+  borderRadius: "12px",
+  color: "#8b9bb4",
+  transition:
+    "background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, transform 0.12s ease",
+  "&:hover": {
+    backgroundColor: "rgba(148, 163, 184, 0.1)",
+    color: "#e2e8f0",
+  },
   "&.active": {
-    borderRadius: 0,
-    borderLeft: `2px solid ${theme.palette.common.white}`,
-    paddingLeft: "10px",
+    background: `linear-gradient(135deg, ${DECK_COLORS.blue} 0%, ${DECK_COLORS.blueDark} 100%)`,
+    color: "#ffffff",
+    boxShadow: "0 4px 16px rgba(41, 121, 255, 0.42)",
+    "&::before": {
+      content: '""',
+      position: "absolute",
+      left: "-12px",
+      top: "50%",
+      transform: "translateY(-50%)",
+      width: "3px",
+      height: "22px",
+      borderRadius: "0 4px 4px 0",
+      backgroundColor: DECK_COLORS.yellow,
+      boxShadow: "0 0 8px rgba(255, 212, 59, 0.78)",
+    },
   },
-}));
+});
 
-const StyledDucksLogo = styled(DuckSvg, {
-  shouldForwardProp: (prop) => prop !== "active",
-})<{ active?: boolean }>(({ theme, active }) => ({
-  overflow: "visible",
-  height: "30px",
-  ".duck": {
-    stroke: active ? theme.palette.warning.light : theme.palette.action.active,
+interface NavEntry {
+  to: string;
+  label: string;
+  ariaLabel: string;
+  icon: ReactNode;
+}
+
+const PRIMARY_ITEMS: NavEntry[] = [
+  {
+    to: "/dashboard",
+    label: "Decks",
+    ariaLabel: "list",
+    icon: <EqualizerRoundedIcon sx={{ fontSize: 22 }} />,
   },
-  filter: active ? "drop-shadow(0px 0px 2px rgba(255,235,59,0.43))" : "",
-  ".duck-body,.duck-wing": {
-    strokeWidth: "33px",
+  {
+    to: "/graph",
+    label: "Graph Editor",
+    ariaLabel: "create",
+    icon: <HubRoundedIcon sx={{ fontSize: 22 }} />,
   },
-  ".duck-eye": {
-    fill: active ? theme.palette.warning.light : theme.palette.action.active,
-    strokeWidth: "0",
+  {
+    to: "/soundboard",
+    label: "Soundboard",
+    ariaLabel: "soundBoard",
+    icon: <GridViewRoundedIcon sx={{ fontSize: 22 }} />,
   },
-}));
+  {
+    to: "/search",
+    label: "Discover",
+    ariaLabel: "search",
+    icon: <ExploreRoundedIcon sx={{ fontSize: 22 }} />,
+  },
+];
+
+const SECONDARY_ITEMS: NavEntry[] = [
+  {
+    to: "/account",
+    label: "Account",
+    ariaLabel: "account",
+    icon: <PersonRoundedIcon sx={{ fontSize: 22 }} />,
+  },
+  {
+    to: "/settings/ducks",
+    label: "Settings",
+    ariaLabel: "settings",
+    icon: <TuneRoundedIcon sx={{ fontSize: 22 }} />,
+  },
+];
 
 export interface SideBarProps {
   isRunning: boolean;
+  isDemo?: boolean;
 }
 
-const SideBar = ({ isRunning }: SideBarProps) => {
+const SideBar = ({ isRunning, isDemo = false }: SideBarProps) => {
   return (
-    <StyledSideBar data-testid="sidebar">
+    <StyledSideBar
+      data-testid="sidebar"
+      data-engine-active={isRunning || isDemo ? "true" : "false"}
+    >
       <Box
-        title={isRunning ? "Engine Running" : "Engine Stopped"}
+        component="nav"
+        aria-label="Primary navigation"
         sx={{
           display: "flex",
-          justifyContent: "center",
-          padding: "5px",
-          marginTop: "-23px",
+          flexDirection: "column",
+          alignItems: "center",
+          gap: "8px",
         }}
       >
-        <StyledDucksLogo active={isRunning} />
+        {PRIMARY_ITEMS.map((item) => (
+          <Tooltip key={item.to} title={item.label} placement="right" arrow>
+            <NavRailButton
+              component={NavLink}
+              to={item.to}
+              aria-label={item.ariaLabel}
+              size="medium"
+            >
+              {item.icon}
+            </NavRailButton>
+          </Tooltip>
+        ))}
       </Box>
-      <Box sx={{ display: "flex", flexDirection: "column", height: "100%" }}>
-        <Box>
-          <ButtonGroup
-            orientation="vertical"
-            aria-label="Primary navigation"
-          >
-            <ButtonGroupIconButton
-              aria-label="create"
-              size="large"
-              title="Create"
-              component={NavLink}
-              to="/graph"
-            >
-              <GraphicEqIcon fontSize="large" />
-            </ButtonGroupIconButton>
 
-            <ButtonGroupIconButton
-              aria-label="list"
-              size="large"
-              title="List"
+      <Box
+        component="nav"
+        aria-label="Account and settings"
+        sx={{
+          marginTop: "auto",
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          gap: "8px",
+        }}
+      >
+        {SECONDARY_ITEMS.map((item) => (
+          <Tooltip key={item.to} title={item.label} placement="right" arrow>
+            <NavRailButton
               component={NavLink}
-              to="/dashboard"
+              to={item.to}
+              aria-label={item.ariaLabel}
+              size="medium"
             >
-              <PlaylistPlayIcon fontSize="large" />
-            </ButtonGroupIconButton>
-
-            <ButtonGroupIconButton
-              aria-label="soundBoard"
-              size="large"
-              title="Soundboard"
-              component={NavLink}
-              to="/soundboard"
-            >
-              <HeadphonesIcon fontSize="large" />
-            </ButtonGroupIconButton>
-
-            <ButtonGroupIconButton
-              aria-label="search"
-              size="large"
-              title="Search"
-              component={NavLink}
-              to="/search"
-            >
-              <SearchIcon fontSize="large" />
-            </ButtonGroupIconButton>
-          </ButtonGroup>
-        </Box>
-        <Box sx={{ marginTop: "auto" }}>
-          <ButtonGroup
-            orientation="vertical"
-            aria-label="Account and settings"
-          >
-            <ButtonGroupIconButton
-              aria-label="account"
-              size="large"
-              title="Account"
-              component={NavLink}
-              to="/account"
-            >
-              <AccountCircleIcon fontSize="large" />
-            </ButtonGroupIconButton>
-            <ButtonGroupIconButton
-              aria-label="settings"
-              size="large"
-              title="Settings"
-              component={NavLink}
-              to="/settings/ducks"
-            >
-              <SettingsIcon fontSize="large" />
-            </ButtonGroupIconButton>
-          </ButtonGroup>
-        </Box>
+              {item.icon}
+            </NavRailButton>
+          </Tooltip>
+        ))}
       </Box>
     </StyledSideBar>
   );

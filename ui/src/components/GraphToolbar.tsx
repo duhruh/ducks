@@ -1,40 +1,50 @@
 import AddIcon from "@mui/icons-material/Add";
-import DeleteIcon from "@mui/icons-material/Delete";
+import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
+import PianoIcon from "@mui/icons-material/Piano";
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import SaveIcon from "@mui/icons-material/Save";
 import ShareIcon from "@mui/icons-material/Share";
+import StopIcon from "@mui/icons-material/Stop";
 import {
   Box,
-  ButtonGroup,
-  FormControlLabel,
-  FormGroup,
+  Button,
+  Chip,
+  Divider,
+  IconButton,
   Switch,
   TextField,
+  Tooltip,
+  Typography,
 } from "@mui/material";
 import { alpha, styled } from "@mui/material/styles";
-import ButtonGroupIconButton from "./ButtonGroupIconButton";
 
-const StyledGraphToolbar = styled(Box)({
+const ToolbarShell = styled(Box)({
   display: "flex",
-  flexFlow: "row",
-  gap: "50px",
+  flexDirection: "row",
+  flexWrap: "wrap",
   alignItems: "center",
+  gap: "12px",
+  padding: "10px 14px",
+  background: "#18233a",
+  border: "1px solid rgba(148, 163, 184, 0.14)",
+  borderRadius: "10px",
+  boxShadow: "0 6px 18px rgba(2, 6, 23, 0.35)",
 });
 
-const GreenSwitch = styled(Switch)(({ theme }) => ({
-  "& .MuiSwitch-switchBase.Mui-checked": {
-    color: theme.palette.success.main,
-    "&:hover": {
-      backgroundColor: alpha(
-        theme.palette.success.main,
-        theme.palette.action.hoverOpacity
-      ),
-    },
+const ActionIconButton = styled(IconButton)({
+  color: "#cbd5e1",
+  background: "rgba(15, 23, 42, 0.6)",
+  border: "1px solid rgba(148, 163, 184, 0.14)",
+  borderRadius: "8px",
+  width: 36,
+  height: 36,
+  transition: "all 140ms ease",
+  "&:hover": {
+    color: "#f8fafc",
+    background: "rgba(41, 121, 255, 0.18)",
+    borderColor: "rgba(96, 165, 250, 0.45)",
   },
-  "& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track": {
-    backgroundColor: theme.palette.success.main,
-  },
-}));
+});
 
 export interface GraphToolbarProps {
   name: string;
@@ -43,6 +53,9 @@ export interface GraphToolbarProps {
   onDelete: () => void;
   saveGraph: () => void;
   runGraph: () => void;
+  onStopGraph?: () => void;
+  onShareGraph?: () => void;
+  isRunning?: boolean;
   hasMidi: boolean;
   addOrRemoveMidi: () => void;
 }
@@ -54,68 +67,220 @@ const GraphToolbar = ({
   onDelete,
   saveGraph,
   runGraph,
+  onStopGraph,
+  onShareGraph,
+  isRunning = false,
   hasMidi,
   addOrRemoveMidi,
 }: GraphToolbarProps) => {
-  return (
-    <StyledGraphToolbar>
-      <TextField
-        data-testid="graph-name"
-        id="graph-name-input"
-        label="Name"
-        variant="outlined"
-        size="small"
-        value={name}
-        onChange={(e) => onNameChange(e.target.value)}
-        sx={{ flexGrow: 1, maxWidth: "300px" }}
-      />
-      <ButtonGroup variant="contained">
-        <ButtonGroupIconButton
-          onClick={newGraph}
-          data-testid="new-graph-button"
-          title="New Graph"
-        >
-          <AddIcon />
-        </ButtonGroupIconButton>
-        <ButtonGroupIconButton
-          onClick={onDelete}
-          data-testid="delete-graph-button"
-          title="Delete Graph"
-        >
-          <DeleteIcon />
-        </ButtonGroupIconButton>
-        <ButtonGroupIconButton
-          onClick={saveGraph}
-          data-testid="save-graph-button"
-          title="Save Graph"
-        >
-          <SaveIcon />
-        </ButtonGroupIconButton>
-        <ButtonGroupIconButton title="Share Graph">
-          <ShareIcon />
-        </ButtonGroupIconButton>
-        <ButtonGroupIconButton
-          onClick={runGraph}
-          data-testid="run-graph-button"
-          title="Run Graph"
-        >
-          <PlayArrowIcon />
-        </ButtonGroupIconButton>
-      </ButtonGroup>
+  const handlePlayStop = () => {
+    if (isRunning && onStopGraph) {
+      onStopGraph();
+    } else {
+      runGraph();
+    }
+  };
 
-      <FormGroup>
-        <FormControlLabel
-          control={
-            <GreenSwitch
-              checked={hasMidi}
-              onChange={addOrRemoveMidi}
-              data-testid="add-remove-midi-switch"
+  return (
+    <ToolbarShell>
+      {/* Inline title & live status */}
+      <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, flexGrow: 1, minWidth: 240 }}>
+        <TextField
+          data-testid="graph-name"
+          id="graph-name-input"
+          placeholder="Untitled Patch"
+          variant="outlined"
+          size="small"
+          value={name}
+          onChange={(e) => onNameChange(e.target.value)}
+          inputProps={{ "aria-label": "Graph Name" }}
+          sx={{
+            flexGrow: 1,
+            maxWidth: 320,
+            "& .MuiOutlinedInput-root": {
+              bgcolor: "#0c1322",
+              color: "#f1f5f9",
+              fontWeight: 600,
+              fontSize: "0.9rem",
+              borderRadius: "8px",
+              "& fieldset": {
+                borderColor: "rgba(148, 163, 184, 0.16)",
+              },
+              "&:hover fieldset": {
+                borderColor: "rgba(96, 165, 250, 0.45)",
+              },
+              "&.Mui-focused fieldset": {
+                borderColor: "#2979ff",
+              },
+            },
+          }}
+        />
+
+        <Chip
+          size="small"
+          icon={
+            <Box
+              sx={{
+                width: 8,
+                height: 8,
+                borderRadius: "50%",
+                ml: "8px !important",
+                bgcolor: isRunning ? "#22c55e" : "#64748b",
+                boxShadow: isRunning ? "0 0 10px #22c55e" : "none",
+              }}
             />
           }
-          label="Midi"
+          label={isRunning ? "LIVE" : "IDLE"}
+          sx={{
+            fontWeight: 700,
+            fontSize: "0.68rem",
+            letterSpacing: "0.08em",
+            height: 26,
+            color: isRunning ? "#4ade80" : "#94a3b8",
+            bgcolor: isRunning ? alpha("#22c55e", 0.12) : "rgba(15, 23, 42, 0.65)",
+            border: `1px solid ${
+              isRunning ? alpha("#22c55e", 0.35) : "rgba(148, 163, 184, 0.16)"
+            }`,
+          }}
         />
-      </FormGroup>
-    </StyledGraphToolbar>
+      </Box>
+
+      {/* Primary Play / Stop */}
+      <Button
+        onClick={handlePlayStop}
+        data-testid="run-graph-button"
+        variant="contained"
+        startIcon={isRunning ? <StopIcon /> : <PlayArrowIcon />}
+        sx={{
+          fontWeight: 700,
+          letterSpacing: "0.04em",
+          px: 2.25,
+          height: 36,
+          borderRadius: "8px",
+          textTransform: "none",
+          bgcolor: isRunning ? "#22c55e" : "#ffd43b",
+          color: "#070b12",
+          boxShadow: isRunning
+            ? "0 0 18px rgba(34, 197, 94, 0.45)"
+            : "0 0 14px rgba(255, 212, 59, 0.3)",
+          "&:hover": {
+            bgcolor: isRunning ? "#16a34a" : "#ffea70",
+            boxShadow: isRunning
+              ? "0 0 22px rgba(34, 197, 94, 0.6)"
+              : "0 0 20px rgba(255, 212, 59, 0.45)",
+          },
+        }}
+      >
+        {isRunning ? "Stop" : "Play"}
+      </Button>
+
+      <Divider
+        orientation="vertical"
+        flexItem
+        sx={{ borderColor: "rgba(148, 163, 184, 0.14)", my: 0.5 }}
+      />
+
+      {/* Graph actions */}
+      <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
+        <Tooltip title="Save Graph">
+          <ActionIconButton
+            onClick={saveGraph}
+            data-testid="save-graph-button"
+            aria-label="Save Graph"
+          >
+            <SaveIcon sx={{ fontSize: 18 }} />
+          </ActionIconButton>
+        </Tooltip>
+        <Tooltip title="New Graph">
+          <ActionIconButton
+            onClick={newGraph}
+            data-testid="new-graph-button"
+            aria-label="New Graph"
+          >
+            <AddIcon sx={{ fontSize: 20 }} />
+          </ActionIconButton>
+        </Tooltip>
+        <Tooltip title="Share Graph JSON">
+          <ActionIconButton
+            onClick={onShareGraph}
+            aria-label="Share Graph"
+          >
+            <ShareIcon sx={{ fontSize: 18 }} />
+          </ActionIconButton>
+        </Tooltip>
+        <Tooltip title="Delete Graph">
+          <ActionIconButton
+            onClick={onDelete}
+            data-testid="delete-graph-button"
+            aria-label="Delete Graph"
+            sx={{
+              "&:hover": {
+                color: "#fb7185",
+                bgcolor: alpha("#f43f5e", 0.16),
+                borderColor: alpha("#f43f5e", 0.45),
+              },
+            }}
+          >
+            <DeleteOutlineIcon sx={{ fontSize: 19 }} />
+          </ActionIconButton>
+        </Tooltip>
+      </Box>
+
+      <Divider
+        orientation="vertical"
+        flexItem
+        sx={{ borderColor: "rgba(148, 163, 184, 0.14)", my: 0.5 }}
+      />
+
+      {/* MIDI I/O toggle pill */}
+      <Box
+        sx={{
+          display: "flex",
+          alignItems: "center",
+          gap: 0.75,
+          pl: 1.25,
+          pr: 0.5,
+          height: 36,
+          borderRadius: "999px",
+          bgcolor: hasMidi ? alpha("#22c55e", 0.12) : "rgba(15, 23, 42, 0.65)",
+          border: `1px solid ${
+            hasMidi ? alpha("#22c55e", 0.4) : "rgba(148, 163, 184, 0.16)"
+          }`,
+          transition: "all 150ms ease",
+        }}
+      >
+        <PianoIcon sx={{ fontSize: 16, color: hasMidi ? "#4ade80" : "#64748b" }} />
+        <Typography
+          variant="caption"
+          sx={{
+            fontWeight: 700,
+            letterSpacing: "0.06em",
+            fontSize: "0.7rem",
+            color: hasMidi ? "#4ade80" : "#94a3b8",
+            userSelect: "none",
+          }}
+        >
+          MIDI I/O
+        </Typography>
+        <Switch
+          size="small"
+          checked={hasMidi}
+          onChange={addOrRemoveMidi}
+          data-testid="add-remove-midi-switch"
+          sx={{
+            "& .MuiSwitch-switchBase.Mui-checked": {
+              color: "#22c55e",
+            },
+            "& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track": {
+              backgroundColor: "#22c55e",
+            },
+            "& .MuiSwitch-track": {
+              backgroundColor: "#334155",
+            },
+          }}
+        />
+      </Box>
+    </ToolbarShell>
   );
 };
 

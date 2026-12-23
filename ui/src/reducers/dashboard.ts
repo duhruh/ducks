@@ -1,7 +1,10 @@
 import { createAsyncThunk, createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import Serializer from "../core/Serializer";
+import { deepCopy } from "../core/utils";
+import { DEMO_SAVED_GRAPHS } from "../data/demoData";
 import type { ThunkExtra } from "../store/types";
 import type { AudioGraphProto, EditGraphState } from "../types/models";
+import { enterDemoMode, logoutUser } from "./auth";
 import { addGraphMessage } from "./graph";
 
 const serializer = new Serializer();
@@ -87,6 +90,16 @@ const dashboardSlice = createSlice({
     updateGraphs: (state, action: PayloadAction<AudioGraphProto[]>) => {
       state.graphs = action.payload;
     },
+    deleteSavedGraph: (state, action: PayloadAction<string>) => {
+      state.graphs = state.graphs.filter((g) => g.id !== action.payload);
+      if (state.currentlyRunning === action.payload) {
+        state.currentlyRunning = "";
+      }
+    },
+    setDemoGraphs: (state) => {
+      state.graphs = deepCopy(DEMO_SAVED_GRAPHS);
+      state.currentlyRunning = DEMO_SAVED_GRAPHS[0]?.id ?? "";
+    },
   },
   extraReducers: (builder) => {
     builder
@@ -98,10 +111,23 @@ const dashboardSlice = createSlice({
       })
       .addCase(enableGraph.fulfilled, (state, action) => {
         state.currentlyRunning = action.payload.id;
+      })
+      .addCase(enterDemoMode, (state) => {
+        state.graphs = deepCopy(DEMO_SAVED_GRAPHS);
+        state.currentlyRunning = DEMO_SAVED_GRAPHS[0]?.id ?? "";
+      })
+      .addCase(logoutUser, (state) => {
+        state.currentlyRunning = "";
+        state.graphs = [];
       });
   },
 });
 
-export const { setCurrentlyRunningGraph, updateGraphs } = dashboardSlice.actions;
+export const {
+  setCurrentlyRunningGraph,
+  updateGraphs,
+  deleteSavedGraph,
+  setDemoGraphs,
+} = dashboardSlice.actions;
 
 export default dashboardSlice.reducer;

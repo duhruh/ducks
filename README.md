@@ -4,6 +4,24 @@ Ducks is a modern desktop audio plugin host, visual DSP graph editor, and online
 
 Everything in this repository (C++ audio engine, Go backend, Protocol Buffers, N-API native keyboard hook, Electron + React UI, and Windows installer packaging) builds and tests with **Bazel 8 (Bzlmod)**.
 
+## Screenshots
+
+| Audio Decks & LED Spectrum Analyzer | Graph Editor & Plugin Rack |
+| --- | --- |
+| ![Audio Decks and LED Spectrum Analyzer](docs/assets/dashboard.png) | ![Graph Editor and Plugin Rack](docs/assets/graph-editor.png) |
+
+| Soundboard Deck | Discover Chains |
+| --- | --- |
+| ![Soundboard Deck](docs/assets/soundboard.png) | ![Discover Chains](docs/assets/search.png) |
+
+| Engine & Logs Settings | Account (Demo Mode) |
+| --- | --- |
+| ![Engine and Logs Settings](docs/assets/settings.png) | ![Account Demo Mode](docs/assets/account.png) |
+
+| Sign In / Explore Demo / Local Mode |
+| --- |
+| ![Sign In Screen](docs/assets/login.png) |
+
 ## Architecture
 
 ```mermaid
@@ -87,7 +105,7 @@ bazel test --test_output=errors //backend/... //audio/... //ui/...
 
 This runs:
 - Go backend tests (`//backend/pkg/...`: 8 test suites)
-- C++ audio engine GoogleTests (`//audio/ducks:...`: 3 test suites)
+- C++ audio engine GoogleTests (`//audio/ducks:...`: 4 test suites)
 - UI checks (`//ui:lint`, `//ui:typecheck`, `//ui:test`)
 
 ### Local Development

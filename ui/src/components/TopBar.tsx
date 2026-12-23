@@ -1,10 +1,8 @@
-import ClearIcon from "@mui/icons-material/Clear";
-import CropSquareIcon from "@mui/icons-material/CropSquare";
-import FilterNoneIcon from "@mui/icons-material/FilterNone";
-import RemoveIcon from "@mui/icons-material/Remove";
-import { Typography } from "@mui/material";
-import Box from "@mui/material/Box";
-import ButtonGroup from "@mui/material/ButtonGroup";
+import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
+import CropSquareRoundedIcon from "@mui/icons-material/CropSquareRounded";
+import FilterNoneRoundedIcon from "@mui/icons-material/FilterNoneRounded";
+import RemoveRoundedIcon from "@mui/icons-material/RemoveRounded";
+import { Box, IconButton, Typography } from "@mui/material";
 import { styled } from "@mui/material/styles";
 import { shallowEqual, useSelector } from "react-redux";
 import {
@@ -12,57 +10,195 @@ import {
   lowerWindow,
   windowMaximize,
 } from "../reducers/window";
-import { selectAuth, selectWindow, useAppDispatch } from "../store/hooks";
-import ButtonGroupIconButton from "./ButtonGroupIconButton";
+import {
+  selectAuth,
+  selectDucks,
+  selectWindow,
+  useAppDispatch,
+} from "../store/hooks";
+import { DECK_COLORS } from "../theme";
+import DuckSvg from "./ducksStroke.svg?react";
 
-const StyledTopBar = styled(Box)(({ theme }) => ({
-  height: "30px",
-  backgroundColor: theme.palette.primary.main,
+const StyledTopBar = styled(Box)({
+  height: "40px",
+  flexShrink: 0,
+  backgroundColor: DECK_COLORS.shell,
   display: "flex",
   flexDirection: "row",
-  width: "100%",
-}));
-
-const StyledTitleBar = styled(Box)(() => ({
-  ["WebkitAppRegion" as string]: "drag",
-  width: "100%",
   alignItems: "center",
-  flexDirection: "row",
-  textAlign: "center",
-}));
-
-const StyledTitle = styled(Box)({
-  display: "flex",
-  height: "100%",
-  padding: 0,
-  margin: 0,
-  alignItems: "center",
-  justifyContent: "center",
+  width: "100%",
+  userSelect: "none",
 });
+
+const DragRegion = styled(Box)({
+  ["WebkitAppRegion" as string]: "drag",
+  display: "flex",
+  alignItems: "center",
+  flexGrow: 1,
+  height: "100%",
+  minWidth: 0,
+});
+
+const StyledDucksLogo = styled(DuckSvg, {
+  shouldForwardProp: (prop) => prop !== "active",
+})<{ active?: boolean }>(({ active }) => ({
+  overflow: "visible",
+  height: "24px",
+  width: "24px",
+  flexShrink: 0,
+  transition: "filter 0.25s ease",
+  ".duck": {
+    stroke: active ? DECK_COLORS.yellowLight : "#64748b",
+    transition: "stroke 0.25s ease",
+  },
+  filter: active ? "drop-shadow(0 0 8px rgba(255, 212, 59, 0.85))" : "none",
+  ".duck-body,.duck-wing": {
+    strokeWidth: "33px",
+  },
+  ".duck-eye": {
+    fill: active ? DECK_COLORS.yellowLight : "#64748b",
+    strokeWidth: "0",
+    transition: "fill 0.25s ease",
+  },
+}));
+
+const WindowControlButton = styled(IconButton, {
+  shouldForwardProp: (prop) => prop !== "isClose",
+})<{ isClose?: boolean }>(({ isClose }) => ({
+  ["WebkitAppRegion" as string]: "no-drag",
+  width: "44px",
+  height: "40px",
+  borderRadius: 0,
+  color: "#94a3b8",
+  transition: "background-color 0.15s ease, color 0.15s ease",
+  "&:hover": {
+    backgroundColor: isClose
+      ? DECK_COLORS.red
+      : "rgba(148, 163, 184, 0.12)",
+    color: "#ffffff",
+  },
+}));
 
 const TopBar = () => {
   const win = useSelector(selectWindow, shallowEqual);
   const auth = useSelector(selectAuth, shallowEqual);
+  const ducks = useSelector(selectDucks, shallowEqual);
   const dispatch = useAppDispatch();
+
+  const isEngineLit = ducks.isRunning || auth.isDemo;
+
+  let statusLabel = "STANDBY";
+  let statusColor = "#64748b";
+  let statusBg = "rgba(100, 116, 139, 0.12)";
+  let statusBorder = "rgba(100, 116, 139, 0.25)";
+  let dotGlow = "none";
+
+  if (ducks.isRunning) {
+    statusLabel = "ENGINE LIVE";
+    statusColor = DECK_COLORS.ledGreen;
+    statusBg = "rgba(34, 197, 94, 0.12)";
+    statusBorder = "rgba(34, 197, 94, 0.35)";
+    dotGlow = "0 0 8px rgba(0, 230, 57, 0.9)";
+  } else if (auth.isDemo) {
+    statusLabel = "DEMO MODE";
+    statusColor = DECK_COLORS.yellow;
+    statusBg = "rgba(255, 212, 59, 0.12)";
+    statusBorder = "rgba(255, 212, 59, 0.35)";
+    dotGlow = "0 0 8px rgba(255, 212, 59, 0.85)";
+  } else if (auth.isOffline) {
+    statusLabel = "OFFLINE";
+    statusColor = "#94a3b8";
+    statusBg = "rgba(148, 163, 184, 0.1)";
+    statusBorder = "rgba(148, 163, 184, 0.22)";
+  }
 
   return (
     <StyledTopBar data-testid="topbar">
-      <StyledTitleBar>
-        <StyledTitle>
-          {auth.isLoggedIn ? <Typography>Ducks</Typography> : null}
-        </StyledTitle>
-      </StyledTitleBar>
-      <ButtonGroup aria-label="Window controls">
-        <ButtonGroupIconButton
+      <DragRegion sx={{ justifyContent: "space-between", pl: 0, pr: 2 }}>
+        <Box
+          title={
+            ducks.isRunning
+              ? "Engine Running"
+              : auth.isDemo
+              ? "Demo Mode Active"
+              : "Engine Stopped"
+          }
+          sx={{
+            display: "flex",
+            alignItems: "center",
+            gap: 1.1,
+            pl: "22px",
+            height: "100%",
+          }}
+        >
+          <StyledDucksLogo active={isEngineLit} />
+          <Typography
+            sx={{
+              fontWeight: 800,
+              fontSize: "0.78rem",
+              letterSpacing: "0.16em",
+              color: isEngineLit ? "#f8fafc" : "#cbd5e1",
+              lineHeight: 1,
+            }}
+          >
+            DUCKS
+          </Typography>
+        </Box>
+
+        {auth.isLoggedIn && (
+          <Box
+            sx={{
+              display: "flex",
+              alignItems: "center",
+              gap: 0.75,
+              px: 1.25,
+              py: 0.35,
+              borderRadius: "999px",
+              backgroundColor: statusBg,
+              border: `1px solid ${statusBorder}`,
+            }}
+          >
+            <Box
+              sx={{
+                width: "6px",
+                height: "6px",
+                borderRadius: "50%",
+                backgroundColor: statusColor,
+                boxShadow: dotGlow,
+              }}
+            />
+            <Typography
+              className="font-mono"
+              sx={{
+                fontSize: "0.66rem",
+                fontWeight: 700,
+                letterSpacing: "0.1em",
+                color: statusColor,
+                lineHeight: 1,
+              }}
+            >
+              {statusLabel}
+            </Typography>
+          </Box>
+        )}
+
+        <Box sx={{ width: "76px" }} />
+      </DragRegion>
+
+      <Box
+        aria-label="Window controls"
+        sx={{ display: "flex", alignItems: "center", height: "100%", flexShrink: 0 }}
+      >
+        <WindowControlButton
           aria-label="remove"
           size="small"
           title="Minimize"
           onClick={() => dispatch(lowerWindow())}
           data-testid="lower-button"
         >
-          <RemoveIcon fontSize="small" />
-        </ButtonGroupIconButton>
-        <ButtonGroupIconButton
+          <RemoveRoundedIcon sx={{ fontSize: 18 }} />
+        </WindowControlButton>
+        <WindowControlButton
           size="small"
           aria-label={win.isMaximized ? "restoreDown" : "cropSquare"}
           title={win.isMaximized ? "Restore Down" : "Maximize"}
@@ -70,21 +206,22 @@ const TopBar = () => {
           data-testid="min-max-button"
         >
           {win.isMaximized ? (
-            <FilterNoneIcon fontSize="small" />
+            <FilterNoneRoundedIcon sx={{ fontSize: 13 }} />
           ) : (
-            <CropSquareIcon fontSize="small" />
+            <CropSquareRoundedIcon sx={{ fontSize: 16 }} />
           )}
-        </ButtonGroupIconButton>
-        <ButtonGroupIconButton
+        </WindowControlButton>
+        <WindowControlButton
           aria-label="clear"
           size="small"
+          isClose
           onClick={() => dispatch(closeWindow())}
           title="Close"
           data-testid="close-button"
         >
-          <ClearIcon fontSize="small" />
-        </ButtonGroupIconButton>
-      </ButtonGroup>
+          <CloseRoundedIcon sx={{ fontSize: 18 }} />
+        </WindowControlButton>
+      </Box>
     </StyledTopBar>
   );
 };

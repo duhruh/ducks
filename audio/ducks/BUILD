@@ -23,6 +23,45 @@ cc_library(
 )
 
 cc_library(
+    name = "device_controller",
+    srcs = ["device_controller.cc"],
+    hdrs = ["device_controller.h"],
+    deps = [
+        "@juce//:audio_devices",
+        "@juce//:core",
+        "@spdlog",
+    ],
+)
+
+cc_library(
+    name = "plugin_registry",
+    srcs = ["plugin_registry.cc"],
+    hdrs = ["plugin_registry.h"],
+    deps = [
+        ":config",
+        "//audio/proto/v1/audio:audio_cc_proto",
+        "@juce//:audio_processors",
+        "@juce//:core",
+        "@spdlog",
+    ],
+)
+
+cc_library(
+    name = "graph_builder",
+    srcs = ["graph_builder.cc"],
+    hdrs = ["graph_builder.h"],
+    deps = [
+        ":gain_processor",
+        ":plugin_registry",
+        ":spectrum_analyser_processor",
+        "//audio/proto/v1/audio:audio_cc_proto",
+        "@juce//:audio_processors",
+        "@juce//:core",
+        "@spdlog",
+    ],
+)
+
+cc_library(
     name = "gain_processor",
     srcs = ["gain_processor.cc"],
     hdrs = ["gain_processor.h"],
@@ -33,7 +72,6 @@ cc_library(
 
 cc_library(
     name = "grpc_audio_streamable",
-    srcs = ["grpc_audio_streamable.cc"],
     hdrs = ["grpc_audio_streamable.h"],
     deps = [
         ":grpc_audio_streamer",
@@ -42,7 +80,6 @@ cc_library(
 
 cc_library(
     name = "grpc_audio_streamer",
-    srcs = ["grpc_audio_streamer.cc"],
     hdrs = ["grpc_audio_streamer.h"],
 )
 
@@ -83,7 +120,6 @@ cc_library(
         "@juce//:audio_processors",
         "@juce//:core",
         "@juce//:gui_basics",
-        "@spdlog",
     ],
 )
 
@@ -95,11 +131,6 @@ cc_library(
         ":spectrum_analyser_slicer",
         "@juce//:audio_processors",
     ],
-)
-
-cc_library(
-    name = "utils",
-    hdrs = ["utils.h"],
 )
 
 cc_library(
@@ -123,7 +154,6 @@ cc_library(
         ":ducks",
         ":ducks_server",
         ":grpc_thread",
-        ":utils",
         "@com_github_grpc_grpc//:grpc++",
         "@com_github_grpc_grpc//:grpc++_reflection",
         "@juce//:core",
@@ -142,7 +172,6 @@ cc_library(
         ":ducks",
         ":grpc_spectrum_analyser_streamer",
         ":plugin_window",
-        ":utils",
         "//audio/proto/v1/audio:audio_cc_grpc",
         "//audio/proto/v1/audio:audio_cc_proto",
         "@com_github_grpc_grpc//:grpc++",
@@ -157,7 +186,9 @@ cc_library(
     hdrs = ["ducks.h"],
     deps = [
         ":config",
-        ":gain_processor",
+        ":device_controller",
+        ":graph_builder",
+        ":plugin_registry",
         ":plugin_window",
         ":spectrum_analyser_processor",
         ":spectrum_analyser_slicer",
@@ -186,6 +217,16 @@ cc_test(
     deps = [
         ":grpc_audio_streamer",
         ":spectrum_analyser_slicer",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "graph_builder_test",
+    srcs = ["graph_builder_test.cc"],
+    deps = [
+        ":graph_builder",
+        "//audio/proto/v1/audio:audio_cc_proto",
         "@googletest//:gtest_main",
     ],
 )

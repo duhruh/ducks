@@ -4,6 +4,8 @@ import GenericNode, {
   Jacks,
   LeftPort,
   LeftSidePort,
+  PortLabel,
+  PortRow,
   RightPort,
 } from "./GenericNode";
 
@@ -13,40 +15,48 @@ const AudioOutputNode = ({ data, id, isConnectable, selected }: NodeProps<FlowGr
       data={data}
       id={id}
       selected={selected}
+      color="blue"
+      badge="AUDIO OUT"
       title="Audio Output"
-      subtitle={data.device}
+      subtitle={data.device || "System Output"}
       justifyConnection="flex-start"
       leftPortsComponent={
         <Jacks>
           {data.ports[0] && (
-            <LeftSidePort
-              type="target"
-              id={data.ports[0].id}
-              isConnectable={isConnectable}
-              position={Position.Left}
-              isValidConnection={(conn) => data.isConnectionValid?.(conn) ?? true}
-              onConnect={(conn) => data.onConnect?.(conn)}
-              data-testid="audio-output-input-0"
-            >
-              <LeftPort
-                active={data.isNodePortConnected?.(id, data.ports[0].id) ?? false}
-              />
-            </LeftSidePort>
+            <PortRow align="left">
+              <LeftSidePort
+                type="target"
+                id={data.ports[0].id}
+                isConnectable={isConnectable}
+                position={Position.Left}
+                isValidConnection={(conn) => data.isConnectionValid?.(conn) ?? true}
+                onConnect={(conn) => data.onConnect?.(conn)}
+                data-testid="audio-output-input-0"
+              >
+                <LeftPort
+                  active={data.isNodePortConnected?.(id, data.ports[0].id) ?? false}
+                />
+              </LeftSidePort>
+              <PortLabel>IN L</PortLabel>
+            </PortRow>
           )}
           {data.ports[1] && (
-            <LeftSidePort
-              type="target"
-              id={data.ports[1].id}
-              isConnectable={isConnectable}
-              position={Position.Left}
-              isValidConnection={(conn) => data.isConnectionValid?.(conn) ?? true}
-              onConnect={(conn) => data.onConnect?.(conn)}
-              data-testid="audio-output-input-1"
-            >
-              <RightPort
-                active={data.isNodePortConnected?.(id, data.ports[1].id) ?? false}
-              />
-            </LeftSidePort>
+            <PortRow align="left">
+              <LeftSidePort
+                type="target"
+                id={data.ports[1].id}
+                isConnectable={isConnectable}
+                position={Position.Left}
+                isValidConnection={(conn) => data.isConnectionValid?.(conn) ?? true}
+                onConnect={(conn) => data.onConnect?.(conn)}
+                data-testid="audio-output-input-1"
+              >
+                <RightPort
+                  active={data.isNodePortConnected?.(id, data.ports[1].id) ?? false}
+                />
+              </LeftSidePort>
+              <PortLabel>IN R</PortLabel>
+            </PortRow>
           )}
         </Jacks>
       }

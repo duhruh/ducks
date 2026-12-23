@@ -3,6 +3,8 @@ import Serializer from "../core/Serializer";
 import { generateId } from "../core/utils";
 import type { ThunkExtra } from "../store/types";
 import type { EditGraphState, GraphPosition, PluginInfo } from "../types/models";
+import { DEMO_PLUGINS } from "../data/demoData";
+import { enterDemoMode, logoutUser } from "./auth";
 import { addGraphNode } from "./graph";
 
 const serializer = new Serializer();
@@ -82,9 +84,17 @@ const pluginSlice = createSlice({
     },
   },
   extraReducers: (builder) => {
-    builder.addCase(listPlugins.fulfilled, (state, action) => {
-      state.plugins = action.payload;
-    });
+    builder
+      .addCase(listPlugins.fulfilled, (state, action) => {
+        state.plugins = action.payload;
+      })
+      .addCase(enterDemoMode, (state) => {
+        state.plugins = DEMO_PLUGINS.slice();
+      })
+      .addCase(logoutUser, (state) => {
+        state.plugins = [];
+        state.filter = "";
+      });
   },
 });
 

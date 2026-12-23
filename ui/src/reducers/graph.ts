@@ -1,7 +1,8 @@
 import { createAsyncThunk, createSlice, type PayloadAction } from "@reduxjs/toolkit";
-import { getAudioNodes, getMidiNodes } from "../components/graph/types";
+import { getAudioNodes, getMidiNodes, protoToGraph } from "../components/graph/types";
 import Serializer from "../core/Serializer";
 import { deepCopy, generateId } from "../core/utils";
+import { DEMO_SAVED_GRAPHS } from "../data/demoData";
 import type { ThunkExtra } from "../store/types";
 import type {
   EditGraphState,
@@ -11,6 +12,7 @@ import type {
   GraphPosition,
   OwnedGraph,
 } from "../types/models";
+import { enterDemoMode, logoutUser } from "./auth";
 
 const serializer = new Serializer();
 
@@ -370,6 +372,24 @@ const graphSlice = createSlice({
         ) {
           state.editGraph.connections.push(action.payload.connection);
         }
+      })
+      .addCase(enterDemoMode, (state) => {
+        const first = DEMO_SAVED_GRAPHS[0];
+        if (first) {
+          state.editGraph = protoToGraph(first);
+          state.ownedGraph = {
+            uuid: "demo-owned-001",
+            name: first.id,
+            owner: "DJ Quack",
+            published: true,
+            graph: first,
+          };
+        }
+      })
+      .addCase(logoutUser, (state) => {
+        state.editGraph = deepCopy(emptyState.editGraph);
+        state.ownedGraph = deepCopy(emptyState.ownedGraph);
+        state.messages = [];
       });
   },
 });

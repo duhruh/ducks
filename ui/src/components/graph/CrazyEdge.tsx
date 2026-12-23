@@ -1,6 +1,5 @@
-import { useTheme } from "@mui/material/styles";
-import type { EdgeProps } from "@xyflow/react";
-import { memo, useId } from "react";
+import { getSmoothStepPath, Position, type EdgeProps } from "@xyflow/react";
+import { memo, useId, useState, type MouseEvent } from "react";
 import type { FlowGraphEdge } from "../../types/models";
 import SmoothStepEdge from "./SmoothStepEdge";
 
@@ -12,29 +11,65 @@ const CrazyEdge = memo(
     sourceY,
     targetX,
     targetY,
-    sourcePosition,
-    targetPosition,
+    sourcePosition = Position.Right,
+    targetPosition = Position.Left,
     markerEnd,
+    selected,
   }: EdgeProps<FlowGraphEdge>) => {
-    const theme = useTheme();
+    const [hovered, setHovered] = useState(false);
     const uid = useId().replace(/:/g, "");
     const edgeId = `edge-${uid}`;
     const glowId = `glow-${uid}`;
 
+    const isMidi = Boolean(data?.isMidi);
+    const isRunning = Boolean(data?.isRunning);
+    const accentColor = isMidi ? "#22c55e" : "#ffd43b";
+    const highlightColor = isMidi ? "#4ade80" : "#ffea70";
+    const cableBaseColor = hovered || selected ? "#3b4c6b" : "#22304a";
+
+    const [path] = getSmoothStepPath({
+      sourceX,
+      sourceY,
+      sourcePosition,
+      targetX,
+      targetY,
+      targetPosition,
+      borderRadius: 12,
+    });
+
+    const handleContextMenu = (e: MouseEvent<SVGElement>) => {
+      e.preventDefault();
+      data?.onRemoveLine?.(id);
+    };
+
     return (
-      <>
+      <g
+        onMouseEnter={() => setHovered(true)}
+        onMouseLeave={() => setHovered(false)}
+        style={{ cursor: "pointer" }}
+      >
         <defs>
-          <filter id={glowId}>
-            <feGaussianBlur in="SourceGraphic" stdDeviation="2" />
-            <feColorMatrix
-              type="matrix"
-              values="1 0 0 0 0
-                      0 1 0 0 0
-                      0 0 1 0 0
-                      0 0 0 1.5 0"
-            />
+          <filter id={glowId} x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur in="SourceGraphic" stdDeviation="3" result="blur" />
+            <feMerge>
+              <feMergeNode in="blur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
           </filter>
         </defs>
+
+        {/* Outer dark braided cable sheath */}
+        <path
+          d={path}
+          fill="none"
+          stroke={hovered || selected ? "rgba(255, 212, 59, 0.25)" : "#070b12"}
+          strokeWidth={hovered || selected ? 10 : 8}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          onContextMenu={handleContextMenu}
+        />
+
+        {/* Primary interactive cable path */}
         <SmoothStepEdge
           sourceX={sourceX}
           sourceY={sourceY}
@@ -43,35 +78,82 @@ const CrazyEdge = memo(
           sourcePosition={sourcePosition}
           targetPosition={targetPosition}
           markerEnd={markerEnd}
-          borderRadius={10}
+          borderRadius={12}
           testId={id}
           id={edgeId}
-          onContextMenu={(e) => {
-            e.preventDefault();
-            data?.onRemoveLine?.(id);
-          }}
+          onContextMenu={handleContextMenu}
           style={{
-            stroke: theme.palette.grey[700],
-            strokeWidth: "5px",
+            stroke: cableBaseColor,
+            strokeWidth: hovered || selected ? 5 : 4,
             cursor: "pointer",
             fill: "none",
+            transition: "stroke 140ms ease, stroke-width 140ms ease",
           }}
         />
-        <circle
-          r="8"
-          fill={theme.palette.warning.light}
-          style={{ cursor: "pointer" }}
-          onContextMenu={(e) => {
-            e.preventDefault();
-            data?.onRemoveLine?.(id);
-          }}
-          filter={`url(#${glowId})`}
+
+        {/* Braided texture inner highlight */}
+        <path
+          d={path}
+          fill="none"
+          stroke={isRunning || hovered || selected ? accentColor : "rgba(148, 163, 184, 0.35)"}
+          strokeWidth={isRunning ? 2 : 1.5}
+          strokeDasharray={isRunning ? "10 14" : "4 6"}
+          strokeLinecap="round"
+          pointerEvents="none"
+          opacity={isRunning ? 0.85 : hovered || selected ? 0.75 : 0.45}
+          style={
+            isRunning
+              ? {
+                  animation: "ducksCableFlow 1.1s linear infinite",
+                }
+              : undefined
+          }
+        />
+
+        {/* Invisible wide hit target for easy right-click disconnect */}
+        <path
+          d={path}
+          fill="none"
+          stroke="transparent"
+          strokeWidth={18}
+          onContextMenu={handleContextMenu}
         >
-          <animateMotion dur="5s" repeatCount="indefinite">
-            <mpath href={`#${edgeId}`} />
-          </animateMotion>
-        </circle>
-      </>
+          <title>Right-click to disconnect</title>
+        </path>
+
+        {/* Travelling glowing signal pulse */}
+        {(isRunning || hovered) && (
+          <>
+            <circle
+              r={isRunning ? 4.5 : 3.5}
+              fill={highlightColor}
+              filter={`url(#${glowId})`}
+              onContextMenu={handleContextMenu}
+            >
+              <animateMotion dur={isRunning ? "2.4s" : "3.8s"} repeatCount="indefinite">
+                <mpath href={`#${edgeId}`} />
+              </animateMotion>
+            </circle>
+            {isRunning && (
+              <circle
+                r={3.5}
+                fill={accentColor}
+                opacity={0.75}
+                filter={`url(#${glowId})`}
+                onContextMenu={handleContextMenu}
+              >
+                <animateMotion
+                  dur="2.4s"
+                  begin="-1.2s"
+                  repeatCount="indefinite"
+                >
+                  <mpath href={`#${edgeId}`} />
+                </animateMotion>
+              </circle>
+            )}
+          </>
+        )}
+      </g>
     );
   }
 );

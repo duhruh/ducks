@@ -6,11 +6,13 @@ namespace ducks
     GainProcessor::GainProcessor()
         : AudioProcessor(BusesProperties().withInput("Input", juce::AudioChannelSet::stereo()).withOutput("Output", juce::AudioChannelSet::stereo()))
     {
-        addParameter(gain = new juce::AudioParameterFloat(juce::ParameterID{"gain", 1},
-                                                          "Gain",
-                                                          0.0f,
-                                                          1.0f,
-                                                          0.5f));
+        auto param = std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"gain", 1},
+                                                                 "Gain",
+                                                                 0.0f,
+                                                                 1.0f,
+                                                                 0.5f);
+        gain = param.get();
+        addParameter(param.release());
     }
     void GainProcessor::prepareToPlay(double, int)
     {

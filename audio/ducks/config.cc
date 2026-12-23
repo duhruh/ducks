@@ -158,7 +158,7 @@ namespace ducks
         return level.empty() ? std::string(kDefaultLogLevel) : level;
     }
 
-    std::shared_ptr<Config> Config::fromFile(const std::string &file, std::string *errorOut)
+    std::shared_ptr<Config> Config::fromFile(std::string_view file, std::string *errorOut)
     {
         if (file.empty())
         {
@@ -171,7 +171,7 @@ namespace ducks
 
         try
         {
-            toml::value parsed = toml::parse(file);
+            toml::value parsed = toml::parse(std::string(file));
             return std::make_shared<Config>(std::move(parsed));
         }
         catch (const std::exception &e)
@@ -184,11 +184,11 @@ namespace ducks
         }
     }
 
-    std::shared_ptr<Config> Config::fromString(const std::string &content, std::string *errorOut)
+    std::shared_ptr<Config> Config::fromString(std::string_view content, std::string *errorOut)
     {
         try
         {
-            std::istringstream iss(content);
+            std::istringstream iss{std::string(content)};
             toml::value parsed = toml::parse(iss, "<string>");
             return std::make_shared<Config>(std::move(parsed));
         }

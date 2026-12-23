@@ -1,6 +1,12 @@
 import { Position, type NodeProps } from "@xyflow/react";
 import type { FlowGraphNode } from "../../types/models";
-import GenericNode, { Jacks, MidiPort, RightSidePort } from "./GenericNode";
+import GenericNode, {
+  Jacks,
+  MidiPort,
+  PortLabel,
+  PortRow,
+  RightSidePort,
+} from "./GenericNode";
 
 const MidiInputNode = ({ data, id, isConnectable, selected }: NodeProps<FlowGraphNode>) => {
   const port = data.ports[0];
@@ -10,23 +16,27 @@ const MidiInputNode = ({ data, id, isConnectable, selected }: NodeProps<FlowGrap
       id={id}
       selected={selected}
       color="green"
-      title="Midi Input"
-      subtitle="All Midi Inputs"
+      badge="MIDI IN"
+      title="MIDI Input"
+      subtitle="All MIDI Inputs"
       justifyConnection="right"
       rightPortsComponent={
         port ? (
           <Jacks>
-            <RightSidePort
-              type="source"
-              id={port.id}
-              isConnectable={isConnectable}
-              position={Position.Right}
-              isValidConnection={(conn) => data.isConnectionValid?.(conn) ?? true}
-              onConnect={(conn) => data.onConnect?.(conn)}
-              data-testid="midi-input-output-0"
-            >
-              <MidiPort active={data.isNodePortConnected?.(id, port.id) ?? false} />
-            </RightSidePort>
+            <PortRow align="right">
+              <RightSidePort
+                type="source"
+                id={port.id}
+                isConnectable={isConnectable}
+                position={Position.Right}
+                isValidConnection={(conn) => data.isConnectionValid?.(conn) ?? true}
+                onConnect={(conn) => data.onConnect?.(conn)}
+                data-testid="midi-input-output-0"
+              >
+                <MidiPort active={data.isNodePortConnected?.(id, port.id) ?? false} />
+              </RightSidePort>
+              <PortLabel sx={{ color: "#4ade80" }}>MIDI</PortLabel>
+            </PortRow>
           </Jacks>
         ) : null
       }
