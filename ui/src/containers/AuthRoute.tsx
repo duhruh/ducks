@@ -2,6 +2,7 @@ import { jwtDecode } from "jwt-decode";
 import { useEffect, type ReactElement } from "react";
 import { shallowEqual, useSelector } from "react-redux";
 import { Navigate } from "react-router-dom";
+import { isCloudAccountsEnabled } from "../config/features";
 import { logoutUser } from "../reducers/auth";
 import { selectAuth, selectSettings, useAppDispatch } from "../store/hooks";
 
@@ -18,9 +19,10 @@ const AuthRoute = ({ redirectPath = "/login", children }: AuthRouteProps) => {
   const auth = useSelector(selectAuth, shallowEqual);
   const settings = useSelector(selectSettings, shallowEqual);
   const dispatch = useAppDispatch();
+  const cloudAccountsEnabled = isCloudAccountsEnabled();
 
   useEffect(() => {
-    if (!auth.token) {
+    if (!cloudAccountsEnabled || !auth.token) {
       return;
     }
 
@@ -55,7 +57,11 @@ const AuthRoute = ({ redirectPath = "/login", children }: AuthRouteProps) => {
     }, logoutInMs);
 
     return () => window.clearTimeout(timer);
-  }, [auth.token, settings.auth.refreshBeforeTokenExpire, dispatch]);
+  }, [cloudAccountsEnabled, auth.token, settings.auth.refreshBeforeTokenExpire, dispatch]);
+
+  if (!cloudAccountsEnabled) {
+    return children;
+  }
 
   if (!auth.isLoggedIn) {
     return <Navigate replace to={redirectPath} />;
