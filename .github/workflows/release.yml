@@ -175,7 +175,7 @@ jobs:
     name: Test & Build Backend (Linux)
     needs: changes
     if: needs.changes.outputs.backend_changed == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
