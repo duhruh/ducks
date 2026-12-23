@@ -16,11 +16,11 @@ const persistedReducer = persistReducer(persistConfig, rootReducer);
 export const services: Services = configureServices({
   auth: {
     token: "",
-    endpoint: import.meta.env.VITE_AUTH_URL ?? "http://127.0.0.1:8080",
+    endpoint: import.meta.env.VITE_AUTH_URL ?? "http://127.0.0.1:8081",
   },
   graph: {
     token: "",
-    endpoint: import.meta.env.VITE_GRAPH_URL ?? "http://127.0.0.1:8080",
+    endpoint: import.meta.env.VITE_GRAPH_URL ?? "http://127.0.0.1:8081",
   },
   keybindings: {},
 });

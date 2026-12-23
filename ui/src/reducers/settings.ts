@@ -23,8 +23,8 @@ const initialState: SettingsState = {
     logs: [],
     endpoints: {
       audio: import.meta.env.VITE_DUCKS_URL ?? "127.0.0.1:50051",
-      auth: import.meta.env.VITE_AUTH_URL ?? "http://127.0.0.1:8080",
-      graph: import.meta.env.VITE_GRAPH_URL ?? "http://127.0.0.1:8080",
+      auth: import.meta.env.VITE_AUTH_URL ?? "http://127.0.0.1:8081",
+      graph: import.meta.env.VITE_GRAPH_URL ?? "http://127.0.0.1:8081",
     },
   },
   auth: {

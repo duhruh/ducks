@@ -68,7 +68,7 @@
     ],
     "extraResources": [
       {
-        "from": "../audio/proto/v1/audio/audio.proto",
+        "from": "electron/proto/audio.proto",
         "to": "proto/audio.proto"
       }
     ]

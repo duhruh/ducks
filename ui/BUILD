@@ -56,7 +56,7 @@ ELECTRON_DEPS = [
     "//ui/electron:spawner",
     "//ui/electron:window",
     "//ui/public:electron",
-    "//audio/proto/v1/audio:audio_js_dep",
+    "//ui/electron:audio_proto",
     "//third_party/javascript/uiohook:uiohook_js",
     ":node_modules/@grpc/grpc-js",
     ":node_modules/@grpc/proto-loader",

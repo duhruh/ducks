@@ -10,6 +10,7 @@ function resolveProtoPath() {
     return path.join(process.resourcesPath, "proto", "audio.proto");
   }
   const candidates = [
+    path.resolve(__dirname, "proto/audio.proto"),
     path.resolve(app.getAppPath(), "../audio/proto/v1/audio/audio.proto"),
     path.resolve(__dirname, "../../audio/proto/v1/audio/audio.proto"),
   ];
