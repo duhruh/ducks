@@ -174,8 +174,8 @@ func TestGORMGraphRepository_Find(t *testing.T) {
 			name: "find graph",
 			generator: func(t *testing.T, args args) *GORMGraphRepository {
 				connection, mock := test.ConnectionMock(t)
-				mock.ExpectQuery("SELECT * FROM \"graphs\" WHERE \"graphs\".\"uuid\" = $1 AND \"graphs\".\"deleted_at\" IS NULL ORDER BY \"graphs\".\"uuid\" LIMIT 1").
-					WithArgs(args.uuid).
+				mock.ExpectQuery("SELECT * FROM \"graphs\" WHERE \"graphs\".\"uuid\" = $1 AND \"graphs\".\"deleted_at\" IS NULL ORDER BY \"graphs\".\"uuid\" LIMIT $2").
+					WithArgs(args.uuid, 1).
 					WillReturnRows(sqlmock.NewRows([]string{"uuid", "name", "owner", "published", "graph", "created_at", "updated_at", "deleted_at"}).
 						AddRow(graph.UUID, graph.Name, graph.Owner, graph.Published, graph.Graph, graph.CreatedAt, graph.UpdatedAt, graph.DeletedAt))
 
@@ -239,8 +239,8 @@ func TestGORMGraphRepository_List(t *testing.T) {
 			name: "list only published graphs",
 			generator: func(t *testing.T, args args) *GORMGraphRepository {
 				connection, mock := test.ConnectionMock(t)
-				expect := mock.ExpectQuery("SELECT * FROM \"graphs\" WHERE \"graphs\".\"published\" = $1 AND \"graphs\".\"deleted_at\" IS NULL LIMIT 100").
-					WithArgs(!args.includeUnPublished)
+				expect := mock.ExpectQuery("SELECT * FROM \"graphs\" WHERE \"graphs\".\"published\" = $1 AND \"graphs\".\"deleted_at\" IS NULL LIMIT $2").
+					WithArgs(!args.includeUnPublished, 100)
 
 				rows := sqlmock.NewRows(test.GraphColumnNames())
 				for _, p := range published {
@@ -261,8 +261,8 @@ func TestGORMGraphRepository_List(t *testing.T) {
 			name: "list only published graphs page 0 even if page is negative",
 			generator: func(t *testing.T, args args) *GORMGraphRepository {
 				connection, mock := test.ConnectionMock(t)
-				expect := mock.ExpectQuery("SELECT * FROM \"graphs\" WHERE \"graphs\".\"published\" = $1 AND \"graphs\".\"deleted_at\" IS NULL LIMIT 100").
-					WithArgs(!args.includeUnPublished)
+				expect := mock.ExpectQuery("SELECT * FROM \"graphs\" WHERE \"graphs\".\"published\" = $1 AND \"graphs\".\"deleted_at\" IS NULL LIMIT $2").
+					WithArgs(!args.includeUnPublished, 100)
 
 				rows := sqlmock.NewRows(test.GraphColumnNames())
 				for _, p := range published {
@@ -283,8 +283,8 @@ func TestGORMGraphRepository_List(t *testing.T) {
 			name: "list only published graphs page 1",
 			generator: func(t *testing.T, args args) *GORMGraphRepository {
 				connection, mock := test.ConnectionMock(t)
-				expect := mock.ExpectQuery("SELECT * FROM \"graphs\" WHERE \"graphs\".\"published\" = $1 AND \"graphs\".\"deleted_at\" IS NULL LIMIT 100 OFFSET 101").
-					WithArgs(!args.includeUnPublished)
+				expect := mock.ExpectQuery("SELECT * FROM \"graphs\" WHERE \"graphs\".\"published\" = $1 AND \"graphs\".\"deleted_at\" IS NULL LIMIT $2 OFFSET $3").
+					WithArgs(!args.includeUnPublished, 100, 101)
 
 				rows := sqlmock.NewRows(test.GraphColumnNames())
 				for _, p := range published {
@@ -305,8 +305,8 @@ func TestGORMGraphRepository_List(t *testing.T) {
 			name: "list only published graphs page 2",
 			generator: func(t *testing.T, args args) *GORMGraphRepository {
 				connection, mock := test.ConnectionMock(t)
-				expect := mock.ExpectQuery("SELECT * FROM \"graphs\" WHERE \"graphs\".\"published\" = $1 AND \"graphs\".\"deleted_at\" IS NULL LIMIT 100 OFFSET 201").
-					WithArgs(!args.includeUnPublished)
+				expect := mock.ExpectQuery("SELECT * FROM \"graphs\" WHERE \"graphs\".\"published\" = $1 AND \"graphs\".\"deleted_at\" IS NULL LIMIT $2 OFFSET $3").
+					WithArgs(!args.includeUnPublished, 100, 201)
 
 				rows := sqlmock.NewRows(test.GraphColumnNames())
 				for _, p := range published {
@@ -327,8 +327,8 @@ func TestGORMGraphRepository_List(t *testing.T) {
 			name: "list only published graphs by owner",
 			generator: func(t *testing.T, args args) *GORMGraphRepository {
 				connection, mock := test.ConnectionMock(t)
-				expect := mock.ExpectQuery("SELECT * FROM \"graphs\" WHERE \"graphs\".\"owner\" = $1 AND \"graphs\".\"published\" = $2 AND \"graphs\".\"deleted_at\" IS NULL LIMIT 100").
-					WithArgs(args.owner, !args.includeUnPublished)
+				expect := mock.ExpectQuery("SELECT * FROM \"graphs\" WHERE (\"graphs\".\"owner\" = $1 AND \"graphs\".\"published\" = $2) AND \"graphs\".\"deleted_at\" IS NULL LIMIT $3").
+					WithArgs(args.owner, !args.includeUnPublished, 100)
 
 				rows := sqlmock.NewRows(test.GraphColumnNames())
 				for _, p := range publishedOwner {
@@ -349,8 +349,8 @@ func TestGORMGraphRepository_List(t *testing.T) {
 			name: "list only published graphs by owner and include unpublished",
 			generator: func(t *testing.T, args args) *GORMGraphRepository {
 				connection, mock := test.ConnectionMock(t)
-				expect := mock.ExpectQuery("SELECT * FROM \"graphs\" WHERE \"graphs\".\"owner\" = $1 AND \"graphs\".\"published\" = $2 AND \"graphs\".\"deleted_at\" IS NULL LIMIT 100").
-					WithArgs(args.owner, !args.includeUnPublished)
+				expect := mock.ExpectQuery("SELECT * FROM \"graphs\" WHERE (\"graphs\".\"owner\" = $1 AND \"graphs\".\"published\" = $2) AND \"graphs\".\"deleted_at\" IS NULL LIMIT $3").
+					WithArgs(args.owner, !args.includeUnPublished, 100)
 
 				rows := sqlmock.NewRows(test.GraphColumnNames())
 				for _, p := range publishedOwner {
@@ -371,8 +371,8 @@ func TestGORMGraphRepository_List(t *testing.T) {
 			name: "list returns error",
 			generator: func(t *testing.T, args args) *GORMGraphRepository {
 				connection, mock := test.ConnectionMock(t)
-				mock.ExpectQuery("SELECT * FROM \"graphs\" WHERE \"graphs\".\"owner\" = $1 AND \"graphs\".\"published\" = $2 AND \"graphs\".\"deleted_at\" IS NULL LIMIT 100").
-					WithArgs(args.owner, !args.includeUnPublished).
+				mock.ExpectQuery("SELECT * FROM \"graphs\" WHERE (\"graphs\".\"owner\" = $1 AND \"graphs\".\"published\" = $2) AND \"graphs\".\"deleted_at\" IS NULL LIMIT $3").
+					WithArgs(args.owner, !args.includeUnPublished, 100).
 					WillReturnError(errors.New("no"))
 
 				return NewGORMGraphRepository(connection)

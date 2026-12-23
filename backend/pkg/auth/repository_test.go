@@ -77,7 +77,7 @@ func (v validArgument) Match(driver.Value) bool {
 }
 
 func expectUserSave(mock sqlmock.Sqlmock) *sqlmock.ExpectedExec {
-	return mock.ExpectExec("UPDATE \"users\" SET \"username\"=$1,\"email\"=$2,\"password\"=$3,\"role\"=$4,\"created_at\"=$5,\"updated_at\"=$6,\"deleted_at\"=$7 WHERE \"uuid\" = $8")
+	return mock.ExpectExec("UPDATE \"users\" SET \"username\"=$1,\"email\"=$2,\"password\"=$3,\"role\"=$4,\"created_at\"=$5,\"updated_at\"=$6,\"deleted_at\"=$7 WHERE \"users\".\"deleted_at\" IS NULL AND \"uuid\" = $8")
 }
 
 func TestGORMUserRepository_Save(t *testing.T) {
@@ -167,7 +167,7 @@ func testConnectionMock(t *testing.T) (*gorm.DB, sqlmock.Sqlmock) {
 }
 
 func expectUserFind(mock sqlmock.Sqlmock) *sqlmock.ExpectedQuery {
-	return mock.ExpectQuery("SELECT * FROM \"users\" WHERE \"users\".\"uuid\" = $1 AND \"users\".\"deleted_at\" IS NULL ORDER BY \"users\".\"uuid\" LIMIT 1")
+	return mock.ExpectQuery("SELECT * FROM \"users\" WHERE \"users\".\"uuid\" = $1 AND \"users\".\"deleted_at\" IS NULL ORDER BY \"users\".\"uuid\" LIMIT $2")
 }
 
 var userTableColumnNames = []string{"uuid", "username", "email", "password", "role"}
@@ -187,7 +187,7 @@ func TestGORMUserRepository_Find(t *testing.T) {
 				connection, mock := testConnectionMock(t)
 
 				expectUserFind(mock).
-					WithArgs(id.String()).
+					WithArgs(id.String(), 1).
 					WillReturnRows(sqlmock.NewRows(userTableColumnNames).
 						AddRow(id.String(), user.Username, user.Email, user.Password, user.Role))
 				return NewGORMUserRepository(connection)
@@ -200,7 +200,7 @@ func TestGORMUserRepository_Find(t *testing.T) {
 				connection, mock := testConnectionMock(t)
 
 				expectUserFind(mock).
-					WithArgs(id.String()).
+					WithArgs(id.String(), 1).
 					WillReturnRows(sqlmock.NewRows([]string{}))
 				return NewGORMUserRepository(connection)
 			},
@@ -230,10 +230,10 @@ func TestGORMUserRepository_Find(t *testing.T) {
 }
 
 func expectUserSelectQuery(mock sqlmock.Sqlmock) *sqlmock.ExpectedQuery {
-	return mock.ExpectQuery("SELECT * FROM \"users\" WHERE email = $1 AND \"users\".\"deleted_at\" IS NULL ORDER BY \"users\".\"uuid\" LIMIT 1")
+	return mock.ExpectQuery("SELECT * FROM \"users\" WHERE email = $1 AND \"users\".\"deleted_at\" IS NULL ORDER BY \"users\".\"uuid\" LIMIT $2")
 }
 func expectUserSelectQueryWithoutDeleted(mock sqlmock.Sqlmock) *sqlmock.ExpectedQuery {
-	return mock.ExpectQuery("SELECT * FROM \"users\" WHERE email = $1 ORDER BY \"users\".\"uuid\" LIMIT 1")
+	return mock.ExpectQuery("SELECT * FROM \"users\" WHERE email = $1 ORDER BY \"users\".\"uuid\" LIMIT $2")
 }
 
 type repoGenerator func(t *testing.T, user *models.User) *GORMUserRepository
@@ -270,7 +270,7 @@ func TestGORMUserRepository_FindByEmail(t *testing.T) {
 				connection, mock := testConnectionMock(t)
 
 				expectUserSelectQuery(mock).
-					WithArgs(user.Email).
+					WithArgs(user.Email, 1).
 					WillReturnRows(sqlmock.NewRows([]string{}))
 
 				return NewGORMUserRepository(connection)
@@ -288,7 +288,7 @@ func TestGORMUserRepository_FindByEmail(t *testing.T) {
 				jsonb, _ := user.Password.Value()
 
 				expectUserSelectQuery(mock).
-					WithArgs(user.Email).
+					WithArgs(user.Email, 1).
 					WillReturnRows(sqlmock.NewRows([]string{"uuid", "username", "email", "password", "role"}).
 						AddRow(user.UUID.String(), user.Username, user.Email, jsonb, user.Role))
 
@@ -307,7 +307,7 @@ func TestGORMUserRepository_FindByEmail(t *testing.T) {
 				jsonb, _ := user.Password.Value()
 
 				expectUserSelectQueryWithoutDeleted(mock).
-					WithArgs(user.Email).
+					WithArgs(user.Email, 1).
 					WillReturnRows(sqlmock.NewRows([]string{"uuid", "username", "email", "password", "role"}).
 						AddRow(user.UUID.String(), user.Username, user.Email, jsonb, user.Role))
 

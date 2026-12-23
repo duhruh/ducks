@@ -20,6 +20,8 @@ bazel_dep(name = "gazelle", version = "0.55.0")
 bazel_dep(name = "rules_proto_grpc", version = "5.8.0")
 bazel_dep(name = "rules_proto_grpc_go", version = "5.8.0")
 bazel_dep(name = "rules_proto_grpc_grpc_gateway", version = "5.8.0")
+bazel_dep(name = "googleapis", version = "0.0.0-20241220-5e258e33.bcr.1")
+bazel_dep(name = "grpc_ecosystem_grpc_gateway", version = "2.26.3", repo_name = "com_github_grpc_ecosystem_grpc_gateway")
 
 # JavaScript / TypeScript / Node.js
 bazel_dep(name = "aspect_rules_js", version = "2.9.2")
@@ -49,6 +51,10 @@ new_local_repository(
 
 # Go dependencies (updated by Backend workstream via go.mod)
 go_deps = use_extension("@gazelle//:extensions.bzl", "go_deps")
+# Upstream grpc_ecosystem_grpc_gateway MODULE.bazel declares
+# github.com/bazelbuild/buildtools/v7@v7.3.1, which fails `go list -m` in
+# strict Go 1.24+ slow_correct mode due to a missing /v7 module path.
+go_deps.config(version_selection = "fast_imprecise")
 go_deps.from_file(go_mod = "//:go.mod")
 
 use_repo(
@@ -56,28 +62,14 @@ use_repo(
     "com_github_brianvoe_gofakeit_v6",
     "com_github_burntsushi_toml",
     "com_github_data_dog_go_sqlmock",
-    "com_github_golang_jwt_jwt",
-    "com_github_golang_protobuf",
+    "com_github_golang_jwt_jwt_v5",
     "com_github_google_go_cmp",
     "com_github_google_uuid",
-    "com_github_grpc_ecosystem_go_grpc_middleware",
-    "com_github_grpc_ecosystem_grpc_gateway_v2",
-    "com_github_jackc_chunkreader_v2",
-    "com_github_jackc_pgconn",
-    "com_github_jackc_pgio",
-    "com_github_jackc_pgpassfile",
-    "com_github_jackc_pgproto3_v2",
-    "com_github_jackc_pgservicefile",
-    "com_github_jackc_pgtype",
-    "com_github_jackc_pgx_v4",
-    "com_github_jinzhu_inflection",
-    "com_github_jinzhu_now",
-    "com_github_lib_pq",
+    "com_github_jackc_pgx_v5",
     "com_github_rs_cors",
     "com_github_sirupsen_logrus",
     "io_gorm_driver_postgres",
     "io_gorm_gorm",
-    "org_golang_google_genproto",
     "org_golang_google_genproto_googleapis_api",
     "org_golang_google_grpc",
     "org_golang_google_protobuf",

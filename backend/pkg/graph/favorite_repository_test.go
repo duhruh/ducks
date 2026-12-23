@@ -90,7 +90,7 @@ func TestGORMFavoriteRepository_Save(t *testing.T) {
 			generator: func(t *testing.T, args args) *GORMFavoriteRepository {
 				connection, mock := testConnectionMock(t)
 				mock.ExpectBegin()
-				mock.ExpectExec("UPDATE \"favorites\" SET \"created_at\"=$1,\"updated_at\"=$2,\"deleted_at\"=$3 WHERE \"user_uuid\" = $4 AND \"graph_uuid\" = $5").
+				mock.ExpectExec("UPDATE \"favorites\" SET \"created_at\"=$1,\"updated_at\"=$2,\"deleted_at\"=$3 WHERE \"favorites\".\"deleted_at\" IS NULL AND \"user_uuid\" = $4 AND \"graph_uuid\" = $5").
 					WithArgs(args.favorite.CreatedAt, validArgument{}, args.favorite.DeletedAt, args.favorite.UserUUID, args.favorite.GraphUUID).
 					WillReturnResult(sqlmock.NewResult(1, 1))
 				mock.ExpectCommit()
@@ -109,7 +109,7 @@ func TestGORMFavoriteRepository_Save(t *testing.T) {
 			generator: func(t *testing.T, args args) *GORMFavoriteRepository {
 				connection, mock := testConnectionMock(t)
 				mock.ExpectBegin()
-				mock.ExpectExec("UPDATE \"favorites\" SET \"created_at\"=$1,\"updated_at\"=$2,\"deleted_at\"=$3 WHERE \"user_uuid\" = $4 AND \"graph_uuid\" = $5").
+				mock.ExpectExec("UPDATE \"favorites\" SET \"created_at\"=$1,\"updated_at\"=$2,\"deleted_at\"=$3 WHERE \"favorites\".\"deleted_at\" IS NULL AND \"user_uuid\" = $4 AND \"graph_uuid\" = $5").
 					WithArgs(args.favorite.CreatedAt, validArgument{}, args.favorite.DeletedAt, args.favorite.UserUUID, args.favorite.GraphUUID).
 					WillReturnError(errors.New("no"))
 				mock.ExpectCommit()
@@ -160,8 +160,8 @@ func TestGORMFavoriteRepository_FindByUserIdGraphId(t *testing.T) {
 			wantErr: false,
 			generator: func(t *testing.T, args args, want *models.Favorite) *GORMFavoriteRepository {
 				connection, mock := testConnectionMock(t)
-				mock.ExpectQuery("SELECT * FROM \"favorites\" WHERE \"favorites\".\"user_uuid\" = $1 AND \"favorites\".\"graph_uuid\" = $2 AND \"favorites\".\"deleted_at\" IS NULL ORDER BY \"favorites\".\"user_uuid\" LIMIT 1").
-					WithArgs(args.userId, args.graphId).
+				mock.ExpectQuery("SELECT * FROM \"favorites\" WHERE (\"favorites\".\"user_uuid\" = $1 AND \"favorites\".\"graph_uuid\" = $2) AND \"favorites\".\"deleted_at\" IS NULL ORDER BY \"favorites\".\"user_uuid\" LIMIT $3").
+					WithArgs(args.userId, args.graphId, 1).
 					WillReturnRows(sqlmock.NewRows(favoritesColumnNames).
 						AddRow(
 							want.UserUUID,
@@ -182,8 +182,8 @@ func TestGORMFavoriteRepository_FindByUserIdGraphId(t *testing.T) {
 			wantErr: true,
 			generator: func(t *testing.T, args args, want *models.Favorite) *GORMFavoriteRepository {
 				connection, mock := testConnectionMock(t)
-				mock.ExpectQuery("SELECT * FROM \"favorites\" WHERE \"favorites\".\"user_uuid\" = $1 AND \"favorites\".\"graph_uuid\" = $2 AND \"favorites\".\"deleted_at\" IS NULL ORDER BY \"favorites\".\"user_uuid\" LIMIT 1").
-					WithArgs(args.userId, args.graphId).
+				mock.ExpectQuery("SELECT * FROM \"favorites\" WHERE (\"favorites\".\"user_uuid\" = $1 AND \"favorites\".\"graph_uuid\" = $2) AND \"favorites\".\"deleted_at\" IS NULL ORDER BY \"favorites\".\"user_uuid\" LIMIT $3").
+					WithArgs(args.userId, args.graphId, 1).
 					WillReturnError(errors.New("no"))
 				return NewGORMFavoriteRepository(connection)
 			},

@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/sirupsen/logrus"
@@ -65,7 +66,7 @@ func (i *AuthInterceptor) Stream() grpc.StreamServerInterceptor {
 func (i *AuthInterceptor) authorize(ctx context.Context, method string) (uuid.UUID, error) {
 	accessibleRoles, ok := i.accessibleRoles[method]
 	var uid uuid.UUID
-	if !ok {
+	if !ok || len(accessibleRoles) == 0 {
 		return uid, status.Errorf(codes.Unauthenticated, "no roles defined")
 	}
 
@@ -82,7 +83,12 @@ func (i *AuthInterceptor) authorize(ctx context.Context, method string) (uuid.UU
 		return uid, status.Errorf(codes.Unauthenticated, "token not provided")
 	}
 
-	claims, err := i.jwtManager.Verify(values[0])
+	token := strings.TrimSpace(values[0])
+	if len(token) >= 7 && strings.EqualFold(token[:7], "Bearer ") {
+		token = strings.TrimSpace(token[7:])
+	}
+
+	claims, err := i.jwtManager.Verify(token)
 	if err != nil {
 		return uid, status.Errorf(codes.Unauthenticated, "invalid token: %v", err)
 	}

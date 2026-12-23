@@ -17,6 +17,7 @@ type FakeUserRepo struct {
 	usersByUuid  map[uuid.UUID]*models.User
 	usersByEmail map[string]*models.User
 	saveError    bool
+	deleteError  bool
 }
 
 func (f *FakeUserRepo) Save(user *models.User) error {
@@ -40,6 +41,9 @@ func (f *FakeUserRepo) FindByEmail(email string, deleted bool) (*models.User, er
 	return u, nil
 }
 func (f *FakeUserRepo) Delete(user *models.User) error {
+	if f.deleteError {
+		return errors.New("delete")
+	}
 	return nil
 }
 
@@ -230,6 +234,20 @@ func Test_authServer_DeleteUser(t *testing.T) {
 			s:    NewServer(&FakeUserRepo{}, &FakeJwt{}),
 			args: args{
 				c:  WithUserUUID(context.Background(), uuid.New()),
+				in: nil,
+			},
+			wantErr: true,
+		},
+		{
+			name: "delete error is propagated",
+			s: NewServer(&FakeUserRepo{
+				usersByUuid: map[uuid.UUID]*models.User{
+					user.UUID: user,
+				},
+				deleteError: true,
+			}, &FakeJwt{}),
+			args: args{
+				c:  WithUserUUID(context.Background(), user.UUID),
 				in: nil,
 			},
 			wantErr: true,

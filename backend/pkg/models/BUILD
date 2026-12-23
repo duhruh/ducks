@@ -14,10 +14,10 @@ go_library(
         "//audio/proto/v1/audio:audio_go_proto",
         "//backend/proto/v1:graph_gateway_grpc",
         "//backend/proto/v1:auth_gateway_grpc",
-        "@com_github_golang_protobuf//proto:go_default_library",
-        "@com_github_golang_protobuf//ptypes:go_default_library_gen",
         "@com_github_google_uuid//:go_default_library",
         "@io_gorm_gorm//:go_default_library",
+        "@org_golang_google_protobuf//proto:go_default_library",
+        "@org_golang_google_protobuf//types/known/timestamppb:go_default_library",
     ],
 )
 

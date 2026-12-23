@@ -1,13 +1,12 @@
 package models
 
 import (
-	"fmt"
 	"time"
 
 	"github.com/duhruh/ducks/backend/pkg/crypto"
 	as "github.com/duhruh/ducks/backend/proto/v1/auth"
-	"github.com/golang/protobuf/ptypes"
 	"github.com/google/uuid"
+	"google.golang.org/protobuf/types/known/timestamppb"
 	"gorm.io/gorm"
 )
 
@@ -55,18 +54,9 @@ func (u *User) BeforeCreate(tx *gorm.DB) error {
 }
 
 func (u *User) Proto() (*as.User, error) {
-	created, err := ptypes.TimestampProto(u.CreatedAt)
-	if err != nil {
-		return nil, fmt.Errorf("could not parse created timestamp: %v", err)
-	}
-	updated, err := ptypes.TimestampProto(u.UpdatedAt)
-	if err != nil {
-		return nil, fmt.Errorf("could not parse updated timestamp: %v", err)
-	}
-	deleted, err := ptypes.TimestampProto(u.DeletedAt.Time)
-	if err != nil {
-		return nil, fmt.Errorf("could not parse deleted timestamp: %v", err)
-	}
+	created := timestamppb.New(u.CreatedAt)
+	updated := timestamppb.New(u.UpdatedAt)
+	deleted := timestamppb.New(u.DeletedAt.Time)
 
 	return &as.User{
 		Uuid:      u.UUID.String(),
