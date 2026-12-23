@@ -1,0 +1,21 @@
+exports_files(["electron.exe"])
+
+filegroup(
+    name = "electron_exe",
+    srcs = ["electron.exe"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "runtime_files",
+    srcs = glob(
+        ["**/*"],
+        exclude = [
+            "BUILD",
+            "BUILD.bazel",
+            "WORKSPACE",
+            "WORKSPACE.bazel",
+        ],
+    ),
+    visibility = ["//visibility:public"],
+)
