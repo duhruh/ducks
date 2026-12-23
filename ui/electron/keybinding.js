@@ -1,13 +1,29 @@
-const { ipcMain } = require("electron");
+const path = require("path");
+const { ipcMain, app } = require("electron");
 const { logger } = require("./logger");
 
 let uiohook = null;
-try {
-  uiohook = require("../../third_party/javascript/uiohook");
-} catch (err) {
-  logger.warn("Native uiohook addon unavailable; global keybindings disabled", {
-    error: err.message,
-  });
+const uiohookCandidates = [];
+if (app?.isPackaged && process.resourcesPath) {
+  uiohookCandidates.push(path.join(process.resourcesPath, "native", "uiohook"));
+}
+uiohookCandidates.push("../../third_party/javascript/uiohook");
+
+for (const candidate of uiohookCandidates) {
+  try {
+    uiohook = require(candidate);
+    logger.debug("Loaded native uiohook addon", { candidate });
+    break;
+  } catch (err) {
+    logger.debug("Native uiohook candidate failed", {
+      candidate,
+      error: err.message,
+    });
+  }
+}
+
+if (!uiohook) {
+  logger.warn("Native uiohook addon unavailable; global keybindings disabled");
 }
 
 function serializeKeyCombo(keys) {

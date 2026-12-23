@@ -7,9 +7,55 @@ copy_file(
     out = "proto/audio.proto",
 )
 
+copy_file(
+    name = "ducks_engine_bin",
+    src = "//audio/ducks:main",
+    out = "bin/ducks-engine.exe",
+    is_executable = True,
+)
+
+copy_file(
+    name = "ducks_default_config_file",
+    src = "//audio:ducks.example.toml",
+    out = "config/ducks.default.toml",
+)
+
+copy_file(
+    name = "uiohook_packaged_node",
+    src = "//third_party/javascript/uiohook:uiohook_node_bin",
+    out = "native/uiohook/uiohook.node",
+)
+
+copy_file(
+    name = "uiohook_packaged_index",
+    src = "//third_party/javascript/uiohook:index.js",
+    out = "native/uiohook/index.js",
+)
+
 js_library(
     name = "audio_proto",
     srcs = [":audio_proto_file"],
+    visibility = ["//visibility:public"],
+)
+
+js_library(
+    name = "ducks_engine",
+    srcs = [":ducks_engine_bin"],
+    visibility = ["//visibility:public"],
+)
+
+js_library(
+    name = "ducks_default_config",
+    srcs = [":ducks_default_config_file"],
+    visibility = ["//visibility:public"],
+)
+
+js_library(
+    name = "uiohook_packaged",
+    srcs = [
+        ":uiohook_packaged_index",
+        ":uiohook_packaged_node",
+    ],
     visibility = ["//visibility:public"],
 )
 
@@ -90,5 +136,16 @@ js_library(
     visibility = ["//visibility:public"],
     deps = [
         "//ui:node_modules/electron",
+    ],
+)
+
+js_library(
+    name = "updater",
+    srcs = ["updater.js"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":logger",
+        "//ui:node_modules/electron",
+        "//ui:node_modules/velopack",
     ],
 )

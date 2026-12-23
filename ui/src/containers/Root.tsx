@@ -1,10 +1,12 @@
 import Box from "@mui/material/Box";
 import { styled } from "@mui/material/styles";
-import { useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { shallowEqual, useSelector } from "react-redux";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import SideBar from "../components/SideBar";
 import TopBar from "../components/TopBar";
+import UpdateDialog from "../components/UpdateDialog";
+import UpdateSplash from "../components/UpdateSplash";
 import { isCloudAccountsEnabled } from "../config/features";
 import { continueOffline } from "../reducers/auth";
 import { fetchGraphs } from "../reducers/dashboard";
@@ -23,6 +25,7 @@ import {
   useAppDispatch,
 } from "../store/hooks";
 import { DECK_COLORS } from "../theme";
+import type { UpdateStatus } from "../types/ducksApi";
 import Account from "./Account";
 import AuthRoute from "./AuthRoute";
 import Dashboard from "./Dashboard";
@@ -40,23 +43,36 @@ const StyledRoot = styled(Box)({
   overflow: "hidden",
 });
 
+const INITIAL_UPDATE_STATUS: UpdateStatus = {
+  phase: "idle",
+  currentVersion: "0.1.0",
+  message: "Ready",
+};
+
 const Root = () => {
   const auth = useSelector(selectAuth, shallowEqual);
   const ducks = useSelector(selectDucks, shallowEqual);
   const settings = useSelector(selectSettings, shallowEqual);
   const dispatch = useAppDispatch();
+  const location = useLocation();
+  const [updateStatus, setUpdateStatus] = useState<UpdateStatus>(INITIAL_UPDATE_STATUS);
+  const [updateDialogOpen, setUpdateDialogOpen] = useState(false);
+
+  const isSplashRoute = location.pathname === "/splash";
   const cloudAccountsEnabled = isCloudAccountsEnabled();
   const showShell = !cloudAccountsEnabled || auth.isLoggedIn;
 
   // When cloud accounts are disabled (production local-first builds), always run in local offline mode.
   useEffect(() => {
     if (
+      !isSplashRoute &&
       !cloudAccountsEnabled &&
       (!auth.isLoggedIn || !auth.isOffline || auth.isDemo || auth.token !== "")
     ) {
       dispatch(continueOffline());
     }
   }, [
+    isSplashRoute,
     cloudAccountsEnabled,
     auth.isLoggedIn,
     auth.isOffline,
@@ -67,6 +83,9 @@ const Root = () => {
 
   // Pre-fill the freshly built audio engine path and config when launched via `bazel run //:dev`.
   useEffect(() => {
+    if (isSplashRoute) {
+      return;
+    }
     const getDefaults = window.ducksApi?.process?.getDefaults;
     if (typeof getDefaults !== "function") {
       return;
@@ -90,7 +109,7 @@ const Root = () => {
 
   // Auto-connect to an already-running external audio engine if one is listening.
   useEffect(() => {
-    if (!window.ducksApi || ducks.isRunning) {
+    if (isSplashRoute || !window.ducksApi || ducks.isRunning) {
       return;
     }
     let cancelled = false;
@@ -115,11 +134,146 @@ const Root = () => {
     return () => {
       cancelled = true;
     };
-  }, [dispatch, ducks.isRunning, settings.ducks.endpoints.audio]);
+  }, [dispatch, ducks.isRunning, isSplashRoute, settings.ducks.endpoints.audio]);
+
+  const handleCheckForUpdates = useCallback(async (isManual = false) => {
+    const updater = window.ducksApi?.updater;
+    if (!updater) {
+      if (isManual) {
+        setUpdateStatus((prev) => ({
+          ...prev,
+          phase: "up-to-date",
+          message: "Running in web/unmanaged mode",
+          isManagedInstall: false,
+        }));
+        setUpdateDialogOpen(true);
+      }
+      return;
+    }
+
+    if (isManual) {
+      setUpdateDialogOpen(true);
+    }
+
+    try {
+      const result = await updater.check();
+      if (result.status) {
+        setUpdateStatus(result.status);
+      }
+      if (isManual && (result.updateAvailable || result.error)) {
+        setUpdateDialogOpen(true);
+      }
+    } catch (err) {
+      setUpdateStatus((prev) => ({
+        ...prev,
+        phase: "error",
+        error: err instanceof Error ? err.message : String(err),
+        message: "Could not check for updates",
+      }));
+    }
+  }, []);
+
+  const handleDownloadUpdate = useCallback(async () => {
+    const updater = window.ducksApi?.updater;
+    if (!updater) {
+      return;
+    }
+    try {
+      const result = await updater.download();
+      if (result) {
+        setUpdateStatus(result);
+      }
+    } catch (err) {
+      setUpdateStatus((prev) => ({
+        ...prev,
+        phase: "error",
+        error: err instanceof Error ? err.message : String(err),
+        message: "Download failed — please try again later",
+      }));
+    }
+  }, []);
+
+  const handleApplyUpdate = useCallback(async () => {
+    const updater = window.ducksApi?.updater;
+    if (!updater) {
+      return;
+    }
+    try {
+      await updater.apply();
+    } catch (err) {
+      setUpdateStatus((prev) => ({
+        ...prev,
+        phase: "error",
+        error: err instanceof Error ? err.message : String(err),
+        message: "Failed to apply update",
+      }));
+    }
+  }, []);
+
+  useEffect(() => {
+    if (isSplashRoute) {
+      return;
+    }
+    const updater = window.ducksApi?.updater;
+    if (!updater) {
+      return;
+    }
+
+    let mounted = true;
+
+    updater
+      .getVersion()
+      .then((v) => {
+        if (mounted && v) {
+          setUpdateStatus((prev) => ({ ...prev, currentVersion: v }));
+        }
+      })
+      .catch(() => {});
+
+    updater
+      .getStatus()
+      .then((status) => {
+        if (mounted && status) {
+          setUpdateStatus(status);
+        }
+      })
+      .catch(() => {});
+
+    const unsubscribeStatus = updater.onStatus((status) => {
+      if (mounted && status) {
+        setUpdateStatus(status);
+      }
+    });
+
+    const unsubscribeProgress = updater.onProgress(({ progress }) => {
+      if (mounted && typeof progress === "number") {
+        setUpdateStatus((prev) => ({ ...prev, progress }));
+      }
+    });
+
+    void handleCheckForUpdates(false);
+    const interval = window.setInterval(() => {
+      void handleCheckForUpdates(false);
+    }, 60 * 60 * 1000);
+
+    return () => {
+      mounted = false;
+      window.clearInterval(interval);
+      unsubscribeStatus();
+      unsubscribeProgress();
+    };
+  }, [handleCheckForUpdates, isSplashRoute]);
+
+  if (isSplashRoute) {
+    return <UpdateSplash />;
+  }
 
   return (
     <StyledRoot>
-      <TopBar />
+      <TopBar
+        updateStatus={updateStatus}
+        onOpenUpdateDialog={() => setUpdateDialogOpen(true)}
+      />
       <Box
         sx={{
           display: "flex",
@@ -213,7 +367,11 @@ const Root = () => {
                 path="/settings/*"
                 element={
                   <AuthRoute>
-                    <Settings />
+                    <Settings
+                      updateStatus={updateStatus}
+                      onCheckForUpdates={() => void handleCheckForUpdates(true)}
+                      onOpenUpdateDialog={() => setUpdateDialogOpen(true)}
+                    />
                   </AuthRoute>
                 }
               />
@@ -239,11 +397,21 @@ const Root = () => {
                   )
                 }
               />
+              <Route path="/splash" element={<UpdateSplash />} />
               <Route path="*" element={<Navigate replace to="/dashboard" />} />
             </Routes>
           </Box>
         </Box>
       </Box>
+
+      <UpdateDialog
+        open={updateDialogOpen}
+        status={updateStatus}
+        onClose={() => setUpdateDialogOpen(false)}
+        onDownload={() => void handleDownloadUpdate()}
+        onApply={() => void handleApplyUpdate()}
+        onCheckAgain={() => void handleCheckForUpdates(true)}
+      />
     </StyledRoot>
   );
 };

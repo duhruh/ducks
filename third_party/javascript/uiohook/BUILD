@@ -37,6 +37,17 @@ node_native_module(
     }),
 )
 
+exports_files(
+    ["index.js"],
+    visibility = ["//visibility:public"],
+)
+
+alias(
+    name = "uiohook_node_bin",
+    actual = ":uiohook_node",
+    visibility = ["//visibility:public"],
+)
+
 js_library(
     name = "uiohook_js",
     srcs = [

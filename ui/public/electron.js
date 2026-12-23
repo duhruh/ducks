@@ -1,5 +1,13 @@
 const path = require("path");
-const { app, BrowserWindow, protocol } = require("electron");
+const { app, BrowserWindow, ipcMain, protocol } = require("electron");
+const {
+  DucksUpdater,
+  initVelopackApp,
+  wasLaunchedAfterVelopackUpdate,
+} = require("../electron/updater");
+
+// Must run before any other Electron startup logic so Velopack can intercept install/update hooks.
+initVelopackApp();
 
 const { enableWindowEvents, attachWindowListeners } = require("../electron/window");
 const { enableDucksProxy } = require("../electron/ducks");
@@ -11,12 +19,189 @@ const { enablePlatform } = require("../electron/platform");
 protocol.registerSchemesAsPrivileged([AUDIO_SCHEME_PRIVILEGE]);
 
 let mainWindow = null;
+let splashWindow = null;
+let splashReadyPromise = null;
 let stopProcess = () => {};
 let stopKeybinding = () => {};
 let closeDucksClient = () => {};
 let handlersRegistered = false;
 
+const ducksUpdater = new DucksUpdater();
 const getWindow = () => mainWindow;
+
+function broadcastUpdateStatus(status) {
+  const targets = [splashWindow, mainWindow];
+  for (const win of targets) {
+    if (win && !win.isDestroyed()) {
+      win.webContents.send("updater.status", status);
+      if (typeof status.progress === "number") {
+        win.webContents.send("updater.progress", { progress: status.progress });
+      }
+    }
+  }
+}
+
+ducksUpdater.onStatusChange((status) => {
+  broadcastUpdateStatus(status);
+});
+
+function teardownNativeResources() {
+  stopKeybinding();
+  closeDucksClient();
+  stopProcess();
+}
+
+function getAppUrl(hashRoute = "") {
+  const isDev = !app.isPackaged;
+  const devUrl = process.env.VITE_DEV_SERVER_URL || "http://localhost:5173";
+  if (isDev) {
+    return `${devUrl}${hashRoute}`;
+  }
+  return `file://${path.join(__dirname, "../build/index.html")}${hashRoute}`;
+}
+
+function createSplashWindow() {
+  if (splashWindow && !splashWindow.isDestroyed()) {
+    splashWindow.show();
+    splashWindow.focus();
+    if (!splashReadyPromise) {
+      splashReadyPromise = Promise.resolve();
+    }
+    return splashWindow;
+  }
+
+  const preloadPath = path.resolve(__dirname, "../electron/preload.js");
+  const win = new BrowserWindow({
+    width: 360,
+    height: 416,
+    frame: false,
+    transparent: true,
+    resizable: false,
+    maximizable: false,
+    minimizable: false,
+    fullscreenable: false,
+    center: true,
+    show: false,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: false,
+      preload: preloadPath,
+    },
+  });
+
+  splashWindow = win;
+
+  let resolveReady;
+  let readySettled = false;
+  let safetyTimer = null;
+  const markReady = () => {
+    if (readySettled) {
+      return;
+    }
+    readySettled = true;
+    if (safetyTimer) {
+      clearTimeout(safetyTimer);
+      safetyTimer = null;
+    }
+    resolveReady();
+  };
+
+  splashReadyPromise = new Promise((resolve) => {
+    resolveReady = resolve;
+  });
+  safetyTimer = setTimeout(markReady, 2000);
+
+  win.loadURL(getAppUrl("#/splash"));
+
+  win.once("ready-to-show", () => {
+    if (splashWindow === win && !win.isDestroyed()) {
+      win.show();
+    }
+    markReady();
+  });
+
+  win.on("closed", () => {
+    if (splashWindow === win) {
+      splashWindow = null;
+      splashReadyPromise = null;
+    }
+    markReady();
+  });
+
+  return win;
+}
+
+function closeSplashWindow() {
+  if (splashWindow && !splashWindow.isDestroyed()) {
+    splashWindow.close();
+  }
+  splashWindow = null;
+  splashReadyPromise = null;
+}
+
+async function prepareSplashForUpdateRestart() {
+  teardownNativeResources();
+  createSplashWindow();
+  if (splashReadyPromise) {
+    await splashReadyPromise;
+  }
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.hide();
+  }
+}
+
+function registerUpdaterHandlers() {
+  ipcMain.handle("updater.getVersion", () => app.getVersion());
+
+  ipcMain.handle("updater.getStatus", () => ducksUpdater.getStatus());
+
+  ipcMain.handle("updater.check", async () => {
+    const status = await ducksUpdater.checkForUpdates();
+    return {
+      updateAvailable: status.phase === "available" || status.phase === "ready",
+      version: status.targetVersion,
+      status,
+      error: status.error,
+    };
+  });
+
+  ipcMain.handle("updater.download", async () => {
+    return ducksUpdater.downloadUpdate();
+  });
+
+  ipcMain.handle("updater.apply", async () => {
+    await ducksUpdater.applyUpdateAndRestart({
+      beforeExit: prepareSplashForUpdateRestart,
+    });
+  });
+
+  ipcMain.handle("updater.install", async () => {
+    const currentStatus = ducksUpdater.getStatus();
+    if (currentStatus.phase !== "ready") {
+      const downloaded = await ducksUpdater.downloadUpdate();
+      if (downloaded.phase !== "ready") {
+        throw new Error(
+          downloaded.error || downloaded.message || "Update download failed"
+        );
+      }
+    }
+    await ducksUpdater.applyUpdateAndRestart({
+      beforeExit: prepareSplashForUpdateRestart,
+    });
+  });
+
+  ipcMain.handle("updater.previewSplash", async () => {
+    createSplashWindow();
+    try {
+      await ducksUpdater.runSplashPreview();
+    } finally {
+      closeSplashWindow();
+    }
+  });
+}
 
 function registerIpcAndProtocols() {
   if (handlersRegistered) {
@@ -30,9 +215,10 @@ function registerIpcAndProtocols() {
   stopProcess = enableProcessSpawner(getWindow);
   stopKeybinding = enableKeybinding(getWindow);
   enablePlatform();
+  registerUpdaterHandlers();
 }
 
-function createWindow() {
+function createWindow({ showOnReady = true } = {}) {
   const isDev = !app.isPackaged;
   const preloadPath = path.resolve(__dirname, "../electron/preload.js");
 
@@ -40,6 +226,8 @@ function createWindow() {
     width: 1422,
     height: 800,
     frame: false,
+    show: false,
+    backgroundColor: "#102544",
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
@@ -57,27 +245,50 @@ function createWindow() {
     }
   });
 
-  const devUrl = process.env.VITE_DEV_SERVER_URL || "http://localhost:5173";
-  win.loadURL(
-    isDev
-      ? devUrl
-      : `file://${path.join(__dirname, "../build/index.html")}`
-  );
+  win.once("ready-to-show", () => {
+    if (showOnReady && !win.isDestroyed()) {
+      win.show();
+    }
+    closeSplashWindow();
+  });
+
+  win.loadURL(getAppUrl());
 
   if (isDev) {
     win.webContents.openDevTools({ mode: "detach" });
   }
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   registerIpcAndProtocols();
-  createWindow();
+
+  const shouldShowSplash =
+    app.isPackaged ||
+    process.env.DUCKS_DEBUG_UPDATE === "true" ||
+    process.argv.includes("--post-update");
+
+  if (shouldShowSplash) {
+    createSplashWindow();
+    const isPostUpdate =
+      wasLaunchedAfterVelopackUpdate() || process.argv.includes("--post-update");
+    const bootResult = await ducksUpdater.runBootUpdateCheck({
+      waitForSplashVisible: () => splashReadyPromise ?? Promise.resolve(),
+      isPostUpdate,
+      beforeRestart: () => {
+        teardownNativeResources();
+      },
+    });
+    if (bootResult.shouldRestart) {
+      return;
+    }
+  }
+
+  createWindow({ showOnReady: true });
 });
 
 app.on("before-quit", () => {
-  stopKeybinding();
-  closeDucksClient();
-  stopProcess();
+  teardownNativeResources();
+  ducksUpdater.applyUpdateOnQuitIfPending();
 });
 
 app.on("window-all-closed", () => {
@@ -89,6 +300,6 @@ app.on("window-all-closed", () => {
 
 app.on("activate", () => {
   if (BrowserWindow.getAllWindows().length === 0) {
-    createWindow();
+    createWindow({ showOnReady: true });
   }
 });

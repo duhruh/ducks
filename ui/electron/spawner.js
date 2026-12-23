@@ -1,6 +1,64 @@
-const { ipcMain } = require("electron");
+const fs = require("fs");
+const path = require("path");
+const { ipcMain, app } = require("electron");
 const { spawn } = require("child_process");
 const { logger } = require("./logger");
+
+function ensureUserConfigFile(defaultConfigPath) {
+  const userConfigPath = path.join(app.getPath("userData"), "ducks.toml");
+  try {
+    if (!fs.existsSync(userConfigPath) && defaultConfigPath && fs.existsSync(defaultConfigPath)) {
+      fs.mkdirSync(path.dirname(userConfigPath), { recursive: true });
+      fs.copyFileSync(defaultConfigPath, userConfigPath);
+      logger.debug("Seeded default user ducks.toml", { userConfigPath, defaultConfigPath });
+    }
+    return fs.existsSync(userConfigPath) ? userConfigPath : defaultConfigPath || "";
+  } catch (err) {
+    logger.warn("Failed to seed user ducks.toml", { error: err.message });
+    return defaultConfigPath || "";
+  }
+}
+
+function resolveDefaultEnginePaths() {
+  const exeName = process.platform === "win32" ? "ducks-engine.exe" : "ducks-engine";
+  const devExeName = process.platform === "win32" ? "main.exe" : "main";
+
+  const envExe = (process.env.DUCKS_AUDIO_EXE || "").trim();
+  const envConfig = (process.env.DUCKS_AUDIO_CONFIG || "").trim();
+
+  if (app?.isPackaged && process.resourcesPath) {
+    const bundledExe = path.join(process.resourcesPath, "bin", exeName);
+    const defaultConfig = path.join(process.resourcesPath, "config", "ducks.default.toml");
+    const isBundled = fs.existsSync(bundledExe);
+    const configPath =
+      envConfig || ensureUserConfigFile(fs.existsSync(defaultConfig) ? defaultConfig : "");
+    return {
+      exe: envExe || (isBundled ? bundledExe : ""),
+      configPath,
+      isBundled,
+    };
+  }
+
+  const exeCandidates = [
+    path.resolve(__dirname, "../../audio/ducks", devExeName),
+    path.resolve(__dirname, "../../bazel-bin/audio/ducks", devExeName),
+  ];
+  const exe = envExe || exeCandidates.find((p) => fs.existsSync(p)) || "";
+
+  const configCandidates = [
+    path.resolve(__dirname, "../../audio/ducks.toml"),
+    path.resolve(__dirname, "../../audio/ducks.example.toml"),
+  ];
+  const configPath = envConfig || configCandidates.find((p) => fs.existsSync(p)) || "";
+
+  return {
+    exe,
+    configPath,
+    isBundled: false,
+  };
+}
+
+exports.resolveDefaultEnginePaths = resolveDefaultEnginePaths;
 
 exports.enableProcessSpawner = (getWindow) => {
   let currentProcess = null;
@@ -32,8 +90,13 @@ exports.enableProcessSpawner = (getWindow) => {
   ipcMain.on("spawnProcess.start", (_e, data) => {
     logger.debug("spawnProcess.start", { data });
     const config = Array.isArray(data) ? data[0] : data;
-    if (!config || typeof config.exe !== "string" || config.exe.trim() === "") {
-      sendToWindow("spawnProcess.stderr", "Invalid executable path");
+    const defaults = resolveDefaultEnginePaths();
+    const rawExe = config && typeof config.exe === "string" ? config.exe.trim() : "";
+    const exePath = rawExe || defaults.exe;
+
+    if (!exePath) {
+      sendToWindow("spawnProcess.stderr", "Invalid executable path and no bundled audio engine found");
+      sendToWindow("spawnProcess.exit", -1);
       return;
     }
 
@@ -41,9 +104,14 @@ exports.enableProcessSpawner = (getWindow) => {
       killProcess();
     }
 
-    const args = Array.isArray(config.args) ? config.args.map(String) : [];
+    const args = Array.isArray(config?.args) ? config.args.map(String) : [];
+    const hasConfigArg = args.some((arg) => arg.startsWith("--config"));
+    if (!hasConfigArg && defaults.configPath) {
+      args.push(`--config=${defaults.configPath}`);
+    }
+
     try {
-      const child = spawn(config.exe, args, { windowsHide: true });
+      const child = spawn(exePath, args, { windowsHide: true });
       currentProcess = child;
 
       child.stdout.on("data", (chunk) => {
@@ -74,10 +142,7 @@ exports.enableProcessSpawner = (getWindow) => {
   });
 
   ipcMain.on("spawnProcess.defaults", (e) => {
-    e.returnValue = {
-      exe: process.env.DUCKS_AUDIO_EXE || "",
-      configPath: process.env.DUCKS_AUDIO_CONFIG || "",
-    };
+    e.returnValue = resolveDefaultEnginePaths();
   });
 
   ipcMain.on("spawnProcess.isRunning", (e) => {

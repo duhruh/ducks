@@ -69,6 +69,17 @@ const ducksApi = {
     unregisterAll: () => ipcRenderer.send("keybinding.unregisterAll"),
     onEvent: (cb) => subscribe("keybinding.event", cb),
   },
+  updater: {
+    getVersion: () => ipcRenderer.invoke("updater.getVersion"),
+    getStatus: () => ipcRenderer.invoke("updater.getStatus"),
+    check: () => ipcRenderer.invoke("updater.check"),
+    download: () => ipcRenderer.invoke("updater.download"),
+    apply: () => ipcRenderer.invoke("updater.apply"),
+    install: () => ipcRenderer.invoke("updater.install"),
+    previewSplash: () => ipcRenderer.invoke("updater.previewSplash"),
+    onStatus: (cb) => subscribe("updater.status", cb),
+    onProgress: (cb) => subscribe("updater.progress", cb),
+  },
 };
 
 contextBridge.exposeInMainWorld("ducksApi", ducksApi);
