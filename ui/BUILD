@@ -1,4 +1,5 @@
-load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_library")
+load("@aspect_rules_js//js:defs.bzl", "js_library")
+load("//:bazel/rules.bzl", "native_js_binary")
 load("@npm//:defs.bzl", "npm_link_all_packages")
 load("@npm//ui:electron-builder/package_json.bzl", electron_builder_bin = "bin")
 load("@npm//ui:eslint/package_json.bzl", eslint_bin = "bin")
@@ -132,7 +133,7 @@ electron_builder_bin.electron_builder(
     out_dirs = ["dist"],
 )
 
-js_binary(
+native_js_binary(
     name = "web_dev",
     args = [
         "vite",
@@ -150,7 +151,7 @@ js_binary(
     entry_point = "relaunch.mjs",
 )
 
-js_binary(
+native_js_binary(
     name = "electron_dev",
     chdir = package_name(),
     data = UI_DEPS + ELECTRON_DEPS + [
