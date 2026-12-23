@@ -179,6 +179,17 @@ async function main() {
 
     stackLogger("3/4 Starting Vite dev server...");
     const viteLogger = log("vite", chalk.red);
+    const viteEnv = {
+      ...process.env,
+      VITE_ENABLE_CLOUD_ACCOUNTS:
+        process.env.VITE_ENABLE_CLOUD_ACCOUNTS ?? "true",
+      VITE_DUCKS_URL:
+        process.env.VITE_DUCKS_URL ?? `${backendHost}:${audioPort}`,
+      VITE_AUTH_URL:
+        process.env.VITE_AUTH_URL ?? `http://${backendHost}:${backendHttpPort}`,
+      VITE_GRAPH_URL:
+        process.env.VITE_GRAPH_URL ?? `http://${backendHost}:${backendHttpPort}`,
+    };
     viteProc = launcher(
       viteBin,
       ["--host", backendHost, "--port", "5173"],
@@ -191,7 +202,8 @@ async function main() {
             shutdown(typeof code === "number" ? code : 1);
           }
         },
-      }
+      },
+      { env: viteEnv }
     );
     await waitOn({ resources: [viteUrl] });
     stackLogger(`Vite ready at ${viteUrl}`);

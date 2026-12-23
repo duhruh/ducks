@@ -5,6 +5,8 @@ import { shallowEqual, useSelector } from "react-redux";
 import { Navigate, Route, Routes } from "react-router-dom";
 import SideBar from "../components/SideBar";
 import TopBar from "../components/TopBar";
+import { isCloudAccountsEnabled } from "../config/features";
+import { continueOffline } from "../reducers/auth";
 import { fetchGraphs } from "../reducers/dashboard";
 import {
   setAudioDevice,
@@ -42,6 +44,25 @@ const Root = () => {
   const ducks = useSelector(selectDucks, shallowEqual);
   const settings = useSelector(selectSettings, shallowEqual);
   const dispatch = useAppDispatch();
+  const cloudAccountsEnabled = isCloudAccountsEnabled();
+  const showShell = !cloudAccountsEnabled || auth.isLoggedIn;
+
+  // When cloud accounts are disabled (production local-first builds), always run in local offline mode.
+  useEffect(() => {
+    if (
+      !cloudAccountsEnabled &&
+      (!auth.isLoggedIn || !auth.isOffline || auth.isDemo || auth.token !== "")
+    ) {
+      dispatch(continueOffline());
+    }
+  }, [
+    cloudAccountsEnabled,
+    auth.isLoggedIn,
+    auth.isOffline,
+    auth.isDemo,
+    auth.token,
+    dispatch,
+  ]);
 
   // Auto-connect to an already-running external audio engine (e.g. `bazel run //:dev`).
   useEffect(() => {
@@ -84,7 +105,7 @@ const Root = () => {
           backgroundColor: DECK_COLORS.shell,
         }}
       >
-        {auth.isLoggedIn && (
+        {showShell && (
           <Box
             sx={{
               width: "68px",
@@ -94,7 +115,11 @@ const Root = () => {
               flexDirection: "column",
             }}
           >
-            <SideBar isRunning={ducks.isRunning} isDemo={auth.isDemo} />
+            <SideBar
+              isRunning={ducks.isRunning}
+              isDemo={cloudAccountsEnabled && auth.isDemo}
+              cloudAccountsEnabled={cloudAccountsEnabled}
+            />
           </Box>
         )}
         <Box
@@ -105,11 +130,11 @@ const Root = () => {
             display: "flex",
             flexDirection: "column",
             backgroundColor: DECK_COLORS.canvas,
-            borderTopLeftRadius: auth.isLoggedIn ? "16px" : 0,
-            borderTop: auth.isLoggedIn
+            borderTopLeftRadius: showShell ? "16px" : 0,
+            borderTop: showShell
               ? "1px solid rgba(148, 163, 184, 0.18)"
               : "none",
-            borderLeft: auth.isLoggedIn
+            borderLeft: showShell
               ? "1px solid rgba(148, 163, 184, 0.18)"
               : "none",
             overflow: "hidden",
@@ -151,9 +176,13 @@ const Root = () => {
               <Route
                 path="/search"
                 element={
-                  <AuthRoute>
-                    <Search />
-                  </AuthRoute>
+                  cloudAccountsEnabled ? (
+                    <AuthRoute>
+                      <Search />
+                    </AuthRoute>
+                  ) : (
+                    <Navigate replace to="/dashboard" />
+                  )
                 }
               />
               <Route
@@ -167,12 +196,25 @@ const Root = () => {
               <Route
                 path="/account"
                 element={
-                  <AuthRoute>
-                    <Account />
-                  </AuthRoute>
+                  cloudAccountsEnabled ? (
+                    <AuthRoute>
+                      <Account />
+                    </AuthRoute>
+                  ) : (
+                    <Navigate replace to="/dashboard" />
+                  )
                 }
               />
-              <Route path="/login" element={<LoginRegister />} />
+              <Route
+                path="/login"
+                element={
+                  cloudAccountsEnabled ? (
+                    <LoginRegister />
+                  ) : (
+                    <Navigate replace to="/dashboard" />
+                  )
+                }
+              />
               <Route path="*" element={<Navigate replace to="/dashboard" />} />
             </Routes>
           </Box>

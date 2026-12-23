@@ -36,6 +36,7 @@ The Ducks desktop client is built with **Electron 35**, **Vite 6**, **React 18**
 
 Optional build-time defaults (overridable at runtime in Settings):
 
+- `VITE_ENABLE_CLOUD_ACCOUNTS` (default: `false` in production builds; set to `true` automatically by `bazel run //:dev`) - enable login, account, discover, and cloud backend settings UI
 - `VITE_DUCKS_URL` (default: `127.0.0.1:50051`) - audio engine gRPC endpoint
 - `VITE_AUTH_URL` (default: `http://127.0.0.1:8081`) - backend auth HTTP gateway URL
 - `VITE_GRAPH_URL` (default: `http://127.0.0.1:8081`) - backend graph HTTP gateway URL
