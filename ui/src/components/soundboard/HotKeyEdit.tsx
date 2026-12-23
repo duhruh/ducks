@@ -167,7 +167,7 @@ const HotKeyEdit = ({
         <Typography
           variant="caption"
           data-testid="keybinding-helper-text"
-          sx={{ color: "#64748b", fontSize: "0.66rem", lineHeight: 1 }}
+          sx={{ color: "#94a3b8", fontSize: "0.66rem", lineHeight: 1.2, mt: 0.15 }}
         >
           {helperText}
         </Typography>

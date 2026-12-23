@@ -311,10 +311,9 @@ const Soundboard = () => {
             sx={{
               display: "flex",
               alignItems: "center",
-              gap: 1,
-              pl: 0.5,
-              pr: 0.75,
-              py: 0.4,
+              gap: 1.25,
+              px: 1,
+              py: 0.85,
               borderRadius: "10px",
               bgcolor: alpha("#f43f5e", 0.08),
               border: `1px solid ${alpha("#f43f5e", 0.25)}`,
@@ -330,7 +329,7 @@ const Soundboard = () => {
                 fontWeight: 700,
                 textTransform: "none",
                 borderRadius: "7px",
-                height: 30,
+                height: 34,
                 px: 1.75,
                 boxShadow: "0 0 14px rgba(244, 63, 94, 0.35)",
                 "&:hover": {

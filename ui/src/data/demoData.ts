@@ -211,25 +211,25 @@ export const DEMO_SAVED_GRAPHS: AudioGraphProto[] = [
         id: "node-reagate-1",
         type: NodeEnums.Plugin,
         instance: pluginByName("ReaGate"),
-        position: { x: 260, y: 120 },
+        position: { x: 410, y: 120 },
       },
       {
         id: "node-reaeq-1",
         type: NodeEnums.Plugin,
         instance: pluginByName("ReaEQ"),
-        position: { x: 480, y: 120 },
+        position: { x: 780, y: 120 },
       },
       {
         id: "node-reacomp-1",
         type: NodeEnums.Plugin,
         instance: pluginByName("ReaComp"),
-        position: { x: 700, y: 120 },
+        position: { x: 1150, y: 120 },
       },
       {
         id: "audio-output",
         type: NodeEnums.OutputAudio,
         instance: null,
-        position: { x: 920, y: 120 },
+        position: { x: 1520, y: 120 },
       },
     ],
     connections: [
@@ -252,25 +252,25 @@ export const DEMO_SAVED_GRAPHS: AudioGraphProto[] = [
         id: "node-serum-1",
         type: NodeEnums.Plugin,
         instance: pluginByName("Serum"),
-        position: { x: 260, y: 140 },
+        position: { x: 410, y: 140 },
       },
       {
         id: "node-verb-1",
         type: NodeEnums.Plugin,
         instance: pluginByName("Valhalla VintageVerb"),
-        position: { x: 490, y: 140 },
+        position: { x: 780, y: 140 },
       },
       {
         id: "node-proq-1",
         type: NodeEnums.Plugin,
         instance: pluginByName("FabFilter Pro-Q 3"),
-        position: { x: 720, y: 140 },
+        position: { x: 1150, y: 140 },
       },
       {
         id: "audio-output",
         type: NodeEnums.OutputAudio,
         instance: null,
-        position: { x: 950, y: 140 },
+        position: { x: 1520, y: 140 },
       },
     ],
     connections: [
@@ -293,19 +293,19 @@ export const DEMO_SAVED_GRAPHS: AudioGraphProto[] = [
         id: "node-reacomp-2",
         type: NodeEnums.Plugin,
         instance: pluginByName("ReaComp"),
-        position: { x: 280, y: 120 },
+        position: { x: 410, y: 120 },
       },
       {
         id: "node-verb-2",
         type: NodeEnums.Plugin,
         instance: pluginByName("Valhalla VintageVerb"),
-        position: { x: 520, y: 120 },
+        position: { x: 780, y: 120 },
       },
       {
         id: "audio-output",
         type: NodeEnums.OutputAudio,
         instance: null,
-        position: { x: 760, y: 120 },
+        position: { x: 1150, y: 120 },
       },
     ],
     connections: [
@@ -327,25 +327,25 @@ export const DEMO_SAVED_GRAPHS: AudioGraphProto[] = [
         id: "node-proq-2",
         type: NodeEnums.Plugin,
         instance: pluginByName("FabFilter Pro-Q 3"),
-        position: { x: 260, y: 120 },
+        position: { x: 410, y: 120 },
       },
       {
         id: "node-ott-1",
         type: NodeEnums.Plugin,
         instance: pluginByName("OTT"),
-        position: { x: 480, y: 120 },
+        position: { x: 780, y: 120 },
       },
       {
         id: "node-reacomp-3",
         type: NodeEnums.Plugin,
         instance: pluginByName("ReaComp"),
-        position: { x: 700, y: 120 },
+        position: { x: 1150, y: 120 },
       },
       {
         id: "audio-output",
         type: NodeEnums.OutputAudio,
         instance: null,
-        position: { x: 920, y: 120 },
+        position: { x: 1520, y: 120 },
       },
     ],
     connections: [
@@ -437,25 +437,25 @@ export const DEMO_COMMUNITY_GRAPHS: OwnedGraph[] = [
           id: "comm4-gate",
           type: NodeEnums.Plugin,
           instance: pluginByName("ReaGate"),
-          position: { x: 260, y: 120 },
+          position: { x: 410, y: 120 },
         },
         {
           id: "comm4-proq",
           type: NodeEnums.Plugin,
           instance: pluginByName("FabFilter Pro-Q 3"),
-          position: { x: 480, y: 120 },
+          position: { x: 780, y: 120 },
         },
         {
           id: "comm4-comp",
           type: NodeEnums.Plugin,
           instance: pluginByName("ReaComp"),
-          position: { x: 700, y: 120 },
+          position: { x: 1150, y: 120 },
         },
         {
           id: "audio-output",
           type: NodeEnums.OutputAudio,
           instance: null,
-          position: { x: 920, y: 120 },
+          position: { x: 1520, y: 120 },
         },
       ],
       connections: [
@@ -486,25 +486,25 @@ export const DEMO_COMMUNITY_GRAPHS: OwnedGraph[] = [
           id: "comm5-vital",
           type: NodeEnums.Plugin,
           instance: pluginByName("Vital"),
-          position: { x: 260, y: 140 },
+          position: { x: 410, y: 140 },
         },
         {
           id: "comm5-ott",
           type: NodeEnums.Plugin,
           instance: pluginByName("OTT"),
-          position: { x: 480, y: 140 },
+          position: { x: 780, y: 140 },
         },
         {
           id: "comm5-verb",
           type: NodeEnums.Plugin,
           instance: pluginByName("Valhalla VintageVerb"),
-          position: { x: 700, y: 140 },
+          position: { x: 1150, y: 140 },
         },
         {
           id: "audio-output",
           type: NodeEnums.OutputAudio,
           instance: null,
-          position: { x: 920, y: 140 },
+          position: { x: 1520, y: 140 },
         },
       ],
       connections: [
@@ -535,25 +535,25 @@ export const DEMO_COMMUNITY_GRAPHS: OwnedGraph[] = [
           id: "comm6-proq",
           type: NodeEnums.Plugin,
           instance: pluginByName("FabFilter Pro-Q 3"),
-          position: { x: 270, y: 120 },
+          position: { x: 410, y: 120 },
         },
         {
           id: "comm6-comp",
           type: NodeEnums.Plugin,
           instance: pluginByName("ReaComp"),
-          position: { x: 500, y: 120 },
+          position: { x: 780, y: 120 },
         },
         {
           id: "comm6-verb",
           type: NodeEnums.Plugin,
           instance: pluginByName("Valhalla VintageVerb"),
-          position: { x: 730, y: 120 },
+          position: { x: 1150, y: 120 },
         },
         {
           id: "audio-output",
           type: NodeEnums.OutputAudio,
           instance: null,
-          position: { x: 960, y: 120 },
+          position: { x: 1520, y: 120 },
         },
       ],
       connections: [
@@ -639,50 +639,50 @@ export function sampleDemoSpectrum(timeSec: number, bucketCount = 32): number[] 
   const snareEnv = Math.exp(-snarePhase * 9.0) * 0.65;
 
   // Slow song macro dynamics
-  const macro = 0.78 + 0.22 * Math.sin(timeSec * 0.43);
+  const macro = 0.88 + 0.16 * Math.sin(timeSec * 0.43);
 
   for (let i = 0; i < bucketCount; i++) {
     const pos = bucketCount > 1 ? i / (bucketCount - 1) : 0;
 
     // Bass bump (63 - 250 Hz)
-    const bassWeight = Math.exp(-Math.pow((pos - 0.08) / 0.14, 2));
+    const bassWeight = Math.exp(-Math.pow((pos - 0.08) / 0.15, 2));
     const bass =
       bassWeight *
-      (0.32 + 0.42 * kickEnv + 0.12 * Math.sin(timeSec * 3.1 + i * 0.7));
+      (0.38 + 0.48 * kickEnv + 0.14 * Math.sin(timeSec * 3.1 + i * 0.7));
 
     // Vocal / synth body (250 - 1.5 kHz)
     const midCenter = 0.36 + 0.08 * Math.sin(timeSec * 0.7);
-    const midWeight = Math.exp(-Math.pow((pos - midCenter) / 0.18, 2));
+    const midWeight = Math.exp(-Math.pow((pos - midCenter) / 0.19, 2));
     const midWave =
-      0.5 +
-      0.32 * Math.sin(timeSec * 4.2 + i * 0.65) +
+      0.52 +
+      0.34 * Math.sin(timeSec * 4.2 + i * 0.65) +
       0.18 * Math.cos(timeSec * 6.7 - i * 0.45);
-    const mid = midWeight * (0.28 + 0.44 * midWave);
+    const mid = midWeight * (0.34 + 0.48 * midWave);
 
-    // Presence peak (2k - 4k Hz) with lively harmonic spike
+    // Presence peak (2k - 4k Hz) with lively orange/red harmonic spikes
     const presCenter = 0.64 + 0.04 * Math.sin(timeSec * 1.15);
-    const presWeight = Math.exp(-Math.pow((pos - presCenter) / 0.12, 2));
+    const presWeight = Math.exp(-Math.pow((pos - presCenter) / 0.13, 2));
     const presSpike =
-      0.5 +
-      0.35 * Math.sin(timeSec * 5.4 + i * 1.1) +
-      0.15 * Math.cos(timeSec * 9.3 + i * 0.8);
-    const presence = presWeight * (0.34 + 0.56 * presSpike + 0.22 * snareEnv);
+      0.56 +
+      0.38 * Math.sin(timeSec * 5.4 + i * 1.1) +
+      0.18 * Math.cos(timeSec * 9.3 + i * 0.8);
+    const presence = presWeight * (0.46 + 0.68 * presSpike + 0.28 * snareEnv);
 
     // Sparkling highs / air rolloff (6k - 18k Hz)
-    const airRolloff = Math.pow(Math.max(0, 1 - Math.max(0, pos - 0.7) / 0.34), 1.7);
+    const airRolloff = Math.pow(Math.max(0, 1 - Math.max(0, pos - 0.7) / 0.34), 1.6);
     const shimmer =
-      (0.18 + 0.28 * snareEnv) *
+      (0.22 + 0.32 * snareEnv) *
       airRolloff *
       (0.55 + 0.45 * Math.sin(timeSec * 8.1 + i * 1.9));
 
     // Subtle per-column ripple so adjacent LED bars dance organically
     const ripple =
-      0.08 *
+      0.1 *
       (0.5 + 0.5 * Math.sin(timeSec * 7.3 + i * 2.13)) *
       (1 - 0.65 * Math.max(0, pos - 0.78));
 
     const val = (bass + mid + presence + shimmer + ripple) * macro;
-    out[i] = Math.max(0.02, Math.min(0.99, val));
+    out[i] = Math.max(0.03, Math.min(1, val));
   }
 
   return out;

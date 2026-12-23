@@ -139,7 +139,7 @@ const SpectrumAnalyzer = ({
 
     const dpr = window.devicePixelRatio || 1;
     const width = canvas.clientWidth || 720;
-    const height = canvas.clientHeight || 220;
+    const height = canvas.clientHeight || 176;
     const targetW = Math.floor(width * dpr);
     const targetH = Math.floor(height * dpr);
     if (canvas.width !== targetW || canvas.height !== targetH) {
@@ -208,11 +208,11 @@ const SpectrumAnalyzer = ({
     ctx.fillRect(0, 0, width, height);
 
     const padX = 12;
-    const padTop = 10;
-    const labelAreaH = 22;
+    const padTop = 8;
+    const labelAreaH = 20;
     const reflectionGap = 3;
     const colGap = Math.max(3, Math.floor((width - padX * 2) * 0.007));
-    const segGap = 2;
+    const segGap = 1.5;
 
     const totalBarWidth = width - padX * 2 - colGap * (NUM_BANDS - 1);
     const colWidth = Math.max(4, totalBarWidth / NUM_BANDS);
@@ -359,7 +359,7 @@ const SpectrumAnalyzer = ({
       >
         <Box
           sx={{
-            height: "38px",
+            height: "34px",
             px: 2,
             display: "flex",
             alignItems: "center",
@@ -493,7 +493,7 @@ const SpectrumAnalyzer = ({
           </Box>
         </Box>
 
-        <Box sx={{ height: "220px", width: "100%", backgroundColor: DECK_COLORS.oled }}>
+        <Box sx={{ height: "176px", width: "100%", backgroundColor: DECK_COLORS.oled }}>
           <canvas
             ref={canvasRef}
             style={{ width: "100%", height: "100%", display: "block" }}

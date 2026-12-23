@@ -9,10 +9,11 @@ import {
   MiniMap,
   ReactFlow,
   ReactFlowProvider,
+  type NodeChange,
   type ReactFlowInstance,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { useState, type DragEvent } from "react";
+import { useCallback, useEffect, useState, type DragEvent } from "react";
 import { shallowEqual, useSelector } from "react-redux";
 import ConnectionLine from "../components/graph/ConnectionLine";
 import {
@@ -50,6 +51,7 @@ import {
   setPluginFilter,
 } from "../reducers/plugins";
 import {
+  selectAuth,
   selectDashboard,
   selectDucks,
   selectGraph,
@@ -152,6 +154,7 @@ const getMiniMapNodeColor = (node: FlowGraphNode): string => {
 };
 
 const GraphEditor = () => {
+  const auth = useSelector(selectAuth, shallowEqual);
   const ducks = useSelector(selectDucks, shallowEqual);
   const dashboard = useSelector(selectDashboard, shallowEqual);
   const graph = useSelector(selectGraph, shallowEqual);
@@ -160,6 +163,66 @@ const GraphEditor = () => {
   const [reactFlowInstance, setReactFlowInstance] = useState<
     ReactFlowInstance<FlowGraphNode, FlowGraphEdge> | null
   >(null);
+  const [nodeMeasured, setNodeMeasured] = useState<
+    Record<string, { width: number; height: number }>
+  >({});
+
+  const onNodesChange = useCallback(
+    (changes: NodeChange<FlowGraphNode>[]) => {
+      for (const change of changes) {
+        if (change.type === "position" && change.position) {
+          dispatch(
+            updateGraphNodePosition({
+              nodeId: change.id,
+              position: change.position,
+            })
+          );
+        }
+      }
+      const dimChanges = changes.filter(
+        (
+          change
+        ): change is NodeChange<FlowGraphNode> & {
+          type: "dimensions";
+          id: string;
+          dimensions: { width: number; height: number };
+        } => change.type === "dimensions" && Boolean(change.dimensions)
+      );
+      if (dimChanges.length === 0) {
+        return;
+      }
+      setNodeMeasured((prev) => {
+        let updated = false;
+        const next = { ...prev };
+        for (const change of dimChanges) {
+          const cur = next[change.id];
+          if (
+            !cur ||
+            Math.abs(cur.width - change.dimensions.width) > 0.5 ||
+            Math.abs(cur.height - change.dimensions.height) > 0.5
+          ) {
+            next[change.id] = {
+              width: change.dimensions.width,
+              height: change.dimensions.height,
+            };
+            updated = true;
+          }
+        }
+        return updated ? next : prev;
+      });
+    },
+    [dispatch]
+  );
+
+  useEffect(() => {
+    if (!reactFlowInstance || graph.editGraph.nodes.length === 0) {
+      return;
+    }
+    const rafId = window.requestAnimationFrame(() => {
+      void reactFlowInstance.fitView({ padding: 0.14, maxZoom: 1 });
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [reactFlowInstance, graph.editGraph.id, graph.editGraph.nodes.length]);
 
   const dismissAlert = (message: GraphMessage) => {
     dispatch(dismissGraphMessage(message.text));
@@ -176,7 +239,12 @@ const GraphEditor = () => {
     graph.editGraph.id === dashboard.currentlyRunning &&
     ducks.isRunning;
 
-  const running = isCurrentGraphRunning();
+  const isGraphVisuallyLive = () =>
+    graph.editGraph.id !== "" &&
+    graph.editGraph.id === dashboard.currentlyRunning &&
+    (ducks.isRunning || auth.isDemo);
+
+  const running = isGraphVisuallyLive();
 
   const onUpdateOwnedGraph = () => {
     void dispatch(
@@ -414,7 +482,15 @@ const GraphEditor = () => {
       nodeCopy.data.isConnectionValid = isConnectionValid;
       nodeCopy.data.onConnect = onConnect;
       nodeCopy.data.draggable = Boolean(nodeCopy.draggable);
-      nodeCopy.data.isCurrentGraphRunning = isCurrentGraphRunning;
+      nodeCopy.data.isCurrentGraphRunning = isGraphVisuallyLive;
+      const measured = nodeMeasured[nodeCopy.id];
+      const fallbackWidth = nodeCopy.type === NodeEnums.Plugin ? 260 : 248;
+      const fallbackHeight = nodeCopy.type === NodeEnums.Plugin ? 190 : 152;
+      nodeCopy.initialWidth = fallbackWidth;
+      nodeCopy.initialHeight = fallbackHeight;
+      if (measured) {
+        nodeCopy.measured = measured;
+      }
 
       if (nodeCopy.type === NodeEnums.Plugin) {
         const instance = plugins.plugins.find(
@@ -549,8 +625,10 @@ const GraphEditor = () => {
                 onDrop={onDrop}
                 onDragOver={onDragOver}
                 onInit={setReactFlowInstance}
+                onNodesChange={onNodesChange}
                 onNodeDragStop={onNodeDragStop}
-                defaultViewport={{ x: 0, y: 0, zoom: 0.7 }}
+                fitView
+                fitViewOptions={{ padding: 0.14, maxZoom: 1 }}
               >
                 <Background
                   variant={BackgroundVariant.Dots}
@@ -561,7 +639,10 @@ const GraphEditor = () => {
                 <Controls showInteractive={false} />
                 <MiniMap
                   nodeColor={getMiniMapNodeColor}
+                  nodeStrokeColor="#0c1322"
+                  nodeStrokeWidth={2}
                   maskColor="rgba(7, 11, 18, 0.72)"
+                  style={{ width: 196, height: 112 }}
                   pannable
                   zoomable
                 />

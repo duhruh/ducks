@@ -175,8 +175,9 @@ const Dashboard = () => {
       sx={{
         display: "flex",
         flexDirection: "column",
-        gap: 2.5,
-        p: { xs: 2, md: 3 },
+        gap: 2,
+        px: { xs: 2, md: 3 },
+        py: { xs: 1.5, md: 2 },
         minHeight: "100%",
       }}
     >
@@ -192,7 +193,7 @@ const Dashboard = () => {
         sx={{
           display: "flex",
           flexDirection: "row",
-          gap: 2.5,
+          gap: 2,
           alignItems: "stretch",
           flexGrow: 1,
           minHeight: 0,
@@ -204,7 +205,7 @@ const Dashboard = () => {
             minWidth: 0,
             display: "flex",
             flexDirection: "column",
-            gap: 2,
+            gap: 1.5,
           }}
         >
           <Box
@@ -341,11 +342,11 @@ const Dashboard = () => {
                   <Paper
                     key={graph.id || i}
                     sx={{
-                      p: 2.25,
+                      p: 1.75,
                       borderRadius: "14px",
                       display: "flex",
                       flexDirection: "column",
-                      gap: 1.5,
+                      gap: 1.1,
                       backgroundColor: running ? "#1b2842" : DECK_COLORS.panel,
                       border: running
                         ? "1px solid rgba(34, 197, 94, 0.5)"
@@ -491,7 +492,7 @@ const Dashboard = () => {
                     <Box
                       sx={{
                         mt: "auto",
-                        pt: 1,
+                        pt: 0.75,
                         borderTop: `1px solid ${DECK_COLORS.border}`,
                         display: "flex",
                         alignItems: "center",
@@ -554,7 +555,7 @@ const Dashboard = () => {
             flexDirection: "column",
             alignItems: "center",
             justifyContent: "space-between",
-            minHeight: "300px",
+            minHeight: "260px",
           }}
         >
           <Typography
@@ -601,7 +602,7 @@ const Dashboard = () => {
               alignItems: "center",
               justifyContent: "center",
               flexGrow: 1,
-              py: 2,
+              py: 1.25,
               gap: 0.75,
               width: "100%",
             }}
@@ -612,7 +613,7 @@ const Dashboard = () => {
                 flexDirection: "column",
                 justifyContent: "space-between",
                 height: "100%",
-                minHeight: "150px",
+                minHeight: "120px",
                 textAlign: "right",
               }}
             >
@@ -641,7 +642,7 @@ const Dashboard = () => {
               disabled={!isGainEnabled}
               sx={{
                 height: "100%",
-                minHeight: "150px",
+                minHeight: "120px",
                 "& .MuiSlider-rail": {
                   width: 6,
                   opacity: 1,

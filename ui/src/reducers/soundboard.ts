@@ -1,6 +1,8 @@
 import { createAsyncThunk, createSlice, type PayloadAction } from "@reduxjs/toolkit";
+import { DEMO_SOUNDS } from "../data/demoData";
 import type { ThunkExtra } from "../store/types";
 import type { KeyBinding, PlaybackDeviceInfo, SoundItem } from "../types/models";
+import { enterDemoMode, logoutUser } from "./auth";
 
 export interface SoundboardState {
   sounds: SoundItem[];
@@ -76,6 +78,20 @@ const soundboardSlice = createSlice({
       })
       .addCase(unregisterSoundKeybinding.fulfilled, (state, action) => {
         delete state.keyMap[action.payload];
+      })
+      .addCase(enterDemoMode, (state) => {
+        state.sounds = DEMO_SOUNDS.map((s) => ({ ...s }));
+        if (state.devices.length === 0) {
+          state.devices = [
+            { deviceId: "default", label: "System Default Output" },
+            { deviceId: "demo-vb-cable", label: "CABLE Input (VB-Audio Virtual Cable)" },
+          ];
+          state.playbackDevice = "default";
+        }
+      })
+      .addCase(logoutUser, (state) => {
+        state.sounds = [];
+        state.keyMap = {};
       });
   },
 });

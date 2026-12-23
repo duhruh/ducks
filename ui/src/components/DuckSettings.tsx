@@ -83,6 +83,13 @@ const fieldSx = {
   "& .MuiInputLabel-root": {
     color: "#94a3b8",
   },
+  "& .MuiInputLabel-root.MuiInputLabel-shrink": {
+    backgroundColor: "#18233a",
+    padding: "0 6px",
+    marginLeft: "-4px",
+    borderRadius: "4px",
+    lineHeight: 1.2,
+  },
 };
 
 const DuckSettings = ({
@@ -355,7 +362,8 @@ const DuckSettings = ({
           sx={{
             display: "grid",
             gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" },
-            gap: 2,
+            columnGap: 2,
+            rowGap: 2.75,
           }}
         >
           <TextField
@@ -366,6 +374,7 @@ const DuckSettings = ({
             variant="outlined"
             size="small"
             fullWidth
+            InputLabelProps={{ shrink: true }}
             onChange={(e) => onSetExe(e.target.value)}
             value={settings.ducks.exe}
             sx={fieldSx}
@@ -378,6 +387,7 @@ const DuckSettings = ({
             variant="outlined"
             size="small"
             fullWidth
+            InputLabelProps={{ shrink: true }}
             onChange={(e) => onSetConfigPath(e.target.value)}
             value={settings.ducks.configPath}
             sx={fieldSx}
@@ -391,6 +401,7 @@ const DuckSettings = ({
               variant="outlined"
               size="small"
               fullWidth
+              InputLabelProps={{ shrink: true }}
               onChange={(e) => onSetAudioEndpoint(e.target.value)}
               value={settings.ducks.endpoints.audio}
               sx={fieldSx}
