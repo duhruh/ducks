@@ -1,6 +1,9 @@
 import { createAsyncThunk, createSlice, type PayloadAction } from "@reduxjs/toolkit";
+import { deepCopy } from "../core/utils";
+import { DEMO_COMMUNITY_GRAPHS } from "../data/demoData";
 import type { ThunkExtra } from "../store/types";
 import type { OwnedGraph } from "../types/models";
+import { enterDemoMode, logoutUser } from "./auth";
 
 export const listSearchGraphs = createAsyncThunk<
   OwnedGraph[],
@@ -22,12 +25,14 @@ export const favoriteSearchGraph = createAsyncThunk<
 
 export interface SearchState {
   graphs: OwnedGraph[];
+  favoriteUuids: string[];
   isLoading: boolean;
   error: string | null;
 }
 
 const initialState: SearchState = {
   graphs: [],
+  favoriteUuids: [],
   isLoading: false,
   error: null,
 };
@@ -43,6 +48,14 @@ const searchSlice = createSlice({
       state.graphs = action.payload;
       state.isLoading = false;
     },
+    toggleFavoriteUuid: (state, action: PayloadAction<string>) => {
+      const id = action.payload;
+      if (state.favoriteUuids.includes(id)) {
+        state.favoriteUuids = state.favoriteUuids.filter((u) => u !== id);
+      } else {
+        state.favoriteUuids.push(id);
+      }
+    },
   },
   extraReducers: (builder) => {
     builder
@@ -57,10 +70,32 @@ const searchSlice = createSlice({
       .addCase(listSearchGraphs.rejected, (state, action) => {
         state.isLoading = false;
         state.error = action.error.message ?? "Failed to load graphs";
+      })
+      .addCase(favoriteSearchGraph.fulfilled, (state, action) => {
+        const uuid = action.payload?.uuid;
+        if (uuid && !state.favoriteUuids.includes(uuid)) {
+          state.favoriteUuids.push(uuid);
+        }
+      })
+      .addCase(enterDemoMode, (state) => {
+        state.graphs = deepCopy(DEMO_COMMUNITY_GRAPHS);
+        state.favoriteUuids = [
+          DEMO_COMMUNITY_GRAPHS[0]?.uuid ?? "",
+          DEMO_COMMUNITY_GRAPHS[2]?.uuid ?? "",
+        ].filter(Boolean);
+        state.isLoading = false;
+        state.error = null;
+      })
+      .addCase(logoutUser, (state) => {
+        state.graphs = [];
+        state.favoriteUuids = [];
+        state.isLoading = false;
+        state.error = null;
       });
   },
 });
 
-export const { setSearchLoading, setSearchGraphs } = searchSlice.actions;
+export const { setSearchLoading, setSearchGraphs, toggleFavoriteUuid } =
+  searchSlice.actions;
 
 export default searchSlice.reducer;

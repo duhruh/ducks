@@ -1,15 +1,100 @@
-import { Box, Button, Paper } from "@mui/material";
-import { alpha, useTheme } from "@mui/material/styles";
-import { useCallback, useEffect, useRef } from "react";
+import GraphicEqRoundedIcon from "@mui/icons-material/GraphicEqRounded";
+import { Box, Button, Chip, Typography } from "@mui/material";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { sampleDemoSpectrum } from "../data/demoData";
 import type AudioService from "../services/AudioService";
 import type { SpectrumData } from "../services/AudioService";
+import { DECK_COLORS } from "../theme";
 import type { AudioDevice } from "../types/models";
 
-const DEFAULT_BINS = 128;
+const NUM_BANDS = 32;
+const NUM_SEGMENTS = 28;
+const REFLECTION_SEGMENTS = 3;
+const PEAK_HOLD_FRAMES = 22;
+const PEAK_GRAVITY = 0.008;
+const UNLIT_COLOR = "rgba(255, 255, 255, 0.055)";
+
+// Frequency tick positions along the 32 log-spaced columns
+const FREQ_LABELS: { band: number; label: string }[] = [
+  { band: 0, label: "63" },
+  { band: 2, label: "125" },
+  { band: 4, label: "250" },
+  { band: 7, label: "500" },
+  { band: 12, label: "1k" },
+  { band: 17, label: "2k" },
+  { band: 22, label: "4k" },
+  { band: 27, label: "8k" },
+  { band: 31, label: "18k" },
+];
+
+function getSegmentColor(segIndex: number, total: number): string {
+  const ratio = (segIndex + 1) / total;
+  if (ratio <= 0.5) return DECK_COLORS.ledGreen;
+  if (ratio <= 0.65) return DECK_COLORS.ledLime;
+  if (ratio <= 0.78) return DECK_COLORS.yellow;
+  if (ratio <= 0.9) return DECK_COLORS.ledOrange;
+  return DECK_COLORS.ledRed;
+}
+
+function getSegmentGlow(segIndex: number, total: number): string {
+  const ratio = (segIndex + 1) / total;
+  if (ratio <= 0.5) return "rgba(0, 230, 57, 0.28)";
+  if (ratio <= 0.65) return "rgba(163, 230, 53, 0.28)";
+  if (ratio <= 0.78) return "rgba(255, 212, 59, 0.36)";
+  if (ratio <= 0.9) return "rgba(255, 123, 0, 0.42)";
+  return "rgba(255, 23, 68, 0.52)";
+}
+
+/**
+ * Maps an arbitrary FFT magnitude array (e.g. 512 bins from gRPC)
+ * into 32 logarithmic buckets spanning ~63 Hz to 18 kHz.
+ */
+function resampleToLogBands(raw: number[], targetCount: number, sampleRate: number): number[] {
+  const result = new Array<number>(targetCount).fill(0);
+  const len = raw.length;
+  if (len === 0) {
+    return result;
+  }
+
+  const minFreq = 63;
+  const maxFreq = Math.min(18000, sampleRate / 2);
+  const nyquist = sampleRate / 2;
+  const logMin = Math.log10(minFreq);
+  const logMax = Math.log10(maxFreq);
+
+  for (let i = 0; i < targetCount; i++) {
+    const f0 = Math.pow(10, logMin + (logMax - logMin) * (i / targetCount));
+    const f1 = Math.pow(10, logMin + (logMax - logMin) * ((i + 1) / targetCount));
+    const b0 = Math.max(0, Math.min(len - 1, Math.floor((f0 / nyquist) * len)));
+    const b1 = Math.max(b0, Math.min(len - 1, Math.ceil((f1 / nyquist) * len)));
+
+    let peak = 0;
+    let sum = 0;
+    let count = 0;
+    for (let b = b0; b <= b1; b++) {
+      const v = Math.max(0, raw[b] ?? 0);
+      if (v > peak) peak = v;
+      sum += v;
+      count++;
+    }
+    const avg = count > 0 ? sum / count : 0;
+    // Blend peak and average so transients pop without losing musical body
+    result[i] = Math.max(0, Math.min(1, peak * 0.6 + avg * 0.4));
+  }
+
+  return result;
+}
+
+function levelToDbString(level: number): string {
+  if (level <= 0.004) return "-inf dB";
+  const db = 20 * Math.log10(Math.min(1, level));
+  return `${db >= 0 ? "0.0" : db.toFixed(1)} dB`;
+}
 
 export interface SpectrumAnalyzerProps {
   audio: AudioService;
   isRunning: boolean;
+  isDemo?: boolean;
   currentAudioDevice?: AudioDevice;
   debug?: boolean;
 }
@@ -17,25 +102,49 @@ export interface SpectrumAnalyzerProps {
 const SpectrumAnalyzer = ({
   audio,
   isRunning,
+  isDemo = false,
+  currentAudioDevice,
   debug = false,
 }: SpectrumAnalyzerProps) => {
-  const theme = useTheme();
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const dataRef = useRef<number[]>(new Array(DEFAULT_BINS).fill(0));
-  const rafRef = useRef<number | null>(null);
+  const [demoSignalOn, setDemoSignalOn] = useState<boolean>(isDemo);
+  const [peakDbText, setPeakDbText] = useState<string>("-inf dB");
 
-  const drawFrame = useCallback(() => {
+  useEffect(() => {
+    setDemoSignalOn(isDemo);
+  }, [isDemo]);
+
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const bandsRef = useRef<number[]>(new Array(NUM_BANDS).fill(0));
+  const targetRef = useRef<number[]>(new Array(NUM_BANDS).fill(0));
+  const peakRef = useRef<number[]>(new Array(NUM_BANDS).fill(0));
+  const peakHoldRef = useRef<number[]>(new Array(NUM_BANDS).fill(0));
+  const peakVelRef = useRef<number[]>(new Array(NUM_BANDS).fill(0));
+  const lastDbUpdateRef = useRef<number>(0);
+  const rafRef = useRef<number | null>(null);
+  const hasLiveFrameRef = useRef<boolean>(false);
+
+  const sampleRate = currentAudioDevice?.sampleRate || 48000;
+  const shouldAnimateDemo = demoSignalOn;
+
+  const shouldAnimateDemoRef = useRef(shouldAnimateDemo);
+  shouldAnimateDemoRef.current = shouldAnimateDemo;
+  const isRunningRef = useRef(isRunning);
+  isRunningRef.current = isRunning;
+
+  const drawFrame = useCallback((nowMs: number) => {
     const canvas = canvasRef.current;
     if (!canvas) {
       return;
     }
 
     const dpr = window.devicePixelRatio || 1;
-    const width = canvas.clientWidth || 600;
-    const height = canvas.clientHeight || 150;
-    if (canvas.width !== Math.floor(width * dpr) || canvas.height !== Math.floor(height * dpr)) {
-      canvas.width = Math.floor(width * dpr);
-      canvas.height = Math.floor(height * dpr);
+    const width = canvas.clientWidth || 720;
+    const height = canvas.clientHeight || 220;
+    const targetW = Math.floor(width * dpr);
+    const targetH = Math.floor(height * dpr);
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
     }
 
     const ctx = canvas.getContext("2d");
@@ -43,70 +152,167 @@ const SpectrumAnalyzer = ({
       return;
     }
 
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, width, height);
-
-    const bins = dataRef.current;
-    const count = bins.length;
-    if (count === 0) {
-      return;
-    }
-
-    const gradient = ctx.createLinearGradient(0, height, 0, 0);
-    gradient.addColorStop(0, alpha(theme.palette.primary.main, 0.12));
-    gradient.addColorStop(1, alpha(theme.palette.primary.main, 0.85));
-
-    ctx.beginPath();
-    ctx.moveTo(0, height);
-    for (let i = 0; i < count; i++) {
-      const value = Math.max(0, Math.min(1, bins[i] ?? 0));
-      const x = count === 1 ? width : (i / (count - 1)) * width;
-      const y = height - value * (height - 8);
-      ctx.lineTo(x, y);
-    }
-    ctx.lineTo(width, height);
-    ctx.closePath();
-    ctx.fillStyle = gradient;
-    ctx.fill();
-
-    ctx.beginPath();
-    for (let i = 0; i < count; i++) {
-      const value = Math.max(0, Math.min(1, bins[i] ?? 0));
-      const x = count === 1 ? width : (i / (count - 1)) * width;
-      const y = height - value * (height - 8);
-      if (i === 0) {
-        ctx.moveTo(x, y);
-      } else {
-        ctx.lineTo(x, y);
+    // Update target levels from demo generator when demo mode/toggle is active
+    const useDemo = shouldAnimateDemoRef.current;
+    if (useDemo) {
+      const sample = sampleDemoSpectrum(nowMs * 0.001, NUM_BANDS);
+      for (let i = 0; i < NUM_BANDS; i++) {
+        targetRef.current[i] = sample[i];
+      }
+    } else if (!isRunningRef.current || !hasLiveFrameRef.current) {
+      for (let i = 0; i < NUM_BANDS; i++) {
+        targetRef.current[i] = 0;
+      }
+    } else {
+      // Gentle decay between incoming gRPC frames
+      for (let i = 0; i < NUM_BANDS; i++) {
+        targetRef.current[i] = Math.max(0, targetRef.current[i] * 0.94);
       }
     }
-    ctx.strokeStyle = theme.palette.primary.dark;
-    ctx.lineWidth = 2;
-    ctx.stroke();
 
-    // Gentle decay between incoming gRPC spectrum frames
-    for (let i = 0; i < count; i++) {
-      dataRef.current[i] = Math.max(0, dataRef.current[i] * 0.92);
+    // Smooth ballistics & peak-hold physics
+    let frameMax = 0;
+    for (let i = 0; i < NUM_BANDS; i++) {
+      const cur = bandsRef.current[i];
+      const tgt = targetRef.current[i];
+      const next = tgt > cur ? cur + (tgt - cur) * 0.55 : cur * 0.84;
+      bandsRef.current[i] = next < 0.002 ? 0 : next;
+      if (bandsRef.current[i] > frameMax) {
+        frameMax = bandsRef.current[i];
+      }
+
+      if (bandsRef.current[i] >= peakRef.current[i]) {
+        peakRef.current[i] = bandsRef.current[i];
+        peakHoldRef.current[i] = PEAK_HOLD_FRAMES;
+        peakVelRef.current[i] = 0;
+      } else if (peakHoldRef.current[i] > 0) {
+        peakHoldRef.current[i]--;
+      } else {
+        peakVelRef.current[i] += PEAK_GRAVITY;
+        peakRef.current[i] = Math.max(
+          bandsRef.current[i],
+          peakRef.current[i] - peakVelRef.current[i]
+        );
+      }
+    }
+
+    // Throttled dB readout update (~8 fps)
+    if (nowMs - lastDbUpdateRef.current > 120) {
+      lastDbUpdateRef.current = nowMs;
+      setPeakDbText(levelToDbString(frameMax));
+    }
+
+    // Paint OLED background
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = DECK_COLORS.oled;
+    ctx.fillRect(0, 0, width, height);
+
+    const padX = 12;
+    const padTop = 10;
+    const labelAreaH = 22;
+    const reflectionGap = 3;
+    const colGap = Math.max(3, Math.floor((width - padX * 2) * 0.007));
+    const segGap = 2;
+
+    const totalBarWidth = width - padX * 2 - colGap * (NUM_BANDS - 1);
+    const colWidth = Math.max(4, totalBarWidth / NUM_BANDS);
+
+    const usableHeight = height - padTop - labelAreaH - reflectionGap;
+    const totalRows = NUM_SEGMENTS + REFLECTION_SEGMENTS;
+    const segHeight = Math.max(
+      2,
+      (usableHeight - segGap * (totalRows - 1)) / totalRows
+    );
+    const baselineY = padTop + NUM_SEGMENTS * (segHeight + segGap);
+
+    // Subtle horizontal top separator hairline inside OLED viewport
+    ctx.fillStyle = "rgba(148, 163, 184, 0.08)";
+    ctx.fillRect(padX, padTop - 4, width - padX * 2, 1);
+
+    for (let col = 0; col < NUM_BANDS; col++) {
+      const x = padX + col * (colWidth + colGap);
+      const level = bandsRef.current[col];
+      const litCount = Math.round(level * NUM_SEGMENTS);
+      const peakVal = peakRef.current[col];
+      const peakSeg = peakVal > 0.02 ? Math.min(NUM_SEGMENTS - 1, Math.round(peakVal * (NUM_SEGMENTS - 1))) : -1;
+
+      // Draw all discrete LED segments bottom-to-top
+      for (let seg = 0; seg < NUM_SEGMENTS; seg++) {
+        const y = baselineY - (seg + 1) * segHeight - seg * segGap;
+        const isLit = seg < litCount;
+        const isPeak = seg === peakSeg && peakVal > 0.02;
+
+        if (isLit || isPeak) {
+          const color = getSegmentColor(seg, NUM_SEGMENTS);
+          ctx.fillStyle = color;
+          if (seg >= Math.floor(NUM_SEGMENTS * 0.65) || isPeak) {
+            ctx.shadowColor = getSegmentGlow(seg, NUM_SEGMENTS);
+            ctx.shadowBlur = isPeak ? 8 : 5;
+          } else {
+            ctx.shadowBlur = 0;
+          }
+          ctx.fillRect(x, y, colWidth, segHeight);
+          ctx.shadowBlur = 0;
+        } else {
+          ctx.fillStyle = UNLIT_COLOR;
+          ctx.fillRect(x, y, colWidth, segHeight);
+        }
+      }
+
+      // Draw 3-segment faded mirror reflection underneath baseline
+      const reflectionAlphas = [0.24, 0.12, 0.05];
+      for (let r = 0; r < REFLECTION_SEGMENTS; r++) {
+        const y = baselineY + reflectionGap + r * (segHeight + segGap);
+        if (r < litCount) {
+          ctx.globalAlpha = reflectionAlphas[r] ?? 0.05;
+          ctx.fillStyle = getSegmentColor(Math.min(r, NUM_SEGMENTS - 1), NUM_SEGMENTS);
+          ctx.fillRect(x, y, colWidth, segHeight);
+          ctx.globalAlpha = 1;
+        }
+      }
+    }
+
+    // Draw crisp bottom frequency labels
+    ctx.font = '600 10px "JetBrains Mono", "Cascadia Code", Consolas, monospace';
+    ctx.fillStyle = "rgba(226, 232, 240, 0.78)";
+    ctx.textBaseline = "bottom";
+    for (const tick of FREQ_LABELS) {
+      const x = padX + tick.band * (colWidth + colGap) + colWidth / 2;
+      if (tick.band === 0) {
+        ctx.textAlign = "left";
+        ctx.fillText(tick.label, padX, height - 4);
+      } else if (tick.band === NUM_BANDS - 1) {
+        ctx.textAlign = "right";
+        ctx.fillText(tick.label, width - padX, height - 4);
+      } else {
+        ctx.textAlign = "center";
+        ctx.fillText(tick.label, x, height - 4);
+      }
     }
 
     rafRef.current = window.requestAnimationFrame(drawFrame);
-  }, [theme]);
+  }, []);
 
   const startStream = useCallback(() => {
     audio.registerStreamCallbacks({
       onData: (payload: SpectrumData) => {
         if (payload?.data && payload.data.length > 0) {
-          dataRef.current = payload.data.slice();
+          hasLiveFrameRef.current = true;
+          const mapped = resampleToLogBands(payload.data, NUM_BANDS, sampleRate);
+          for (let i = 0; i < NUM_BANDS; i++) {
+            targetRef.current[i] = Math.max(targetRef.current[i] * 0.5, mapped[i]);
+          }
         }
       },
     });
     if (isRunning) {
       audio.SpectrumAnalyser();
     }
-  }, [audio, isRunning]);
+  }, [audio, isRunning, sampleRate]);
 
   const stopStream = useCallback(() => {
     audio.SpectrumAnalyserStop();
+    hasLiveFrameRef.current = false;
   }, [audio]);
 
   useEffect(() => {
@@ -122,25 +328,179 @@ const SpectrumAnalyzer = ({
     };
   }, [startStream, stopStream, drawFrame]);
 
+  const badgeMode = isRunning && !demoSignalOn ? "LIVE" : shouldAnimateDemo ? "DEMO" : "IDLE";
+  const badgeColor =
+    badgeMode === "LIVE"
+      ? DECK_COLORS.ledGreen
+      : badgeMode === "DEMO"
+      ? DECK_COLORS.yellow
+      : "#64748b";
+
   return (
     <Box data-testid="spectrum" sx={{ width: "100%" }}>
       {debug && (
         <Box sx={{ display: "flex", gap: 1, mb: 1 }}>
-          <Button size="small" onClick={stopStream}>
+          <Button size="small" variant="outlined" onClick={stopStream}>
             Stop
           </Button>
-          <Button size="small" onClick={startStream}>
+          <Button size="small" variant="outlined" onClick={startStream}>
             Start
           </Button>
         </Box>
       )}
-      <Paper sx={{ height: "150px", width: "100%", overflow: "hidden" }}>
-        <canvas
-          ref={canvasRef}
-          style={{ width: "100%", height: "100%", display: "block" }}
-          aria-label="Audio spectrum analyzer"
-        />
-      </Paper>
+      <Box
+        sx={{
+          backgroundColor: DECK_COLORS.shell,
+          border: "1px solid rgba(148, 163, 184, 0.16)",
+          borderRadius: "14px",
+          overflow: "hidden",
+          boxShadow: "0 10px 28px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255,255,255,0.03)",
+        }}
+      >
+        <Box
+          sx={{
+            height: "38px",
+            px: 2,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            borderBottom: "1px solid rgba(148, 163, 184, 0.1)",
+            background:
+              "linear-gradient(180deg, rgba(24, 35, 58, 0.65) 0%, rgba(12, 19, 34, 0.9) 100%)",
+          }}
+        >
+          <Box sx={{ display: "flex", alignItems: "center", gap: 1.25 }}>
+            <Box
+              sx={{
+                width: "7px",
+                height: "7px",
+                borderRadius: "50%",
+                backgroundColor: badgeColor,
+                boxShadow:
+                  badgeMode === "IDLE" ? "none" : `0 0 8px ${badgeColor}`,
+              }}
+            />
+            <Typography
+              className="font-mono"
+              sx={{
+                fontSize: "0.7rem",
+                fontWeight: 700,
+                letterSpacing: "0.12em",
+                color: "#cbd5e1",
+              }}
+            >
+              SPECTRUM ANALYZER
+            </Typography>
+            <Chip
+              size="small"
+              label={badgeMode}
+              sx={{
+                height: "20px",
+                fontSize: "0.62rem",
+                fontWeight: 800,
+                letterSpacing: "0.08em",
+                color: badgeColor,
+                backgroundColor:
+                  badgeMode === "LIVE"
+                    ? "rgba(0, 230, 57, 0.12)"
+                    : badgeMode === "DEMO"
+                    ? "rgba(255, 212, 59, 0.12)"
+                    : "rgba(100, 116, 139, 0.14)",
+                border: `1px solid ${badgeColor}44`,
+              }}
+            />
+          </Box>
+
+          <Box sx={{ display: "flex", alignItems: "center", gap: 1.25 }}>
+            <Box
+              sx={{
+                display: "flex",
+                alignItems: "center",
+                gap: 0.75,
+                px: 1,
+                py: 0.25,
+                borderRadius: "6px",
+                backgroundColor: "rgba(5, 8, 13, 0.75)",
+                border: "1px solid rgba(148, 163, 184, 0.14)",
+              }}
+            >
+              <Typography
+                className="font-mono"
+                sx={{ fontSize: "0.62rem", color: "#64748b", fontWeight: 600 }}
+              >
+                PEAK
+              </Typography>
+              <Typography
+                className="font-mono"
+                sx={{
+                  fontSize: "0.68rem",
+                  color: badgeMode === "IDLE" ? "#94a3b8" : DECK_COLORS.yellowLight,
+                  fontWeight: 700,
+                  minWidth: "52px",
+                  textAlign: "right",
+                }}
+              >
+                {peakDbText}
+              </Typography>
+            </Box>
+
+            <Chip
+              size="small"
+              label={`${(sampleRate / 1000).toFixed(1)} kHz`}
+              variant="outlined"
+              sx={{
+                height: "22px",
+                fontSize: "0.65rem",
+                fontFamily: '"JetBrains Mono", Consolas, monospace',
+                color: "#94a3b8",
+                borderColor: "rgba(148, 163, 184, 0.2)",
+              }}
+            />
+
+            <Chip
+              size="small"
+              clickable
+              icon={
+                <GraphicEqRoundedIcon
+                  sx={{
+                    fontSize: "14px !important",
+                    color: `${
+                      shouldAnimateDemo ? DECK_COLORS.shell : "#94a3b8"
+                    } !important`,
+                  }}
+                />
+              }
+              label="Demo Signal"
+              onClick={() => setDemoSignalOn((prev) => !prev)}
+              sx={{
+                height: "22px",
+                fontSize: "0.66rem",
+                fontWeight: 700,
+                backgroundColor: shouldAnimateDemo
+                  ? DECK_COLORS.yellow
+                  : "rgba(148, 163, 184, 0.12)",
+                color: shouldAnimateDemo ? DECK_COLORS.shell : "#cbd5e1",
+                border: shouldAnimateDemo
+                  ? `1px solid ${DECK_COLORS.yellowLight}`
+                  : "1px solid rgba(148, 163, 184, 0.22)",
+                "&:hover": {
+                  backgroundColor: shouldAnimateDemo
+                    ? DECK_COLORS.yellowLight
+                    : "rgba(148, 163, 184, 0.2)",
+                },
+              }}
+            />
+          </Box>
+        </Box>
+
+        <Box sx={{ height: "220px", width: "100%", backgroundColor: DECK_COLORS.oled }}>
+          <canvas
+            ref={canvasRef}
+            style={{ width: "100%", height: "100%", display: "block" }}
+            aria-label="Audio spectrum analyzer"
+          />
+        </Box>
+      </Box>
     </Box>
   );
 };

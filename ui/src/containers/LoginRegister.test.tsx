@@ -56,6 +56,7 @@ describe("LoginRegister", () => {
         user: {},
         isLoggedIn: true,
         isOffline: false,
+        isDemo: false,
         isUpdating: false,
         error: null,
       },
@@ -113,7 +114,29 @@ describe("LoginRegister", () => {
     expect(await screen.findByTestId("dashboard")).toBeInTheDocument();
     expect(store.getState().auth.isLoggedIn).toBe(true);
     expect(store.getState().auth.isOffline).toBe(true);
+    expect(store.getState().auth.isDemo).toBe(false);
     expect(store.getState().auth.user.username).toBe("Local User");
+    expect(loginSpy).not.toHaveBeenCalled();
+  });
+
+  it("enters demo mode and navigates to dashboard without calling backend", async () => {
+    const services = configureServices({
+      auth: { endpoint: "http://localhost:8081", token: "" },
+      graph: { endpoint: "http://localhost:8081", token: "" },
+      keybindings: {},
+    });
+    const loginSpy = vi.spyOn(services.auth, "loginUser");
+    const { store } = renderLogin(undefined, services);
+
+    fireEvent.click(screen.getByTestId("demo-account-button"));
+
+    expect(await screen.findByTestId("dashboard")).toBeInTheDocument();
+    expect(store.getState().auth.isLoggedIn).toBe(true);
+    expect(store.getState().auth.isOffline).toBe(true);
+    expect(store.getState().auth.isDemo).toBe(true);
+    expect(store.getState().auth.user.username).toBe("DJ Quack");
+    expect(store.getState().dashboard.graphs.length).toBeGreaterThanOrEqual(4);
+    expect(store.getState().search.graphs.length).toBeGreaterThanOrEqual(6);
     expect(loginSpy).not.toHaveBeenCalled();
   });
 });
