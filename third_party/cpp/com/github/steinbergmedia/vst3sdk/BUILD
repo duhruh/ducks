@@ -1,5 +1,7 @@
 cc_library(
     name = "vst",
-    hdrs = glob([ "**/*.h"]),
+    hdrs = glob(["**/*.h"]),
+    includes = ["."],
     visibility = ["//visibility:public"],
 )
+

@@ -1,48 +1,50 @@
-#include <stdlib.h>
+#include "duck_juce.h"
 
-#include <juce_gui_basics/juce_gui_basics.h>
-#include <grpcpp/grpcpp.h>
-#include <grpcpp/health_check_service_interface.h>
-#include <grpcpp/ext/proto_server_reflection_plugin.h>
-
-#include "spdlog/spdlog.h"
+#include "spdlog/cfg/argv.h"
 #include "spdlog/cfg/env.h"
 #include "spdlog/cfg/helpers.h"
-#include "spdlog/cfg/argv.h"
+#include "spdlog/spdlog.h"
 
-#include "duck_juce.h"
-// #include "build.h"
-#include "ducks_server.h"
-#include "utils.h"
 #include "config.h"
+#include "utils.h"
 
 namespace ducks
 {
-
     DuckJuce::DuckJuce() : ducks(std::make_shared<Ducks>()) {}
-    DuckJuce::~DuckJuce() {}
+
+    DuckJuce::~DuckJuce() = default;
+
     const juce::String DuckJuce::getApplicationName()
     {
         return "ducks";
     }
+
     const juce::String DuckJuce::getApplicationVersion()
     {
-        return "0.0.1";
+        return "0.1.0";
     }
-    char **DuckJuce::getArguments()
+
+    void DuckJuce::buildArguments()
     {
+        argStrings.clear();
+        argPointers.clear();
 
-        auto paramsArray = DuckJuce::getCommandLineParameterArray();
-        char **argumentList = new char *[paramsArray.size() + 1];
+        auto paramsArray = getCommandLineParameterArray();
+        argStrings.reserve(static_cast<size_t>(paramsArray.size()) + 1);
+
         juce::File pathToMyExecutable = juce::File::getSpecialLocation(juce::File::SpecialLocationType::currentExecutableFile);
-        argumentList[0] = strdup(pathToMyExecutable.getFullPathName().toStdString().c_str());
+        argStrings.push_back(pathToMyExecutable.getFullPathName().toStdString());
 
-        for (int i = 0; i < paramsArray.size(); i++)
+        for (int i = 0; i < paramsArray.size(); ++i)
         {
-            argumentList[i + 1] = strdup(paramsArray[i].toStdString().c_str());
+            argStrings.push_back(paramsArray[i].toStdString());
         }
 
-        return argumentList;
+        argPointers.reserve(argStrings.size());
+        for (auto &s : argStrings)
+        {
+            argPointers.push_back(s.data());
+        }
     }
 
     void DuckJuce::initializeLookAndFeel()
@@ -50,10 +52,7 @@ namespace ducks
         auto blue = juce::Colour(25, 118, 210);
         auto alphaBlack = juce::Colour::fromFloatRGBA(0, 0, 0, 0.54f);
 
-        // juce::LookAndFeel_V4::ColourScheme scheme({0xffefefef, 0xffffffff, 0xffffffff,
-        //                                            0xffdddddd, 0xff000000, 0xffa9a9a9,
-        //                                            0xffffffff, 0xff42a2c8, 0xff000000});
-        auto darkScheme = lookAndFeel.getDarkColourScheme();                            
+        auto darkScheme = lookAndFeel.getDarkColourScheme();
         darkScheme.setUIColour(juce::LookAndFeel_V4::ColourScheme::UIColour::widgetBackground, blue);
         lookAndFeel.setColourScheme(darkScheme);
         lookAndFeel.setColour(juce::ResizableWindow::backgroundColourId, blue);
@@ -68,22 +67,39 @@ namespace ducks
         spdlog::info("Initialising...");
         UNUSED(commandLine);
 
-        // Convert juce params back to argc/argv
-        auto paramsArray = DuckJuce::getCommandLineParameterArray();
-        int argc = paramsArray.size() + 1;
-        auto argv = getArguments();
+        buildArguments();
+        const int argc = static_cast<int>(argPointers.size());
+        char **argv = argPointers.data();
 
         juce::ArgumentList list(argc, argv);
-        auto file = list.getValueForOption("--config");
-        auto config = Config::fromFile(file.toStdString());
+        const auto file = list.getValueForOption("--config").toStdString();
+
+        std::shared_ptr<Config> config;
+        if (file.empty())
+        {
+            spdlog::warn("No --config option provided; using default configuration");
+            config = std::make_shared<Config>();
+        }
+        else
+        {
+            std::string error;
+            config = Config::fromFile(file, &error);
+            if (config == nullptr)
+            {
+                spdlog::error("Failed to load config file '{0}': {1}", file, error);
+                setApplicationReturnValue(1);
+                quit();
+                return;
+            }
+        }
 
         spdlog::cfg::load_argv_levels(argc, argv);
         spdlog::cfg::load_env_levels();
         spdlog::cfg::helpers::load_levels(config->logLevel());
 
         initializeLookAndFeel();
-        // we need to make a call to start juce here so
-        // juce does all the initializtion on this thread
+
+        ducks->setUseMessageThread(true);
         ducks->setConfig(config);
         ducks->StartAndLoad(2, 2);
 
@@ -91,11 +107,16 @@ namespace ducks
         grpcThread.setConfig(config);
         grpcThread.startThread();
     }
+
     void DuckJuce::shutdown()
     {
         spdlog::info("Shutting down.");
-        ducks->shutdown();
-        ducks = nullptr;
+        grpcThread.shutdownServer();
+        if (ducks != nullptr)
+        {
+            ducks->shutdown();
+            ducks.reset();
+        }
+        juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
     }
-
 } // namespace ducks

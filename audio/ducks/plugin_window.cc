@@ -1,31 +1,71 @@
 #include "plugin_window.h"
+
 #include "spdlog/spdlog.h"
 
 namespace ducks
 {
-    PluginWindow::PluginWindow(juce::AudioProcessorGraph::Node *n, Type t, juce::OwnedArray<PluginWindow> &windowList, audio::proto::v1::audio::AudioProcessorGraph::Node &p, juce::Point<int> pos, grpc::ServerContext *c, grpc::ServerWriter<audio::proto::v1::audio::EditPluginResponse> *w)
+    void EditSession::pushUpdate(audio::proto::v1::audio::EditPluginResponse response)
+    {
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            if (cancelled)
+            {
+                return;
+            }
+            pendingUpdates.push(std::move(response));
+        }
+        cv.notify_all();
+    }
+
+    void EditSession::markClosed()
+    {
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            closed = true;
+        }
+        cv.notify_all();
+    }
+
+    void EditSession::cancel()
+    {
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            cancelled = true;
+        }
+        cv.notify_all();
+    }
+
+    PluginWindow::PluginWindow(juce::AudioProcessorGraph::Node *n,
+                               Type t,
+                               juce::OwnedArray<PluginWindow> &windowList,
+                               audio::proto::v1::audio::AudioProcessorGraph::Node protoNodeSnapshot,
+                               juce::Point<int> pos,
+                               std::shared_ptr<EditSession> s,
+                               StateSavedCallback onSaved)
         : DocumentWindow(n->getProcessor()->getName(),
                          juce::LookAndFeel::getDefaultLookAndFeel().findColour(ResizableWindow::backgroundColourId),
                          DocumentWindow::minimiseButton | DocumentWindow::closeButton),
           activeWindowList(windowList),
-          protoNode(p),
-          defaultPosition(pos),
           node(n),
           type(t),
-          writer(w),
-          context(c)
+          protoNode(std::move(protoNodeSnapshot)),
+          defaultPosition(pos),
+          session(std::move(s)),
+          onStateSaved(std::move(onSaved))
     {
         setSize(400, 300);
 
         if (auto *ui = createProcessorEditor(*node->getProcessor(), type))
+        {
             setContentOwned(ui, true);
+        }
 
 #if JUCE_IOS || JUCE_ANDROID
         auto screenBounds = juce::Desktop::getInstance().getDisplays().getTotalBounds(true).toFloat();
-        auto scaleFactor = jmin((screenBounds.getWidth() - 50) / getWidth(), (screenBounds.getHeight() - 50) / getHeight());
+        auto scaleFactor = juce::jmin((screenBounds.getWidth() - 50) / getWidth(), (screenBounds.getHeight() - 50) / getHeight());
 
         if (scaleFactor < 1.0f)
-            setSize((int)(getWidth() * scaleFactor), (int)(getHeight() * scaleFactor));
+            setSize(static_cast<int>(getWidth() * scaleFactor), static_cast<int>(getHeight() * scaleFactor));
 
         setTopLeftPosition(20, 20);
 #else
@@ -34,7 +74,6 @@ namespace ducks
 #endif
 
         node->properties.set(getOpenProp(type), true);
-
         setVisible(true);
     }
 
@@ -43,6 +82,7 @@ namespace ducks
     juce::String PluginWindow::getOpenProp(Type type) { return "uiopen_" + getTypeName(type); }
 
     float PluginWindow::getDesktopScaleFactor() const { return 1.0f; }
+
     PluginWindow::~PluginWindow()
     {
         clearContentComponent();
@@ -58,6 +98,10 @@ namespace ducks
     {
         node->properties.set(getOpenProp(type), false);
         savePluginSettings();
+        if (session != nullptr)
+        {
+            session->markClosed();
+        }
         activeWindowList.removeObject(this);
     }
 
@@ -65,28 +109,28 @@ namespace ducks
     {
         juce::MemoryBlock m;
         node->getProcessor()->getStateInformation(m);
-        auto str = m.toBase64Encoding().toStdString();
+        const auto str = m.toBase64Encoding().toStdString();
         protoNode.mutable_instance()->set_state(str);
 
-        // write out to the client
+        if (onStateSaved)
+        {
+            onStateSaved(protoNode.id(), str);
+        }
+
+        if (session == nullptr)
+        {
+            return;
+        }
+
         audio::proto::v1::audio::EditPluginResponse r;
-        audio::proto::v1::audio::Plugin p;
-        p.CopyFrom(protoNode.instance());
         r.mutable_plugin()->CopyFrom(protoNode.instance());
         r.set_nodeid(protoNode.id());
-
-        if (writer == nullptr) {
-            spdlog::error("writer is null");
-        }
-        if (context == nullptr) {
-            spdlog::error("context is null");
-        }
-        writer->Write(r);
+        session->pushUpdate(std::move(r));
     }
 
     int PluginWindow::getDesktopWindowStyleFlags() const
     {
-        int styleFlags;
+        int styleFlags = 0;
         styleFlags |= juce::ComponentPeer::windowHasCloseButton;
         return styleFlags;
     }

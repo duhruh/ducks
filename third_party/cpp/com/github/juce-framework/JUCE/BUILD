@@ -12,6 +12,14 @@ cc_juce_module(
     ],
 )
 
+cc_juce_module(
+    name = "animation",
+    module = "juce_animation",
+    deps = [
+        ":gui_basics",
+    ],
+)
+
 cc_library(
     name = "midi_data_concatenator",
     hdrs = [
@@ -30,13 +38,31 @@ cc_juce_module(
 
 cc_juce_module(
     name = "audio_devices",
+    defines = select({
+        "@platforms//os:windows": [
+            "JUCE_ASIO=1",
+            "JUCE_ASIO_USE_EXTERNAL_SDK=1",
+        ],
+        "//conditions:default": [],
+    }),
+    linkopts = select({
+        "@platforms//os:windows": [
+            "-DEFAULTLIB:Winmm.lib",
+        ],
+        "//conditions:default": [],
+    }),
     module = "juce_audio_devices",
     deps = [
         ":audio_basics",
         ":events",
         ":graphics",
         ":midi_data_concatenator",
-    ],
+    ] + select({
+        "@platforms//os:windows": [
+            "@asio//:asio",
+        ],
+        "//conditions:default": [],
+    }),
 )
 
 cc_juce_module(
@@ -48,13 +74,37 @@ cc_juce_module(
 )
 
 cc_juce_module(
+    name = "audio_processors_headless",
+    defines = [
+        "JUCE_PLUGINHOST_VST3=1",
+        "JUCE_PLUGINHOST_VST=1",
+    ],
+    includes = [
+        "modules/juce_audio_processors_headless/format_types/VST3_SDK",
+    ],
+    module = "juce_audio_processors_headless",
+    deps = [
+        ":audio_basics",
+        ":events",
+        ":platform_defs",
+        "@vst3_sdk//:vst",
+    ],
+)
+
+cc_juce_module(
     name = "audio_processors",
+    defines = [
+        "JUCE_PLUGINHOST_VST3=1",
+        "JUCE_PLUGINHOST_VST=1",
+    ],
     module = "juce_audio_processors",
     deps = [
         ":audio_basics",
+        ":audio_processors_headless",
         ":gui_basics",
         ":gui_extra",
         ":platform_defs",
+        "@vst3_sdk//:vst",
     ],
 )
 
@@ -92,10 +142,30 @@ cc_juce_module(
 
 cc_juce_module(
     name = "core",
-    defines = ["JUCE_GLOBAL_MODULE_SETTINGS_INCLUDED=1"],
-    linkopts = [
-        "-DEFAULTLIB:ole32.lib",
+    srcs = [
+        "modules/juce_core/juce_core.cpp",
+        "modules/juce_core/juce_core_CompilationTime.cpp",
     ],
+    defines = [
+        "JUCE_GLOBAL_MODULE_SETTINGS_INCLUDED=1",
+        "JUCE_WEB_BROWSER=0",
+        "JUCE_USE_CURL=0",
+        "JUCE_DISPLAY_SPLASH_SCREEN=0",
+    ],
+    linkopts = select({
+        "@platforms//os:windows": [
+            "-DEFAULTLIB:ole32.lib",
+            "-DEFAULTLIB:Shell32.lib",
+            "-DEFAULTLIB:Shlwapi.lib",
+            "-DEFAULTLIB:Version.lib",
+            "-DEFAULTLIB:Rpcrt4.lib",
+            "-DEFAULTLIB:Wininet.lib",
+            "-DEFAULTLIB:User32.lib",
+            "-DEFAULTLIB:Advapi32.lib",
+            "-DEFAULTLIB:DbgHelp.lib",
+        ],
+        "//conditions:default": [],
+    }),
     module = "juce_core",
 )
 
@@ -148,9 +218,13 @@ cc_juce_module(
     defines = [
         "_CONSOLE=1",
     ],
-    linkopts = [
-        "-DEFAULTLIB:ws2_32.lib",
-    ],
+    linkopts = select({
+        "@platforms//os:windows": [
+            "-DEFAULTLIB:ws2_32.lib",
+            "-DEFAULTLIB:Shcore.lib",
+        ],
+        "//conditions:default": [],
+    }),
     module = "juce_events",
     deps = [
         ":core",
@@ -159,6 +233,22 @@ cc_juce_module(
 
 cc_juce_module(
     name = "graphics",
+    srcs = [
+        "modules/juce_graphics/juce_graphics.cpp",
+        "modules/juce_graphics/juce_graphics_Harfbuzz.cpp",
+        "modules/juce_graphics/juce_graphics_Sheenbidi.c",
+    ],
+    linkopts = select({
+        "@platforms//os:windows": [
+            "-DEFAULTLIB:d2d1.lib",
+            "-DEFAULTLIB:dwrite.lib",
+            "-DEFAULTLIB:dxgi.lib",
+            "-DEFAULTLIB:d3d11.lib",
+            "-DEFAULTLIB:dcomp.lib",
+            "-DEFAULTLIB:dxguid.lib",
+        ],
+        "//conditions:default": [],
+    }),
     module = "juce_graphics",
     deps = [
         ":core",
@@ -179,12 +269,28 @@ cc_library(
 
 cc_juce_module(
     name = "gui_basics",
-    linkopts = [
-        "-DEFAULTLIB:Gdi32.lib",
-        "-DEFAULTLIB:Shell32.lib",
-        "-DEFAULTLIB:OleAut32.lib",
-        "-DEFAULTLIB:Comdlg32.lib",
+    srcs = [
+        "modules/juce_gui_basics/juce_gui_basics.cpp",
+        "modules/juce_gui_basics/juce_gui_basics_2.cpp",
+        "modules/juce_gui_basics/juce_gui_basics_3.cpp",
+        "modules/juce_gui_basics/juce_gui_basics_4.cpp",
+        "modules/juce_gui_basics/juce_gui_basics_5.cpp",
     ],
+    linkopts = select({
+        "@platforms//os:windows": [
+            "-DEFAULTLIB:Gdi32.lib",
+            "-DEFAULTLIB:Shell32.lib",
+            "-DEFAULTLIB:OleAut32.lib",
+            "-DEFAULTLIB:Comdlg32.lib",
+            "-DEFAULTLIB:Comctl32.lib",
+            "-DEFAULTLIB:Imm32.lib",
+            "-DEFAULTLIB:Dwmapi.lib",
+            "-DEFAULTLIB:Vfw32.lib",
+            "-DEFAULTLIB:Shcore.lib",
+            "/MANIFEST:EMBED",
+        ],
+        "//conditions:default": [],
+    }),
     module = "juce_gui_basics",
     deps = [
         ":data_structures",

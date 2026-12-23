@@ -1,5 +1,6 @@
 cc_library(
     name = "asio",
-    hdrs = glob(["*.h"]),
-    visibility = ["//visibility:public"],  
+    hdrs = glob(["common/*.h"]),
+    includes = ["common"],
+    visibility = ["//visibility:public"],
 )

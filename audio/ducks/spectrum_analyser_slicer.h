@@ -1,15 +1,15 @@
 #ifndef DUCK_SPECTRUM_ANALYSER_SLICER_H
 #define DUCK_SPECTRUM_ANALYSER_SLICER_H
 
+#include <array>
 #include <memory>
+#include <mutex>
 
-#include <grpcpp/grpcpp.h>
 #include <juce_core/juce_core.h>
 #include <juce_dsp/juce_dsp.h>
 
-#include "audio/proto/v1/audio/audio.grpc.pb.h"
-#include "grpc_audio_streamer.h"
 #include "grpc_audio_streamable.h"
+#include "grpc_audio_streamer.h"
 
 namespace ducks
 {
@@ -17,39 +17,40 @@ namespace ducks
     {
     public:
         SpectrumAnalyserSlicer();
-        ~SpectrumAnalyserSlicer();
+        ~SpectrumAnalyserSlicer() override;
 
-        int useTimeSlice();
+        int useTimeSlice() override;
         void pushNextSampleIntoFifo(float sample) noexcept;
         void drawNextFrameOfSpectrum();
-        // juce::Value shouldRead();
 
-        void addStreamer(std::unique_ptr<GrpcAudioStreamer> s);
-        void removeAllStreamers();
-        // bool shouldRead();
+        void addStreamer(std::unique_ptr<GrpcAudioStreamer> s) override;
+        void removeAllStreamers() override;
 
-        // float* getBuffer();
+        std::array<float, 512> getScopeData() const;
 
         enum
         {
-            fftOrder = 11,           // [1]
-            fftSize = 1 << fftOrder, // [2]
-            scopeSize = 512          // [3]
+            fftOrder = 11,
+            fftSize = 1 << fftOrder,
+            scopeSize = 512,
+            fifoCapacity = fftSize * 4
         };
 
     private:
-        juce::dsp::FFT forwardFFT;                  // [4]
-        juce::dsp::WindowingFunction<float> window; // [5]
+        juce::dsp::FFT forwardFFT;
+        juce::dsp::WindowingFunction<float> window;
 
-        float fifo[fftSize];        // [6]
-        float fftData[2 * fftSize]; // [7]
-        int fifoIndex;              // [8]
-        bool nextFFTBlockReady;     // [9]
-        float scopeData[scopeSize]; // [10]
-        bool needToProcess;
+        juce::AbstractFifo abstractFifo{fifoCapacity};
+        std::array<float, fifoCapacity> fifoBuffer{};
+        std::array<float, 2 * fftSize> fftData{};
+        std::array<float, scopeSize> scopeData{};
 
+        mutable std::mutex scopeMutex;
+        std::mutex streamerMutex;
         std::unique_ptr<GrpcAudioStreamer> streamer;
+
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SpectrumAnalyserSlicer)
     };
 } // namespace ducks
+
 #endif
