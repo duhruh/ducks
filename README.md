@@ -110,11 +110,11 @@ This runs:
 
 ### Local Development
 
-- **Full stack (recommended)**: spins up the Go backend with persistent local SQLite (`.ducks-dev.db`, seeded with `dev@ducks.audio` / `ducks123` and 3 starter chains), the C++ JUCE audio engine, Vite HMR, and Electron in one supervised command with clean Ctrl-C shutdown:
+- **Full stack (recommended)**: builds the C++ JUCE audio engine and launches the Go backend with persistent local SQLite (`.ducks-dev.db`, seeded with `dev@ducks.audio` / `ducks123` and 3 starter chains), Vite HMR, and Electron in one supervised command with clean Ctrl-C shutdown. The built audio engine binary and config paths are pre-filled in **Settings -> Engine & Logs** so you can Start, Stop, Restart, and view live engine logs inside the app:
   ```powershell
   bazel run //:dev
   ```
-  If `audio/ducks.toml` exists in the workspace, `//:dev` loads it automatically; otherwise it falls back to `audio/ducks.example.toml`.
+  If `audio/ducks.toml` exists in the workspace, `//:dev` uses it automatically; otherwise it falls back to `audio/ducks.example.toml`.
 - **Audio engine only**: copy `audio/ducks.example.toml` to `audio/ducks.toml`, edit plugin paths, and run:
   ```powershell
   .\bazel-bin\audio\ducks\main.exe --config audio\ducks.toml

@@ -110,7 +110,7 @@ namespace ducks
             error.clear();
             EXPECT_TRUE(d.DeleteNode("g1", *n1, &error));
             const auto graphs = d.ListGraphs();
-            ASSERT_TRUE(graphs.contains("g1"));
+            ASSERT_EQ(graphs.count("g1"), 1u);
             EXPECT_EQ(graphs.at("g1").nodes_size(), 0);
         }
 

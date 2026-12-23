@@ -15,7 +15,6 @@ const electronCli = "node_modules/electron/cli.js";
 const backendHost = "127.0.0.1";
 const backendGrpcPort = 8080;
 const backendHttpPort = 8081;
-const audioPort = 50051;
 const viteUrl = "http://127.0.0.1:5173";
 
 const log = (tag, color) => (msg) => {
@@ -83,7 +82,6 @@ function createRuntimeBackendConfig(templatePath, sqlitePath) {
 }
 
 let backendProc = null;
-let audioProc = null;
 let viteProc = null;
 let electronProc = null;
 let tempBackendConfig = null;
@@ -97,7 +95,6 @@ function shutdown(exitCode = 0) {
   stackLogger("Shutting down full stack...");
   killProcessTree(electronProc);
   killProcessTree(viteProc);
-  killProcessTree(audioProc);
   killProcessTree(backendProc);
   if (tempBackendConfig && fs.existsSync(tempBackendConfig)) {
     try {
@@ -139,7 +136,7 @@ async function main() {
   try {
     tempBackendConfig = createRuntimeBackendConfig(backendTemplate, sqlitePath);
 
-    stackLogger("1/4 Starting Go backend with persistent SQLite and seed data...");
+    stackLogger("1/3 Starting Go backend with persistent SQLite and seed data...");
     const backendLogger = log("backend", chalk.cyan);
     backendProc = launchBinary(
       backendBin,
@@ -158,26 +155,7 @@ async function main() {
     await waitOn({ resources: [`tcp:${backendHost}:${backendHttpPort}`] });
     stackLogger(`Backend ready at http://${backendHost}:${backendHttpPort} (gRPC :${backendGrpcPort})`);
 
-    stackLogger("2/4 Starting C++ JUCE audio engine...");
-    const audioLogger = log("audio", chalk.magenta);
-    audioProc = launchBinary(
-      audioBin,
-      ["--config", audioConfig],
-      {
-        stdout: audioLogger,
-        stderr: audioLogger,
-        close: (code) => {
-          if (!shuttingDown) {
-            audioLogger(`exited unexpectedly with code ${code}`);
-            shutdown(typeof code === "number" ? code : 1);
-          }
-        },
-      }
-    );
-    await waitOn({ resources: [`tcp:${backendHost}:${audioPort}`] });
-    stackLogger(`Audio engine ready at ${backendHost}:${audioPort}`);
-
-    stackLogger("3/4 Starting Vite dev server...");
+    stackLogger("2/3 Starting Vite dev server...");
     const viteLogger = log("vite", chalk.red);
     viteProc = launcher(
       viteBin,
@@ -196,15 +174,17 @@ async function main() {
     await waitOn({ resources: [viteUrl] });
     stackLogger(`Vite ready at ${viteUrl}`);
 
-    stackLogger("4/4 Launching Electron desktop app...");
+    stackLogger("3/3 Launching Electron desktop app...");
     const electronLogger = log("electron", chalk.blue);
     const directElectronBin = resolveFromRunfiles(process.env.ELECTRON_BIN);
     const electronEnv = {
       ...process.env,
       VITE_DEV_SERVER_URL: viteUrl,
-      VITE_DUCKS_URL: `${backendHost}:${audioPort}`,
+      VITE_DUCKS_URL: `${backendHost}:50051`,
       VITE_AUTH_URL: `http://${backendHost}:${backendHttpPort}`,
       VITE_GRAPH_URL: `http://${backendHost}:${backendHttpPort}`,
+      DUCKS_AUDIO_EXE: audioBin,
+      DUCKS_AUDIO_CONFIG: audioConfig,
     };
 
     let version = "unknown";
@@ -227,7 +207,7 @@ Ducks Full-Stack Dev Environment Ready
     UI (Vite):    ${viteUrl}
     Backend HTTP: http://${backendHost}:${backendHttpPort}
     Backend gRPC: ${backendHost}:${backendGrpcPort}
-    Audio Engine: ${backendHost}:${audioPort}
+    Audio Binary: ${audioBin} (start/stop & view logs in Settings -> Engine & Logs)
     Audio Config: ${audioConfig}
     SQLite DB:    ${sqlitePath}
     Seeded Login: dev@ducks.audio / ducks123

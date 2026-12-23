@@ -12,6 +12,7 @@ import {
   toggleDucksIsStarted,
 } from "../reducers/ducks";
 import { listPlugins } from "../reducers/plugins";
+import { setConfigPath, setExePath } from "../reducers/settings";
 import { services } from "../store";
 import {
   selectAuth,
@@ -43,7 +44,30 @@ const Root = () => {
   const settings = useSelector(selectSettings, shallowEqual);
   const dispatch = useAppDispatch();
 
-  // Auto-connect to an already-running external audio engine (e.g. `bazel run //:dev`).
+  // Pre-fill the freshly built audio engine path and config when launched via `bazel run //:dev`.
+  useEffect(() => {
+    const getDefaults = window.ducksApi?.process?.getDefaults;
+    if (typeof getDefaults !== "function") {
+      return;
+    }
+    const { exe, configPath } = getDefaults();
+    if (exe) {
+      dispatch(setExePath(exe));
+    }
+    if (configPath) {
+      dispatch(setConfigPath(configPath));
+    }
+    if (exe || configPath) {
+      services.processRunner.setExecConfig(
+        exe || settings.ducks.exe,
+        configPath || settings.ducks.configPath
+      );
+    }
+    // Intentionally run once on mount so user edits in Settings are not overwritten.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dispatch]);
+
+  // Auto-connect to an already-running external audio engine if one is listening.
   useEffect(() => {
     if (!window.ducksApi || ducks.isRunning) {
       return;
