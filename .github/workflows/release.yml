@@ -22,12 +22,17 @@ permissions:
   contents: write
   pull-requests: read
 
+env:
+  MSYS_NO_PATHCONV: "1"
+  MSYS2_ARG_CONV_EXCL: "*"
+
 jobs:
   changes:
     name: Detect Changed Files
     runs-on: ubuntu-latest
     outputs:
       backend_changed: ${{ steps.filter.outputs.backend_changed }}
+      ui_changed: ${{ steps.filter.outputs.ui_changed }}
       desktop_changed: ${{ steps.filter.outputs.desktop_changed }}
     steps:
       - name: Classify changed files
@@ -37,8 +42,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           if [[ "${{ github.ref }}" == refs/tags/v* || "${{ github.event_name }}" == "workflow_dispatch" ]]; then
-            echo "Release tag or manual dispatch — running full build and release."
+            echo "Release tag or manual dispatch — running all jobs."
             echo "backend_changed=true" >> "$GITHUB_OUTPUT"
+            echo "ui_changed=true" >> "$GITHUB_OUTPUT"
             echo "desktop_changed=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -51,6 +57,7 @@ jobs:
             if [[ -z "$BEFORE" || "$BEFORE" == "0000000000000000000000000000000000000000" ]]; then
               echo "Push has no valid base SHA — failing closed and running all jobs."
               echo "backend_changed=true" >> "$GITHUB_OUTPUT"
+              echo "ui_changed=true" >> "$GITHUB_OUTPUT"
               echo "desktop_changed=true" >> "$GITHUB_OUTPUT"
               exit 0
             fi
@@ -59,12 +66,14 @@ jobs:
             if [[ -z "$FILE_COUNT" || "$FILE_COUNT" -ge 300 ]]; then
               echo "Push compare returned ${FILE_COUNT:-unknown} files (may be truncated) — failing closed."
               echo "backend_changed=true" >> "$GITHUB_OUTPUT"
+              echo "ui_changed=true" >> "$GITHUB_OUTPUT"
               echo "desktop_changed=true" >> "$GITHUB_OUTPUT"
               exit 0
             fi
             FILES="$(printf '%s' "$COMPARE_JSON" | jq -r '.files[]? | .filename, (.previous_filename // empty)')"
           else
             echo "backend_changed=true" >> "$GITHUB_OUTPUT"
+            echo "ui_changed=true" >> "$GITHUB_OUTPUT"
             echo "desktop_changed=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -72,6 +81,7 @@ jobs:
           if [[ -z "$FILES" ]]; then
             echo "No changed files returned — failing closed and running all jobs."
             echo "backend_changed=true" >> "$GITHUB_OUTPUT"
+            echo "ui_changed=true" >> "$GITHUB_OUTPUT"
             echo "desktop_changed=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -83,24 +93,67 @@ jobs:
           if [[ -z "$RELEVANT" ]]; then
             echo "Docs/Markdown-only change detected — skipping Bazel builds."
             echo "backend_changed=false" >> "$GITHUB_OUTPUT"
+            echo "ui_changed=false" >> "$GITHUB_OUTPUT"
             echo "desktop_changed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
           BACKEND_FILES="$(printf '%s\n' "$RELEVANT" | grep -E '^(backend/|go\.mod$|go\.sum$|MODULE\.bazel|\.bazel|\.github/workflows/)' || true)"
-          DESKTOP_FILES="$(printf '%s\n' "$RELEVANT" | grep -E '^(audio/|ui/|third_party/|bazel/|tools/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|MODULE\.bazel|\.bazel|\.github/workflows/)' || true)"
+          UI_FILES="$(printf '%s\n' "$RELEVANT" | grep -E '^(ui/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|MODULE\.bazel|\.bazel|\.github/workflows/)' || true)"
+          DESKTOP_FILES="$(printf '%s\n' "$RELEVANT" | grep -E '^(audio/|third_party/|ui/electron/|ui/public/|ui/package\.json$|ui/BUILD$|bazel/|tools/|package\.json$|pnpm-lock\.yaml$|MODULE\.bazel|\.bazel|\.github/workflows/)' || true)"
 
-          if [[ -n "$BACKEND_FILES" ]]; then
-            echo "backend_changed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "backend_changed=false" >> "$GITHUB_OUTPUT"
-          fi
+          [[ -n "$BACKEND_FILES" ]] && echo "backend_changed=true" >> "$GITHUB_OUTPUT" || echo "backend_changed=false" >> "$GITHUB_OUTPUT"
+          [[ -n "$UI_FILES" ]] && echo "ui_changed=true" >> "$GITHUB_OUTPUT" || echo "ui_changed=false" >> "$GITHUB_OUTPUT"
+          [[ -n "$DESKTOP_FILES" ]] && echo "desktop_changed=true" >> "$GITHUB_OUTPUT" || echo "desktop_changed=false" >> "$GITHUB_OUTPUT"
 
-          if [[ -n "$DESKTOP_FILES" ]]; then
-            echo "desktop_changed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "desktop_changed=false" >> "$GITHUB_OUTPUT"
-          fi
+  ui-checks:
+    name: UI Checks (lint, typecheck, test, build)
+    needs: changes
+    if: needs.changes.outputs.ui_changed == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Bazelisk
+        uses: bazelbuild/setup-bazelisk@v3
+
+      - name: Configure Bazel cache
+        shell: bash
+        run: |
+          mkdir -p "$HOME/.cache/bazel-rc" "$HOME/.cache/bazel-dc"
+          cat > "$HOME/.bazelrc" <<EOF
+          common --repository_cache=$HOME/.cache/bazel-rc
+          common --disk_cache=$HOME/.cache/bazel-dc
+          EOF
+
+      - name: Cache Bazel repository cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/bazel-rc
+            ~/.cache/bazelisk
+          key: bazel-rc-v3-ui-Linux-${{ hashFiles('MODULE.bazel', 'MODULE.bazel.lock', 'pnpm-lock.yaml', 'ui/package.json', '.bazelversion', '.bazelrc') }}
+          restore-keys: |
+            bazel-rc-v3-ui-Linux-
+          save-always: true
+
+      - name: Cache Bazel disk cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/bazel-dc
+          key: bazel-dc-v3-ui-Linux-${{ github.sha }}
+          restore-keys: |
+            bazel-dc-v3-ui-Linux-
+          save-always: true
+
+      - name: Run UI lint, typecheck, and tests
+        shell: bash
+        run: bazel test --build_tests_only --test_output=errors //ui:lint //ui:typecheck //ui:test
+
+      - name: Build UI web bundle
+        shell: bash
+        run: bazel build //ui:build
 
   backend:
     name: Test & Build Backend
@@ -132,20 +185,29 @@ jobs:
           echo "BAZEL_ROOT=$BAZEL_ROOT" >> "$GITHUB_ENV"
           cat "$HOME/.bazelrc"
 
-      - name: Cache Bazel
+      - name: Cache Bazel repository cache
         uses: actions/cache@v4
         with:
           path: |
             ${{ env.BAZEL_ROOT }}/rc
-            ${{ env.BAZEL_ROOT }}/dc
             ~/.cache/bazelisk
-          key: bazel-v2-backend-${{ runner.os }}-${{ hashFiles('MODULE.bazel', 'MODULE.bazel.lock', 'go.mod', 'go.sum', '.bazelversion', '.bazelrc') }}
+          key: bazel-rc-v3-backend-${{ runner.os }}-${{ hashFiles('MODULE.bazel', 'MODULE.bazel.lock', 'go.mod', 'go.sum', '.bazelversion', '.bazelrc') }}
           restore-keys: |
-            bazel-v2-backend-${{ runner.os }}-
+            bazel-rc-v3-backend-${{ runner.os }}-
+          save-always: true
+
+      - name: Cache Bazel disk cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.BAZEL_ROOT }}/dc
+          key: bazel-dc-v3-backend-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            bazel-dc-v3-backend-${{ runner.os }}-
+          save-always: true
 
       - name: Test backend
         shell: bash
-        run: bazel test --test_output=errors //backend/...
+        run: bazel test --build_tests_only --test_output=errors //backend/...
 
       - name: Build backend
         shell: bash
@@ -196,16 +258,25 @@ jobs:
           echo "BAZEL_ROOT=$BAZEL_ROOT" >> "$GITHUB_ENV"
           cat "$HOME/.bazelrc"
 
-      - name: Cache Bazel
+      - name: Cache Bazel repository cache
         uses: actions/cache@v4
         with:
           path: |
             ${{ env.BAZEL_ROOT }}/rc
-            ${{ env.BAZEL_ROOT }}/dc
             ~/.cache/bazelisk
-          key: bazel-v2-desktop-${{ runner.os }}-${{ hashFiles('MODULE.bazel', 'MODULE.bazel.lock', 'bazel/extensions.bzl', 'pnpm-lock.yaml', 'ui/package.json', '.bazelversion', '.bazelrc') }}
+          key: bazel-rc-v3-desktop-${{ runner.os }}-${{ hashFiles('MODULE.bazel', 'MODULE.bazel.lock', 'bazel/extensions.bzl', 'pnpm-lock.yaml', 'ui/package.json', '.bazelversion', '.bazelrc') }}
           restore-keys: |
-            bazel-v2-desktop-${{ runner.os }}-
+            bazel-rc-v3-desktop-${{ runner.os }}-
+          save-always: true
+
+      - name: Cache Bazel disk cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.BAZEL_ROOT }}/dc
+          key: bazel-dc-v3-desktop-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            bazel-dc-v3-desktop-${{ runner.os }}-
+          save-always: true
 
       - name: Set up .NET 8 SDK (for Velopack CLI)
         if: github.event_name != 'pull_request'
@@ -220,9 +291,9 @@ jobs:
           dotnet tool install -g vpk
           echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
 
-      - name: Test audio engine and UI
+      - name: Test audio engine
         shell: bash
-        run: bazel test --test_output=errors //audio/... //ui/...
+        run: bazel test --build_tests_only --test_output=errors //audio/...
 
       - name: Build audio engine, native addon, and desktop bundle
         shell: bash
@@ -292,7 +363,7 @@ jobs:
 
   release:
     name: Create GitHub Release
-    needs: [backend, desktop]
+    needs: [backend, ui-checks, desktop]
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/v')
     steps:
@@ -322,7 +393,7 @@ jobs:
 
   ci-gate:
     name: CI Gate
-    needs: [changes, backend, desktop]
+    needs: [changes, backend, ui-checks, desktop]
     runs-on: ubuntu-latest
     if: always()
     steps:
@@ -335,10 +406,16 @@ jobs:
           fi
 
           BACKEND_CHANGED="${{ needs.changes.outputs.backend_changed }}"
+          UI_CHANGED="${{ needs.changes.outputs.ui_changed }}"
           DESKTOP_CHANGED="${{ needs.changes.outputs.desktop_changed }}"
 
           if [[ "$BACKEND_CHANGED" == "true" && "${{ needs.backend.result }}" != "success" ]]; then
             echo "Backend job failed (result: ${{ needs.backend.result }})."
+            exit 1
+          fi
+
+          if [[ "$UI_CHANGED" == "true" && "${{ needs.ui-checks.result }}" != "success" ]]; then
+            echo "UI Checks job failed (result: ${{ needs.ui-checks.result }})."
             exit 1
           fi
 
@@ -347,7 +424,7 @@ jobs:
             exit 1
           fi
 
-          if [[ "$BACKEND_CHANGED" == "false" && "$DESKTOP_CHANGED" == "false" ]]; then
+          if [[ "$BACKEND_CHANGED" == "false" && "$UI_CHANGED" == "false" && "$DESKTOP_CHANGED" == "false" ]]; then
             echo "Docs/Markdown-only change detected — Bazel builds skipped."
             exit 0
           fi

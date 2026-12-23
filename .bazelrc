@@ -4,6 +4,7 @@ common --noenable_workspace
 
 build --enable_runfiles
 build --define=protobuf_allow_msvc=true
+build --define=grpc_no_xds=true
 
 build:windows --cxxopt=/utf-8
 build:windows --host_cxxopt=/utf-8
