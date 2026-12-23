@@ -1,6 +1,6 @@
 # Ducks
 
-Ducks is a modern desktop audio plugin host, visual DSP graph editor, and online chain-sharing platform. It lets you wire VST3 and legacy VST2 plugins together in a node graph, monitor live spectrum output, trigger sounds via a soundboard with native global keybindings, and share graphs with friends.
+Ducks is a modern desktop audio plugin host, visual DSP graph editor, and online chain-sharing platform. It lets you wire VST3 plugins together in a node graph, monitor live spectrum output, trigger sounds via a soundboard with native global keybindings, and share graphs with friends.
 
 Everything in this repository (C++ audio engine, Go backend, Protocol Buffers, N-API native keyboard hook, Electron + React UI, and Windows installer packaging) builds and tests with **Bazel 8 (Bzlmod)**.
 
@@ -35,8 +35,8 @@ flowchart LR
     end
 
     subgraph Audio["Audio Engine (audio/)"]
-        CppEngine["C++20 / JUCE 8.0.18-security\nVST3 + VST2 + ASIO 2.3.3"]
-        Plugins["Local Audio Plugins\n(.vst3 / .dll)"]
+        CppEngine["C++20 / JUCE 8.0.18-security\nVST3 + ASIO"]
+        Plugins["Local Audio Plugins\n(.vst3)"]
         CppEngine --> Plugins
     end
 
@@ -60,7 +60,6 @@ flowchart LR
 | `backend/` | Go 1.26 sharing and auth backend (gRPC + grpc-gateway REST + PostgreSQL) and unit tests |
 | `ui/` | Electron 35 + Vite 6 + React 18 + TypeScript 5 desktop app, Redux Toolkit 2 store, and Vitest test suite |
 | `third_party/javascript/uiohook/` | Bazel-compiled ABI-stable N-API addon wrapping `libuiohook` 1.2.2 for global hotkeys |
-| `third_party/cpp/com/github/steinbergmedia/vst3sdk/` | Vendored legacy VST2 headers (`aeffect.h`, `aeffectx.h`, `vstfxstore.h`) for `JUCE_PLUGINHOST_VST=1` |
 | `bazel/` | Bzlmod module extensions (`extensions.bzl`) and custom native addon rules (`rules.bzl`) |
 | `.github/workflows/release.yml` | Release CI workflow (builds and tests all 3 subsystems on Windows) |
 
@@ -131,9 +130,8 @@ This runs:
 
 ## Audio Plugin Formats & ASIO
 
-- **VST3 (`.vst3`)**: Enabled natively via JUCE 8 (`JUCE_PLUGINHOST_VST3=1`) with no external SDK required.
-- **VST2 (`.dll`)**: Enabled via `JUCE_PLUGINHOST_VST=1` using the vendored legacy Steinberg VST2 headers in `third_party/cpp/com/github/steinbergmedia/vst3sdk/pluginterfaces/vst2.x/` (for plugins such as ReaPlugs).
-- **ASIO**: Enabled on Windows via `JUCE_ASIO=1` and `JUCE_ASIO_USE_EXTERNAL_SDK=1` using Steinberg ASIO SDK `2.3.3` fetched by `bazel/extensions.bzl`.
+- **VST3 (`.vst3`)**: Enabled natively via JUCE 8 (`JUCE_PLUGINHOST_VST3=1`) using the MIT-licensed VST3 SDK bundled in JUCE 8, with no external SDK required.
+- **ASIO**: Enabled on Windows via `JUCE_ASIO=1` using the GPLv3-dual-licensed Steinberg ASIO headers bundled in JUCE 8, with no external SDK download required.
 
 ## Native Global Keybindings (N-API)
 
@@ -152,3 +150,7 @@ Each job runs tests, builds artifacts on `windows-latest`, and uploads the `back
 - [audio/README.md](audio/README.md) - C++ JUCE 8 audio engine, plugin scanning, gRPC API, and config reference
 - [backend/README.md](backend/README.md) - Go sharing backend, REST/gRPC API, JWT/RBAC auth, and Docker setup
 - [ui/README.md](ui/README.md) - Electron desktop app, Vite/React/RTK architecture, soundboard, and keybindings
+
+## License
+
+Ducks is licensed under the GNU Affero General Public License v3.0 (AGPLv3). See [LICENSE](LICENSE) for details.

@@ -160,7 +160,7 @@ const LoginRegister = () => {
                 variant="body1"
                 sx={{ color: "#cbd5e1", lineHeight: 1.6, maxWidth: "300px" }}
               >
-                Host VST3 and VST2 plugins, route modular audio graphs, monitor
+                Host VST3 plugins, route modular audio graphs, monitor
                 real-time LED spectrum levels, and trigger live soundboards.
               </Typography>
             </Box>
@@ -169,7 +169,7 @@ const LoginRegister = () => {
               <Chip
                 size="small"
                 icon={<TuneRoundedIcon sx={{ fontSize: "15px !important" }} />}
-                label="VST3 / VST2 Host"
+                label="VST3 Host"
                 sx={{
                   backgroundColor: "rgba(41, 121, 255, 0.14)",
                   color: "#bfdbfe",

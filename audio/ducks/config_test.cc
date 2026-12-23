@@ -18,9 +18,8 @@ namespace ducks
             EXPECT_EQ(cfg.logLevel(), "info");
             EXPECT_TRUE(cfg.pluginDirectories().empty());
             EXPECT_EQ(cfg.pluginDirectory(), "");
-            ASSERT_EQ(cfg.pluginExtensions().size(), 2u);
+            ASSERT_EQ(cfg.pluginExtensions().size(), 1u);
             EXPECT_EQ(cfg.pluginExtensions()[0], ".vst3");
-            EXPECT_EQ(cfg.pluginExtensions()[1], ".dll");
             EXPECT_EQ(cfg.pluginExtension(), ".vst3");
         }
 
@@ -55,8 +54,8 @@ level = "debug"
         {
             const std::string tomlContent = R"(
 [plugin]
-directories = ["C:\\VST3", "C:\\VST2\\ReaPlugs"]
-extensions = [".vst3", "dll", ".VST3"]
+directories = ["C:\\VST3", "C:\\VST3\\Extra"]
+extensions = [".vst3", "lv2", ".VST3"]
 )";
             std::string error;
             auto cfg = Config::fromString(tomlContent, &error);
@@ -67,12 +66,12 @@ extensions = [".vst3", "dll", ".VST3"]
             const auto dirs = cfg->pluginDirectories();
             ASSERT_EQ(dirs.size(), 2u);
             EXPECT_EQ(dirs[0], "C:\\VST3");
-            EXPECT_EQ(dirs[1], "C:\\VST2\\ReaPlugs");
+            EXPECT_EQ(dirs[1], "C:\\VST3\\Extra");
 
             const auto exts = cfg->pluginExtensions();
             ASSERT_EQ(exts.size(), 2u);
             EXPECT_EQ(exts[0], ".vst3");
-            EXPECT_EQ(exts[1], ".dll");
+            EXPECT_EQ(exts[1], ".lv2");
         }
 
         TEST(ConfigTest, MissingSectionsReturnDefaults)
@@ -83,7 +82,8 @@ extensions = [".vst3", "dll", ".VST3"]
             EXPECT_EQ(cfg->serverHost(), "0.0.0.0:50051");
             EXPECT_EQ(cfg->logLevel(), "info");
             EXPECT_TRUE(cfg->pluginDirectories().empty());
-            ASSERT_EQ(cfg->pluginExtensions().size(), 2u);
+            ASSERT_EQ(cfg->pluginExtensions().size(), 1u);
+            EXPECT_EQ(cfg->pluginExtensions()[0], ".vst3");
         }
 
         TEST(ConfigTest, CombinesMultiAndLegacyKeysWithoutDuplicates)

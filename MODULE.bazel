@@ -28,11 +28,10 @@ bazel_dep(name = "aspect_rules_js", version = "2.9.2")
 bazel_dep(name = "aspect_rules_ts", version = "3.8.5")
 bazel_dep(name = "rules_nodejs", version = "6.7.7")
 
-# Non-BCR external archives (JUCE 8, ASIO, toml11, libuiohook, N-API)
+# Non-BCR external archives (JUCE 8, toml11, libuiohook, N-API)
 ducks_deps = use_extension("//:bazel/extensions.bzl", "ducks_deps")
 use_repo(
     ducks_deps,
-    "asio",
     "electron_win_x64",
     "juce",
     "libuiohook",
@@ -41,23 +40,14 @@ use_repo(
     "toml11",
 )
 
-# Local vendored VST2 legacy headers (required for JUCE_PLUGINHOST_VST=1)
-new_local_repository = use_repo_rule("@bazel_tools//tools/build_defs/repo:local.bzl", "new_local_repository")
-
-new_local_repository(
-    name = "vst3_sdk",
-    build_file = "//:third_party/cpp/com/github/steinbergmedia/vst3sdk/BUILD",
-    path = "third_party/cpp/com/github/steinbergmedia/vst3sdk",
-)
-
 # Go dependencies (updated by Backend workstream via go.mod)
 go_deps = use_extension("@gazelle//:extensions.bzl", "go_deps")
+
 # Upstream grpc_ecosystem_grpc_gateway MODULE.bazel declares
 # github.com/bazelbuild/buildtools/v7@v7.3.1, which fails `go list -m` in
 # strict Go 1.24+ slow_correct mode due to a missing /v7 module path.
 go_deps.config(version_selection = "fast_imprecise")
 go_deps.from_file(go_mod = "//:go.mod")
-
 use_repo(
     go_deps,
     "com_github_brianvoe_gofakeit_v6",
