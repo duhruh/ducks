@@ -114,15 +114,34 @@ jobs:
       - name: Set up Bazelisk
         uses: bazelbuild/setup-bazelisk@v3
 
+      - name: Configure short Bazel root (avoid Windows MAX_PATH)
+        shell: bash
+        run: |
+          if [ -d "/d" ]; then
+            BAZEL_ROOT="D:/b"
+          else
+            BAZEL_ROOT="C:/b"
+          fi
+          mkdir -p "$BAZEL_ROOT/rc" "$BAZEL_ROOT/dc"
+          cat > "$HOME/.bazelrc" <<EOF
+          startup --output_user_root=$BAZEL_ROOT
+          startup --output_base=$BAZEL_ROOT/o
+          common --repository_cache=$BAZEL_ROOT/rc
+          common --disk_cache=$BAZEL_ROOT/dc
+          EOF
+          echo "BAZEL_ROOT=$BAZEL_ROOT" >> "$GITHUB_ENV"
+          cat "$HOME/.bazelrc"
+
       - name: Cache Bazel
         uses: actions/cache@v4
         with:
           path: |
-            ~/.cache/bazel
+            ${{ env.BAZEL_ROOT }}/rc
+            ${{ env.BAZEL_ROOT }}/dc
             ~/.cache/bazelisk
-          key: bazel-backend-${{ runner.os }}-${{ hashFiles('MODULE.bazel', 'MODULE.bazel.lock', 'go.mod', 'go.sum', '.bazelversion', '.bazelrc') }}
+          key: bazel-v2-backend-${{ runner.os }}-${{ hashFiles('MODULE.bazel', 'MODULE.bazel.lock', 'go.mod', 'go.sum', '.bazelversion', '.bazelrc') }}
           restore-keys: |
-            bazel-backend-${{ runner.os }}-
+            bazel-v2-backend-${{ runner.os }}-
 
       - name: Test backend
         shell: bash
@@ -159,15 +178,34 @@ jobs:
       - name: Set up Bazelisk
         uses: bazelbuild/setup-bazelisk@v3
 
+      - name: Configure short Bazel root (avoid Windows MAX_PATH)
+        shell: bash
+        run: |
+          if [ -d "/d" ]; then
+            BAZEL_ROOT="D:/b"
+          else
+            BAZEL_ROOT="C:/b"
+          fi
+          mkdir -p "$BAZEL_ROOT/rc" "$BAZEL_ROOT/dc"
+          cat > "$HOME/.bazelrc" <<EOF
+          startup --output_user_root=$BAZEL_ROOT
+          startup --output_base=$BAZEL_ROOT/o
+          common --repository_cache=$BAZEL_ROOT/rc
+          common --disk_cache=$BAZEL_ROOT/dc
+          EOF
+          echo "BAZEL_ROOT=$BAZEL_ROOT" >> "$GITHUB_ENV"
+          cat "$HOME/.bazelrc"
+
       - name: Cache Bazel
         uses: actions/cache@v4
         with:
           path: |
-            ~/.cache/bazel
+            ${{ env.BAZEL_ROOT }}/rc
+            ${{ env.BAZEL_ROOT }}/dc
             ~/.cache/bazelisk
-          key: bazel-desktop-${{ runner.os }}-${{ hashFiles('MODULE.bazel', 'MODULE.bazel.lock', 'bazel/extensions.bzl', 'pnpm-lock.yaml', 'ui/package.json', '.bazelversion', '.bazelrc') }}
+          key: bazel-v2-desktop-${{ runner.os }}-${{ hashFiles('MODULE.bazel', 'MODULE.bazel.lock', 'bazel/extensions.bzl', 'pnpm-lock.yaml', 'ui/package.json', '.bazelversion', '.bazelrc') }}
           restore-keys: |
-            bazel-desktop-${{ runner.os }}-
+            bazel-v2-desktop-${{ runner.os }}-
 
       - name: Set up .NET 8 SDK (for Velopack CLI)
         if: github.event_name != 'pull_request'
