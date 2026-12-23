@@ -1,13 +1,13 @@
 import { createTheme, type Theme } from "@mui/material/styles";
 
 export const DECK_COLORS = {
-  shell: "#0c1322",
-  canvas: "#121b2e",
-  panel: "#18233a",
-  panelHover: "#1e2c49",
-  oled: "#05080d",
-  border: "rgba(148, 163, 184, 0.14)",
-  borderStrong: "rgba(148, 163, 184, 0.22)",
+  shell: "#102544",
+  canvas: "#16325b",
+  panel: "#1d3f73",
+  panelHover: "#244c88",
+  oled: "#071122",
+  border: "rgba(147, 197, 253, 0.18)",
+  borderStrong: "rgba(147, 197, 253, 0.3)",
   blue: "#2979ff",
   blueLight: "#60a5fa",
   blueDark: "#1d4ed8",
@@ -20,8 +20,8 @@ export const DECK_COLORS = {
   ledOrange: "#ff7b00",
   red: "#f43f5e",
   ledRed: "#ff1744",
-  textPrimary: "#f1f5f9",
-  textSecondary: "#94a3b8",
+  textPrimary: "#f8fafc",
+  textSecondary: "#b6cbe6",
 } as const;
 
 const configureTheme = (): Theme => {
@@ -72,17 +72,18 @@ const configureTheme = (): Theme => {
     },
     typography: {
       fontFamily: [
-        "Inter",
+        '"Plus Jakarta Sans"',
         '"Segoe UI"',
         "-apple-system",
         "BlinkMacSystemFont",
-        '"Roboto"',
         "sans-serif",
       ].join(","),
-      h3: { fontWeight: 800, letterSpacing: "-0.03em" },
-      h4: { fontWeight: 700, letterSpacing: "-0.02em" },
-      h5: { fontWeight: 700, letterSpacing: "-0.015em" },
-      h6: { fontWeight: 600, letterSpacing: "-0.01em" },
+      h1: { fontFamily: '"Space Grotesk", "Plus Jakarta Sans", sans-serif', fontWeight: 700, letterSpacing: "-0.03em" },
+      h2: { fontFamily: '"Space Grotesk", "Plus Jakarta Sans", sans-serif', fontWeight: 700, letterSpacing: "-0.025em" },
+      h3: { fontFamily: '"Space Grotesk", "Plus Jakarta Sans", sans-serif', fontWeight: 700, letterSpacing: "-0.025em" },
+      h4: { fontFamily: '"Space Grotesk", "Plus Jakarta Sans", sans-serif', fontWeight: 700, letterSpacing: "-0.02em" },
+      h5: { fontFamily: '"Space Grotesk", "Plus Jakarta Sans", sans-serif', fontWeight: 700, letterSpacing: "-0.015em" },
+      h6: { fontFamily: '"Space Grotesk", "Plus Jakarta Sans", sans-serif', fontWeight: 600, letterSpacing: "-0.01em" },
       button: {
         textTransform: "none",
         fontWeight: 600,
@@ -151,7 +152,7 @@ const configureTheme = (): Theme => {
         styleOverrides: {
           root: {
             borderRadius: 10,
-            backgroundColor: "rgba(12, 19, 34, 0.45)",
+            backgroundColor: "rgba(16, 37, 68, 0.55)",
             "& .MuiOutlinedInput-notchedOutline": {
               borderColor: DECK_COLORS.borderStrong,
             },
@@ -167,16 +168,16 @@ const configureTheme = (): Theme => {
       MuiTooltip: {
         styleOverrides: {
           tooltip: {
-            backgroundColor: "#0a101d",
+            backgroundColor: "#0a1930",
             color: DECK_COLORS.textPrimary,
             border: `1px solid ${DECK_COLORS.borderStrong}`,
             borderRadius: 8,
             fontSize: "0.75rem",
             fontWeight: 500,
-            boxShadow: "0 8px 24px rgba(0, 0, 0, 0.45)",
+            boxShadow: "0 8px 24px rgba(4, 14, 30, 0.45)",
           },
           arrow: {
-            color: "#0a101d",
+            color: "#0a1930",
           },
         },
       },

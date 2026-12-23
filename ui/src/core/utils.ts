@@ -41,5 +41,8 @@ export const isWindows = (): boolean => {
 };
 
 export const toAudioUrl = (filePath: string): string => {
+  if (/^(blob:|data:|https?:\/\/|audio:\/\/)/i.test(filePath)) {
+    return filePath;
+  }
   return `audio:///?path=${encodeURIComponent(filePath)}`;
 };

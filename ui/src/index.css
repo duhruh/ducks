@@ -1,21 +1,20 @@
 html,
 body {
   height: 100%;
-  background-color: #0c1322;
-  color: #f1f5f9;
+  background-color: #102544;
+  color: #f8fafc;
 }
 
 #root {
   width: 100%;
   height: 100%;
-  background-color: #0c1322;
+  background-color: #102544;
 }
 
 body {
   margin: 0;
-  font-family: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, "Roboto",
-    "Oxygen", "Ubuntu", "Cantarell", "Fira Sans", "Droid Sans", "Helvetica Neue",
-    sans-serif;
+  font-family: "Plus Jakarta Sans", "Segoe UI", -apple-system, BlinkMacSystemFont,
+    "Roboto", sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overflow: hidden;
@@ -39,7 +38,7 @@ code,
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgba(148, 163, 184, 0.28) transparent;
+  scrollbar-color: rgba(147, 197, 253, 0.3) transparent;
 }
 
 *::-webkit-scrollbar {
@@ -52,7 +51,7 @@ code,
 }
 
 *::-webkit-scrollbar-thumb {
-  background-color: rgba(148, 163, 184, 0.24);
+  background-color: rgba(147, 197, 253, 0.28);
   border-radius: 999px;
   border: 2px solid transparent;
   background-clip: content-box;

@@ -41,10 +41,51 @@ const defaultAudioFactory: AudioFactory = (src: string) => {
   return audio;
 };
 
+const isDemoSound = (soundPath: string): boolean => soundPath.startsWith("demo://");
+
+interface ActiveDemoPlayback {
+  timerId: ReturnType<typeof setInterval>;
+  gainNode: GainNode | null;
+  stopAudio: () => void;
+}
+
+function getDemoDurationMs(soundPath: string): number {
+  const lower = soundPath.toLowerCase();
+  if (lower.includes("quack")) return 550;
+  if (lower.includes("rimshot")) return 900;
+  if (lower.includes("swoosh")) return 1000;
+  if (lower.includes("airhorn")) return 1500;
+  if (lower.includes("boom")) return 1400;
+  if (lower.includes("crowd")) return 1800;
+  return 800;
+}
+
+function getAudioContextConstructor(): (new () => AudioContext) | null {
+  if (typeof window === "undefined") {
+    return null;
+  }
+  const win = window as Window & {
+    webkitAudioContext?: new () => AudioContext;
+  };
+  return window.AudioContext ?? win.webkitAudioContext ?? null;
+}
+
+function createNoiseBuffer(ctx: AudioContext, durationSec: number): AudioBuffer {
+  const sampleCount = Math.max(1, Math.floor(ctx.sampleRate * durationSec));
+  const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < sampleCount; i++) {
+    data[i] = Math.random() * 2 - 1;
+  }
+  return buffer;
+}
+
 export class SoundboardEngine {
   private audioElements = new Map<string, AudioWithSinkId>();
   private audioSrcById = new Map<string, string>();
   private audioCleanups = new Map<string, () => void>();
+  private demoPlaybacks = new Map<string, ActiveDemoPlayback>();
+  private audioCtx: AudioContext | null = null;
   private playingIds = new Set<string>();
   private progressById = new Map<string, number>();
   private outputDeviceId = "";
@@ -83,7 +124,285 @@ export class SoundboardEngine {
     }
   }
 
+  private ensureAudioContext(): AudioContext | null {
+    const AudioCtx = getAudioContextConstructor();
+    if (!AudioCtx) {
+      return null;
+    }
+    try {
+      if (!this.audioCtx || this.audioCtx.state === "closed") {
+        this.audioCtx = new AudioCtx();
+      }
+      if (this.audioCtx.state === "suspended") {
+        void this.audioCtx.resume().catch(() => {});
+      }
+      return this.audioCtx;
+    } catch {
+      return null;
+    }
+  }
+
+  private stopDemoPlayback(uuid: string): boolean {
+    const active = this.demoPlaybacks.get(uuid);
+    if (!active) {
+      return false;
+    }
+    this.demoPlaybacks.delete(uuid);
+    clearInterval(active.timerId);
+    try {
+      active.stopAudio();
+    } catch {
+      // Ignore Web Audio teardown errors.
+    }
+    const hadPlaying = this.playingIds.delete(uuid);
+    const hadProgress = this.progressById.delete(uuid);
+    return hadPlaying || hadProgress;
+  }
+
+  private playDemoSound(sound: SoundItem): void {
+    this.stopDemoPlayback(sound.uuid);
+
+    const durationMs = getDemoDurationMs(sound.path);
+    const durationSec = durationMs / 1000;
+    const volume = clampVolume(sound.volume);
+    let gainNode: GainNode | null = null;
+    const cleanupNodes: Array<() => void> = [];
+
+    const ctx = this.ensureAudioContext();
+    if (ctx) {
+      try {
+        const now = ctx.currentTime;
+        const master = ctx.createGain();
+        master.gain.setValueAtTime(volume, now);
+        master.connect(ctx.destination);
+        gainNode = master;
+        cleanupNodes.push(() => {
+          master.disconnect();
+        });
+
+        const lower = sound.path.toLowerCase();
+        if (lower.includes("airhorn")) {
+          const freqs = [440, 554.37, 659.25];
+          const env = ctx.createGain();
+          env.gain.setValueAtTime(0.001, now);
+          env.gain.exponentialRampToValueAtTime(0.28, now + 0.03);
+          env.gain.setValueAtTime(0.26, now + 0.25);
+          env.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+          env.gain.exponentialRampToValueAtTime(0.3, now + 0.36);
+          env.gain.setValueAtTime(0.25, now + 1.05);
+          env.gain.exponentialRampToValueAtTime(0.001, now + durationSec);
+          env.connect(master);
+          for (const freq of freqs) {
+            const osc = ctx.createOscillator();
+            osc.type = "sawtooth";
+            osc.frequency.setValueAtTime(freq, now);
+            osc.frequency.linearRampToValueAtTime(freq * 1.01, now + durationSec);
+            osc.connect(env);
+            osc.start(now);
+            osc.stop(now + durationSec + 0.05);
+            cleanupNodes.push(() => {
+              osc.stop();
+              osc.disconnect();
+            });
+          }
+          cleanupNodes.push(() => env.disconnect());
+        } else if (lower.includes("quack")) {
+          const osc = ctx.createOscillator();
+          const filter = ctx.createBiquadFilter();
+          const env = ctx.createGain();
+          osc.type = "sawtooth";
+          osc.frequency.setValueAtTime(340, now);
+          osc.frequency.exponentialRampToValueAtTime(210, now + 0.22);
+          osc.frequency.setValueAtTime(360, now + 0.26);
+          osc.frequency.exponentialRampToValueAtTime(190, now + durationSec);
+          filter.type = "bandpass";
+          filter.frequency.setValueAtTime(950, now);
+          filter.frequency.exponentialRampToValueAtTime(520, now + 0.22);
+          filter.frequency.setValueAtTime(1050, now + 0.26);
+          filter.frequency.exponentialRampToValueAtTime(480, now + durationSec);
+          filter.Q.setValueAtTime(4.5, now);
+          env.gain.setValueAtTime(0.001, now);
+          env.gain.exponentialRampToValueAtTime(0.65, now + 0.03);
+          env.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+          env.gain.exponentialRampToValueAtTime(0.65, now + 0.29);
+          env.gain.exponentialRampToValueAtTime(0.001, now + durationSec);
+          osc.connect(filter);
+          filter.connect(env);
+          env.connect(master);
+          osc.start(now);
+          osc.stop(now + durationSec + 0.05);
+          cleanupNodes.push(() => {
+            osc.stop();
+            osc.disconnect();
+            filter.disconnect();
+            env.disconnect();
+          });
+        } else if (lower.includes("rimshot")) {
+          const hit = (offset: number, freq: number) => {
+            const osc = ctx.createOscillator();
+            const env = ctx.createGain();
+            osc.type = "triangle";
+            osc.frequency.setValueAtTime(freq, now + offset);
+            osc.frequency.exponentialRampToValueAtTime(freq * 0.45, now + offset + 0.14);
+            env.gain.setValueAtTime(0.001, now + offset);
+            env.gain.exponentialRampToValueAtTime(0.55, now + offset + 0.005);
+            env.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.18);
+            osc.connect(env);
+            env.connect(master);
+            osc.start(now + offset);
+            osc.stop(now + offset + 0.2);
+            cleanupNodes.push(() => {
+              osc.stop();
+              osc.disconnect();
+              env.disconnect();
+            });
+          };
+          hit(0, 260);
+          hit(0.22, 190);
+          const noise = ctx.createBufferSource();
+          noise.buffer = createNoiseBuffer(ctx, 0.45);
+          const hp = ctx.createBiquadFilter();
+          hp.type = "highpass";
+          hp.frequency.setValueAtTime(2200, now + 0.42);
+          const nEnv = ctx.createGain();
+          nEnv.gain.setValueAtTime(0.001, now + 0.42);
+          nEnv.gain.exponentialRampToValueAtTime(0.35, now + 0.43);
+          nEnv.gain.exponentialRampToValueAtTime(0.001, now + durationSec);
+          noise.connect(hp);
+          hp.connect(nEnv);
+          nEnv.connect(master);
+          noise.start(now + 0.42);
+          noise.stop(now + durationSec + 0.05);
+          cleanupNodes.push(() => {
+            noise.stop();
+            noise.disconnect();
+            hp.disconnect();
+            nEnv.disconnect();
+          });
+        } else if (lower.includes("crowd")) {
+          const noise = ctx.createBufferSource();
+          noise.buffer = createNoiseBuffer(ctx, durationSec);
+          const bp = ctx.createBiquadFilter();
+          bp.type = "bandpass";
+          bp.frequency.setValueAtTime(1100, now);
+          bp.Q.setValueAtTime(0.9, now);
+          const env = ctx.createGain();
+          env.gain.setValueAtTime(0.001, now);
+          env.gain.exponentialRampToValueAtTime(0.38, now + 0.28);
+          env.gain.setValueAtTime(0.32, now + durationSec * 0.6);
+          env.gain.exponentialRampToValueAtTime(0.001, now + durationSec);
+          noise.connect(bp);
+          bp.connect(env);
+          env.connect(master);
+          noise.start(now);
+          noise.stop(now + durationSec + 0.05);
+          cleanupNodes.push(() => {
+            noise.stop();
+            noise.disconnect();
+            bp.disconnect();
+            env.disconnect();
+          });
+        } else if (lower.includes("boom")) {
+          const osc = ctx.createOscillator();
+          const env = ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(135, now);
+          osc.frequency.exponentialRampToValueAtTime(34, now + durationSec);
+          env.gain.setValueAtTime(0.001, now);
+          env.gain.exponentialRampToValueAtTime(0.85, now + 0.015);
+          env.gain.exponentialRampToValueAtTime(0.001, now + durationSec);
+          osc.connect(env);
+          env.connect(master);
+          osc.start(now);
+          osc.stop(now + durationSec + 0.05);
+          cleanupNodes.push(() => {
+            osc.stop();
+            osc.disconnect();
+            env.disconnect();
+          });
+        } else if (lower.includes("swoosh")) {
+          const noise = ctx.createBufferSource();
+          noise.buffer = createNoiseBuffer(ctx, durationSec);
+          const bp = ctx.createBiquadFilter();
+          bp.type = "bandpass";
+          bp.frequency.setValueAtTime(220, now);
+          bp.frequency.exponentialRampToValueAtTime(3600, now + durationSec * 0.55);
+          bp.frequency.exponentialRampToValueAtTime(300, now + durationSec);
+          bp.Q.setValueAtTime(1.8, now);
+          const env = ctx.createGain();
+          env.gain.setValueAtTime(0.001, now);
+          env.gain.exponentialRampToValueAtTime(0.42, now + durationSec * 0.45);
+          env.gain.exponentialRampToValueAtTime(0.001, now + durationSec);
+          noise.connect(bp);
+          bp.connect(env);
+          env.connect(master);
+          noise.start(now);
+          noise.stop(now + durationSec + 0.05);
+          cleanupNodes.push(() => {
+            noise.stop();
+            noise.disconnect();
+            bp.disconnect();
+            env.disconnect();
+          });
+        } else {
+          const osc = ctx.createOscillator();
+          const env = ctx.createGain();
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(523.25, now);
+          osc.frequency.exponentialRampToValueAtTime(659.25, now + 0.12);
+          env.gain.setValueAtTime(0.001, now);
+          env.gain.exponentialRampToValueAtTime(0.4, now + 0.02);
+          env.gain.exponentialRampToValueAtTime(0.001, now + durationSec);
+          osc.connect(env);
+          env.connect(master);
+          osc.start(now);
+          osc.stop(now + durationSec + 0.05);
+          cleanupNodes.push(() => {
+            osc.stop();
+            osc.disconnect();
+            env.disconnect();
+          });
+        }
+      } catch {
+        // Ignore synthesis failures and still run visual progress lifecycle.
+      }
+    }
+
+    const startedAt = Date.now();
+    this.playingIds.add(sound.uuid);
+    this.progressById.set(sound.uuid, 0);
+    this.emit();
+
+    const timerId = setInterval(() => {
+      const elapsed = Date.now() - startedAt;
+      const ratio = Math.min(1, elapsed / durationMs);
+      if (ratio >= 1) {
+        if (this.stopDemoPlayback(sound.uuid)) {
+          this.emit();
+        }
+        return;
+      }
+      this.progressById.set(sound.uuid, ratio);
+      this.emit();
+    }, 50);
+
+    this.demoPlaybacks.set(sound.uuid, {
+      timerId,
+      gainNode,
+      stopAudio: () => {
+        for (const cleanup of cleanupNodes) {
+          try {
+            cleanup();
+          } catch {
+            // Ignore node already stopped errors.
+          }
+        }
+      },
+    });
+  }
+
   private disposeAudio(uuid: string): boolean {
+    const demoChanged = this.stopDemoPlayback(uuid);
     const cleanup = this.audioCleanups.get(uuid);
     if (cleanup) {
       cleanup();
@@ -98,7 +417,7 @@ export class SoundboardEngine {
     this.audioSrcById.delete(uuid);
     const removedPlaying = this.playingIds.delete(uuid);
     const removedProgress = this.progressById.delete(uuid);
-    return removedPlaying || removedProgress;
+    return demoChanged || removedPlaying || removedProgress;
   }
 
   private ensureAudio(sound: SoundItem): AudioWithSinkId {
@@ -195,7 +514,25 @@ export class SoundboardEngine {
       }
     }
 
+    for (const uuid of Array.from(this.demoPlaybacks.keys())) {
+      if (!activeIds.has(uuid)) {
+        if (this.stopDemoPlayback(uuid)) {
+          dirty = true;
+        }
+      }
+    }
+
     for (const sound of sounds) {
+      if (isDemoSound(sound.path)) {
+        const activeDemo = this.demoPlaybacks.get(sound.uuid);
+        if (activeDemo?.gainNode && this.audioCtx) {
+          activeDemo.gainNode.gain.setValueAtTime(
+            clampVolume(sound.volume),
+            this.audioCtx.currentTime
+          );
+        }
+        continue;
+      }
       this.ensureAudio(sound);
     }
 
@@ -205,6 +542,11 @@ export class SoundboardEngine {
   };
 
   play = (sound: SoundItem): void => {
+    if (isDemoSound(sound.path)) {
+      this.playDemoSound(sound);
+      return;
+    }
+
     const el = this.ensureAudio(sound);
     el.currentTime = 0;
     el.volume = clampVolume(sound.volume);
@@ -234,6 +576,7 @@ export class SoundboardEngine {
   };
 
   stop = (uuid: string): void => {
+    const demoChanged = this.stopDemoPlayback(uuid);
     const el = this.audioElements.get(uuid);
     if (el) {
       el.pause();
@@ -241,17 +584,23 @@ export class SoundboardEngine {
     }
     const hadPlaying = this.playingIds.delete(uuid);
     const hadProgress = this.progressById.delete(uuid);
-    if (hadPlaying || hadProgress) {
+    if (demoChanged || hadPlaying || hadProgress) {
       this.emit();
     }
   };
 
   stopAll = (): void => {
+    let demoChanged = false;
+    for (const uuid of Array.from(this.demoPlaybacks.keys())) {
+      if (this.stopDemoPlayback(uuid)) {
+        demoChanged = true;
+      }
+    }
     this.audioElements.forEach((el) => {
       el.pause();
       el.currentTime = 0;
     });
-    if (this.playingIds.size > 0 || this.progressById.size > 0) {
+    if (demoChanged || this.playingIds.size > 0 || this.progressById.size > 0) {
       this.playingIds.clear();
       this.progressById.clear();
       this.emit();
@@ -259,9 +608,14 @@ export class SoundboardEngine {
   };
 
   setVolume = (uuid: string, volume: number): void => {
+    const clamped = clampVolume(volume);
+    const demo = this.demoPlaybacks.get(uuid);
+    if (demo?.gainNode && this.audioCtx) {
+      demo.gainNode.gain.setValueAtTime(clamped, this.audioCtx.currentTime);
+    }
     const el = this.audioElements.get(uuid);
     if (el) {
-      el.volume = clampVolume(volume);
+      el.volume = clamped;
     }
   };
 
@@ -324,8 +678,15 @@ export class SoundboardEngine {
       this.keyListenerCleanup();
       this.keyListenerCleanup = null;
     }
+    for (const uuid of Array.from(this.demoPlaybacks.keys())) {
+      this.stopDemoPlayback(uuid);
+    }
     for (const uuid of Array.from(this.audioElements.keys())) {
       this.disposeAudio(uuid);
+    }
+    if (this.audioCtx && this.audioCtx.state !== "closed") {
+      void this.audioCtx.close().catch(() => {});
+      this.audioCtx = null;
     }
     this.playingIds.clear();
     this.progressById.clear();

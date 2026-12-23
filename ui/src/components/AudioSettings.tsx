@@ -23,11 +23,11 @@ export interface AudioSettingsProps {
 }
 
 const selectSx = {
-  bgcolor: "#0c1322",
-  color: "#f1f5f9",
+  bgcolor: "#102544",
+  color: "#f8fafc",
   borderRadius: "8px",
   "& .MuiOutlinedInput-notchedOutline": {
-    borderColor: "rgba(148, 163, 184, 0.16)",
+    borderColor: "rgba(147, 197, 253, 0.2)",
   },
   "&:hover .MuiOutlinedInput-notchedOutline": {
     borderColor: "rgba(96, 165, 250, 0.45)",
@@ -90,8 +90,8 @@ const AudioSettings = ({
         sx={{
           p: 2.5,
           borderRadius: "12px",
-          bgcolor: "#18233a",
-          border: "1px solid rgba(148, 163, 184, 0.14)",
+          bgcolor: "#1d3f73",
+          border: "1px solid rgba(147, 197, 253, 0.18)",
           display: "flex",
           flexWrap: "wrap",
           alignItems: "center",
@@ -132,8 +132,8 @@ const AudioSettings = ({
         sx={{
           p: 2.5,
           borderRadius: "12px",
-          bgcolor: "#18233a",
-          border: "1px solid rgba(148, 163, 184, 0.14)",
+          bgcolor: "#1d3f73",
+          border: "1px solid rgba(147, 197, 253, 0.18)",
           display: "flex",
           flexDirection: "column",
           gap: 2.25,
@@ -228,8 +228,8 @@ const AudioSettings = ({
           sx={{
             p: 2.5,
             borderRadius: "12px",
-            bgcolor: "#070b12",
-            border: "1px solid rgba(96, 165, 250, 0.25)",
+            bgcolor: "#071122",
+            border: "1px solid rgba(96, 165, 250, 0.3)",
             backgroundImage: "none",
           }}
         >
@@ -273,8 +273,8 @@ const AudioSettings = ({
           sx={{
             p: 2.5,
             borderRadius: "12px",
-            bgcolor: "#070b12",
-            border: "1px solid rgba(255, 212, 59, 0.25)",
+            bgcolor: "#071122",
+            border: "1px solid rgba(255, 212, 59, 0.3)",
             backgroundImage: "none",
           }}
         >

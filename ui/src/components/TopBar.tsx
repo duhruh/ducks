@@ -114,7 +114,7 @@ const TopBar = () => {
 
   return (
     <StyledTopBar data-testid="topbar">
-      <DragRegion sx={{ justifyContent: "space-between", pl: 0, pr: 2 }}>
+      <DragRegion sx={{ justifyContent: "space-between", pl: 0, pr: 0 }}>
         <Box
           title={
             ducks.isRunning
@@ -126,23 +126,13 @@ const TopBar = () => {
           sx={{
             display: "flex",
             alignItems: "center",
-            gap: 1.1,
-            pl: "22px",
+            justifyContent: "center",
+            width: "68px",
             height: "100%",
+            flexShrink: 0,
           }}
         >
           <StyledDucksLogo active={isEngineLit} />
-          <Typography
-            sx={{
-              fontWeight: 800,
-              fontSize: "0.78rem",
-              letterSpacing: "0.16em",
-              color: isEngineLit ? "#f8fafc" : "#cbd5e1",
-              lineHeight: 1,
-            }}
-          >
-            DUCKS
-          </Typography>
         </Box>
 
         {auth.isLoggedIn && (
@@ -182,7 +172,7 @@ const TopBar = () => {
           </Box>
         )}
 
-        <Box sx={{ width: "76px" }} />
+        <Box sx={{ width: "68px", flexShrink: 0 }} />
       </DragRegion>
 
       <Box

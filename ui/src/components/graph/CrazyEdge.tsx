@@ -25,7 +25,7 @@ const CrazyEdge = memo(
     const isRunning = Boolean(data?.isRunning);
     const accentColor = isMidi ? "#22c55e" : "#ffd43b";
     const highlightColor = isMidi ? "#4ade80" : "#ffea70";
-    const cableBaseColor = hovered || selected ? "#3b4c6b" : "#22304a";
+    const cableBaseColor = hovered || selected ? "#3d69aa" : "#254a84";
 
     const [path] = getSmoothStepPath({
       sourceX,
@@ -62,7 +62,7 @@ const CrazyEdge = memo(
         <path
           d={path}
           fill="none"
-          stroke={hovered || selected ? "rgba(255, 212, 59, 0.25)" : "#070b12"}
+          stroke={hovered || selected ? "rgba(255, 212, 59, 0.25)" : "#071122"}
           strokeWidth={hovered || selected ? 10 : 8}
           strokeLinecap="round"
           strokeLinejoin="round"

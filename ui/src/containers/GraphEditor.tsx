@@ -73,7 +73,7 @@ const StyledGraphEditor = styled(Box)({
   display: "flex",
   flexDirection: "column",
   gap: "12px",
-  background: "#121b2e",
+  background: "#16325b",
   boxSizing: "border-box",
 });
 
@@ -97,30 +97,30 @@ const GraphWrapper = styled(Paper)({
   height: "100%",
   overflow: "hidden",
   position: "relative",
-  background: "#0c1322",
-  border: "1px solid rgba(148, 163, 184, 0.14)",
+  background: "#102544",
+  border: "1px solid rgba(147, 197, 253, 0.18)",
   borderRadius: "10px",
-  boxShadow: "inset 0 0 40px rgba(2, 6, 23, 0.45)",
+  boxShadow: "inset 0 0 40px rgba(4, 14, 30, 0.42)",
   backgroundImage: "none",
   "@keyframes ducksCableFlow": {
     from: { strokeDashoffset: 48 },
     to: { strokeDashoffset: 0 },
   },
   "& .react-flow__controls": {
-    background: "#18233a",
-    border: "1px solid rgba(148, 163, 184, 0.18)",
+    background: "#1d3f73",
+    border: "1px solid rgba(147, 197, 253, 0.22)",
     borderRadius: "8px",
     overflow: "hidden",
-    boxShadow: "0 6px 16px rgba(2, 6, 23, 0.5)",
+    boxShadow: "0 6px 16px rgba(4, 14, 30, 0.45)",
   },
   "& .react-flow__controls-button": {
-    background: "#18233a",
-    color: "#cbd5e1",
-    borderBottom: "1px solid rgba(148, 163, 184, 0.12)",
-    fill: "#cbd5e1",
+    background: "#1d3f73",
+    color: "#dbeafe",
+    borderBottom: "1px solid rgba(147, 197, 253, 0.14)",
+    fill: "#dbeafe",
   },
   "& .react-flow__controls-button:hover": {
-    background: "#233252",
+    background: "#244c88",
     color: "#ffd43b",
     fill: "#ffd43b",
   },
@@ -128,15 +128,15 @@ const GraphWrapper = styled(Paper)({
     borderBottom: "none",
   },
   "& .react-flow__minimap": {
-    background: "#0c1322",
-    border: "1px solid rgba(148, 163, 184, 0.18)",
+    background: "#0d203c",
+    border: "1px solid rgba(147, 197, 253, 0.22)",
     borderRadius: "8px",
     overflow: "hidden",
-    boxShadow: "0 6px 16px rgba(2, 6, 23, 0.5)",
+    boxShadow: "0 6px 16px rgba(4, 14, 30, 0.45)",
   },
   "& .react-flow__attribution": {
-    background: "rgba(7, 11, 18, 0.65)",
-    color: "#64748b",
+    background: "rgba(7, 17, 34, 0.65)",
+    color: "#8aa8ce",
     borderRadius: "4px",
   },
 });
@@ -627,6 +627,7 @@ const GraphEditor = () => {
                 onInit={setReactFlowInstance}
                 onNodesChange={onNodesChange}
                 onNodeDragStop={onNodeDragStop}
+                minZoom={0.35}
                 fitView
                 fitViewOptions={{ padding: 0.14, maxZoom: 1 }}
               >
@@ -639,7 +640,7 @@ const GraphEditor = () => {
                 <Controls showInteractive={false} />
                 <MiniMap
                   nodeColor={getMiniMapNodeColor}
-                  nodeStrokeColor="#0c1322"
+                  nodeStrokeColor="#102544"
                   nodeStrokeWidth={2}
                   maskColor="rgba(7, 11, 18, 0.72)"
                   style={{ width: 196, height: 112 }}

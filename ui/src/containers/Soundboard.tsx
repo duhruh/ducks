@@ -76,10 +76,17 @@ const Soundboard = () => {
       return;
     }
     Array.from(fileList).forEach((file) => {
-      const electronPath = (file as File & { path?: string }).path;
+      const bridgePath = window.ducksApi?.files?.getPathForFile(file);
+      const legacyPath = (file as File & { path?: string }).path;
+      const fallbackUrl =
+        typeof URL !== "undefined" && typeof URL.createObjectURL === "function"
+          ? URL.createObjectURL(file)
+          : file.name;
+      const resolvedPath = bridgePath || legacyPath || fallbackUrl;
       dispatch(
         addSoundboardSound({
-          path: electronPath || file.name,
+          path: resolvedPath,
+          name: file.name,
           uuid: generateId(),
           volume: 0.5,
         })
@@ -145,7 +152,7 @@ const Soundboard = () => {
       return soundboard.sounds;
     }
     return soundboard.sounds.filter((s) => {
-      const name = s.path.split(/[\\/]/).pop() ?? s.path;
+      const name = s.name || s.path.split(/[\\/]/).pop() || s.path;
       return name.toLowerCase().includes(query) || s.path.toLowerCase().includes(query);
     });
   }, [soundboard.sounds, searchQuery]);
@@ -164,7 +171,7 @@ const Soundboard = () => {
         padding: "16px 20px",
         gap: 2,
         height: "100%",
-        background: "#121b2e",
+        background: "#16325b",
         boxSizing: "border-box",
       }}
     >
@@ -187,10 +194,10 @@ const Soundboard = () => {
           flexWrap: "wrap",
           alignItems: "center",
           gap: 1.5,
-          background: "#18233a",
-          border: "1px solid rgba(148, 163, 184, 0.14)",
+          background: "#1d3f73",
+          border: "1px solid rgba(147, 197, 253, 0.18)",
           borderRadius: "12px",
-          boxShadow: "0 6px 18px rgba(2, 6, 23, 0.35)",
+          boxShadow: "0 6px 18px rgba(4, 14, 30, 0.35)",
           backgroundImage: "none",
         }}
       >
@@ -211,11 +218,11 @@ const Soundboard = () => {
               label="Output Device"
               onChange={(e) => dispatch(setPlaybackDevice(e.target.value))}
               sx={{
-                bgcolor: "#0c1322",
-                color: "#f1f5f9",
+                bgcolor: "#102544",
+                color: "#f8fafc",
                 borderRadius: "8px",
                 "& .MuiOutlinedInput-notchedOutline": {
-                  borderColor: "rgba(148, 163, 184, 0.16)",
+                  borderColor: "rgba(147, 197, 253, 0.2)",
                 },
                 "&:hover .MuiOutlinedInput-notchedOutline": {
                   borderColor: "rgba(96, 165, 250, 0.45)",
@@ -238,9 +245,9 @@ const Soundboard = () => {
               size="small"
               aria-label="refresh devices"
               sx={{
-                color: "#94a3b8",
-                bgcolor: "#0c1322",
-                border: "1px solid rgba(148, 163, 184, 0.16)",
+                color: "#b6cbe6",
+                bgcolor: "#102544",
+                border: "1px solid rgba(147, 197, 253, 0.2)",
                 borderRadius: "8px",
                 p: 1,
                 "&:hover": {
@@ -272,11 +279,11 @@ const Soundboard = () => {
             minWidth: 180,
             maxWidth: 320,
             "& .MuiOutlinedInput-root": {
-              bgcolor: "#0c1322",
-              color: "#f1f5f9",
+              bgcolor: "#102544",
+              color: "#f8fafc",
               borderRadius: "8px",
               "& fieldset": {
-                borderColor: "rgba(148, 163, 184, 0.16)",
+                borderColor: "rgba(147, 197, 253, 0.2)",
               },
               "&:hover fieldset": {
                 borderColor: "rgba(96, 165, 250, 0.45)",
@@ -376,7 +383,7 @@ const Soundboard = () => {
         open={isDragActive}
         sx={{
           zIndex: (theme) => theme.zIndex.modal + 1,
-          bgcolor: "rgba(7, 11, 18, 0.82)",
+          bgcolor: "rgba(7, 17, 34, 0.82)",
           backdropFilter: "blur(6px)",
           pointerEvents: "none",
         }}
@@ -387,7 +394,7 @@ const Soundboard = () => {
             px: 8,
             py: 6,
             borderRadius: "18px",
-            bgcolor: "#18233a",
+            bgcolor: "#1d3f73",
             border: "2px dashed #ffd43b",
             boxShadow: "0 0 40px rgba(255, 212, 59, 0.25)",
           }}
