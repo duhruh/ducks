@@ -40,11 +40,16 @@ UI_DEPS = [
 
 TEST_DEPS = UI_DEPS + [
     "//ui/src:test_srcs",
+    "//ui/electron:logger",
+    "//ui/electron:updater",
     ":vitest_case_fix",
     ":node_modules/@testing-library/jest-dom",
     ":node_modules/@testing-library/react",
     ":node_modules/@testing-library/user-event",
+    ":node_modules/electron",
     ":node_modules/jsdom",
+    ":node_modules/velopack",
+    ":node_modules/winston",
 ]
 
 ELECTRON_DEPS = [
@@ -55,6 +60,7 @@ ELECTRON_DEPS = [
     "//ui/electron:platform",
     "//ui/electron:preload",
     "//ui/electron:spawner",
+    "//ui/electron:updater",
     "//ui/electron:window",
     "//ui/public:electron",
     "//ui/electron:audio_proto",
@@ -63,7 +69,14 @@ ELECTRON_DEPS = [
     ":node_modules/@grpc/proto-loader",
     ":node_modules/electron",
     ":node_modules/electron-builder",
+    ":node_modules/velopack",
     ":node_modules/winston",
+]
+
+PACKAGE_RESOURCES = [
+    "//ui/electron:ducks_engine",
+    "//ui/electron:ducks_default_config",
+    "//ui/electron:uiohook_packaged",
 ]
 
 vite_bin.vite(
@@ -118,13 +131,15 @@ eslint_bin.eslint_test(
 
 electron_builder_bin.electron_builder(
     name = "package",
-    srcs = ELECTRON_DEPS + [
+    srcs = ELECTRON_DEPS + PACKAGE_RESOURCES + [
         ":build",
         ":package_json",
     ],
     args = [
         "build",
         "--win",
+        "--x64",
+        "--dir",
         "-c.extraMetadata.main=build/electron.js",
         "--publish",
         "never",

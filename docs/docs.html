@@ -1,0 +1,668 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ducks Documentation — Guides &amp; Reference</title>
+  <meta name="description" content="Complete user guides, audio engine configuration, VST3/VST2 setup, soundboard hotkeys, auto-updates, and Bazel build documentation for Ducks.">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-void: #060a12;
+      --bg-shell: #0a101d;
+      --bg-panel: #111a2e;
+      --bg-code: #05080f;
+      --border: rgba(148, 163, 184, 0.14);
+      --border-hi: rgba(148, 163, 184, 0.26);
+      --text: #f1f5f9;
+      --text-muted: #94a3b8;
+      --text-dim: #64748b;
+      --gold: #ffd43b;
+      --cobalt: #2979ff;
+      --cobalt-hi: #60a5fa;
+      --green: #00e639;
+      --font-display: "Space Grotesk", sans-serif;
+      --font-body: "Plus Jakarta Sans", sans-serif;
+      --font-mono: "JetBrains Mono", monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; scroll-padding-top: 84px; background: var(--bg-void); color: var(--text); }
+    body { font-family: var(--font-body); background: var(--bg-void); color: var(--text); line-height: 1.68; }
+    a { color: var(--cobalt-hi); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    /* Top Header */
+    .topbar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 62px;
+      padding: 0 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      background: rgba(10, 16, 29, 0.88);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border);
+      z-index: 50;
+    }
+
+    .topbar-left { display: flex; align-items: center; gap: 18px; }
+    .brand { display: flex; align-items: center; gap: 10px; font-family: var(--font-display); font-weight: 700; color: var(--text); letter-spacing: 0.14em; font-size: 0.9rem; }
+    .brand:hover { text-decoration: none; }
+    .brand svg { width: 24px; height: 24px; }
+    .doc-pill {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: rgba(255,212,59,0.12);
+      color: var(--gold);
+      border: 1px solid rgba(255,212,59,0.3);
+      letter-spacing: 0.08em;
+      font-weight: 700;
+    }
+
+    .topbar-right { display: flex; align-items: center; gap: 12px; }
+
+    .search-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      height: 36px;
+      padding: 0 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border-hi);
+      background: var(--bg-code);
+      color: var(--text-muted);
+      font-family: var(--font-body);
+      font-size: 0.84rem;
+      cursor: pointer;
+      transition: border-color 0.2s ease, color 0.2s ease;
+    }
+
+    .search-btn:hover { border-color: var(--gold); color: var(--text); }
+    .kbd {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      color: var(--text-dim);
+    }
+
+    .dl-link {
+      height: 34px;
+      padding: 0 14px;
+      display: inline-flex;
+      align-items: center;
+      border-radius: 8px;
+      background: var(--gold);
+      color: #060a12;
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 0.8rem;
+    }
+    .dl-link:hover { text-decoration: none; background: #ffea70; }
+
+    .menu-toggle {
+      display: none;
+      width: 36px;
+      height: 36px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg-panel);
+      color: var(--text);
+      font-size: 1.1rem;
+      cursor: pointer;
+    }
+
+    /* Layout */
+    .layout {
+      display: grid;
+      grid-template-columns: 270px minmax(0, 1fr);
+      padding-top: 62px;
+      min-height: 100vh;
+      max-width: 1360px;
+      margin: 0 auto;
+    }
+
+    .sidebar {
+      position: sticky;
+      top: 62px;
+      height: calc(100vh - 62px);
+      overflow-y: auto;
+      padding: 28px 18px 40px;
+      border-right: 1px solid var(--border);
+    }
+
+    .nav-group { margin-bottom: 24px; }
+    .nav-group-label {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--text-dim);
+      padding: 0 12px 8px;
+    }
+
+    .side-link {
+      display: block;
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      color: var(--text-muted);
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .side-link:hover {
+      background: rgba(148,163,184,0.08);
+      color: var(--text);
+      text-decoration: none;
+    }
+
+    .side-link.active {
+      background: rgba(41, 121, 255, 0.14);
+      color: #fff;
+      font-weight: 600;
+      box-shadow: inset 3px 0 0 var(--gold);
+    }
+
+    /* Content */
+    .content {
+      padding: 44px 56px 96px;
+      max-width: 880px;
+    }
+
+    .doc-section {
+      padding-bottom: 48px;
+      margin-bottom: 48px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .doc-section:last-of-type { border-bottom: none; }
+
+    .doc-section h1 {
+      font-family: var(--font-display);
+      font-size: 2.5rem;
+      font-weight: 700;
+      letter-spacing: -0.035em;
+      margin-bottom: 12px;
+      line-height: 1.08;
+    }
+
+    .doc-section h2 {
+      font-family: var(--font-display);
+      font-size: 1.65rem;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      margin-bottom: 12px;
+      color: var(--text);
+    }
+
+    .doc-section h3 {
+      font-family: var(--font-display);
+      font-size: 1.12rem;
+      font-weight: 600;
+      margin: 24px 0 8px;
+      color: var(--gold);
+    }
+
+    .doc-section p { color: var(--text-muted); margin-bottom: 14px; font-size: 0.96rem; }
+    .doc-section ul, .doc-section ol { color: var(--text-muted); padding-left: 22px; margin-bottom: 16px; font-size: 0.95rem; }
+    .doc-section li { margin-bottom: 6px; }
+    .doc-section strong { color: var(--text); }
+
+    code {
+      font-family: var(--font-mono);
+      font-size: 0.84em;
+      background: rgba(148,163,184,0.12);
+      color: #fde68a;
+      padding: 2px 6px;
+      border-radius: 5px;
+    }
+
+    .code-wrap {
+      position: relative;
+      margin: 16px 0 20px;
+      border-radius: 12px;
+      background: var(--bg-code);
+      border: 1px solid var(--border-hi);
+      overflow: hidden;
+    }
+
+    .code-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 14px;
+      background: rgba(17, 26, 46, 0.7);
+      border-bottom: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      letter-spacing: 0.08em;
+      color: var(--text-dim);
+      text-transform: uppercase;
+    }
+
+    .copy-btn {
+      border: 1px solid var(--border-hi);
+      background: transparent;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      padding: 3px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .copy-btn:hover { color: var(--text); border-color: var(--gold); }
+
+    pre {
+      padding: 16px;
+      overflow-x: auto;
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      line-height: 1.65;
+      color: #e2e8f0;
+    }
+
+    pre code { background: transparent; color: inherit; padding: 0; font-size: inherit; }
+
+    .callout {
+      margin: 18px 0;
+      padding: 14px 18px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 212, 59, 0.3);
+      background: rgba(255, 212, 59, 0.07);
+      font-size: 0.9rem;
+      color: #fef3c7;
+    }
+
+    .callout.info {
+      border-color: rgba(41, 121, 255, 0.35);
+      background: rgba(41, 121, 255, 0.08);
+      color: #dbeafe;
+    }
+
+    .shot {
+      margin: 18px 0 22px;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid var(--border-hi);
+      box-shadow: 0 18px 44px rgba(0,0,0,0.5);
+    }
+    .shot img { width: 100%; display: block; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 16px 0 20px;
+      font-size: 0.88rem;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    th, td { padding: 10px 14px; text-align: left; border-bottom: 1px solid var(--border); }
+    th { background: var(--bg-panel); font-family: var(--font-display); font-weight: 600; color: var(--text); }
+    td { color: var(--text-muted); }
+
+    /* Search Modal */
+    .search-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(4, 7, 12, 0.72);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: flex-start;
+      justify-content: center;
+      padding-top: 12vh;
+      z-index: 120;
+    }
+    .search-backdrop.open { display: flex; }
+
+    .search-modal {
+      width: min(560px, calc(100% - 32px));
+      background: var(--bg-panel);
+      border: 1px solid var(--border-hi);
+      border-radius: 16px;
+      box-shadow: 0 28px 80px rgba(0,0,0,0.7);
+      overflow: hidden;
+    }
+
+    .search-input {
+      width: 100%;
+      padding: 16px 18px;
+      border: 0;
+      border-bottom: 1px solid var(--border);
+      background: transparent;
+      color: var(--text);
+      font-family: var(--font-body);
+      font-size: 1rem;
+      outline: none;
+    }
+
+    .search-results {
+      max-height: 360px;
+      overflow-y: auto;
+      padding: 8px;
+    }
+
+    .search-item {
+      display: block;
+      padding: 10px 12px;
+      border-radius: 10px;
+      color: var(--text);
+      transition: background 0.12s ease;
+    }
+    .search-item:hover { background: rgba(41,121,255,0.16); text-decoration: none; }
+    .search-item small { display: block; color: var(--text-dim); font-size: 0.78rem; }
+
+    @media (max-width: 900px) {
+      .layout { grid-template-columns: 1fr; }
+      .sidebar {
+        position: fixed;
+        left: 0;
+        top: 62px;
+        width: 270px;
+        background: var(--bg-shell);
+        transform: translateX(-100%);
+        transition: transform 0.25s ease;
+        z-index: 40;
+      }
+      .sidebar.open { transform: translateX(0); }
+      .menu-toggle { display: inline-flex; align-items: center; justify-content: center; }
+      .content { padding: 32px 22px 80px; }
+    }
+  </style>
+</head>
+<body>
+
+  <header class="topbar">
+    <div class="topbar-left">
+      <button class="menu-toggle" id="menu-toggle" aria-label="Toggle navigation">☰</button>
+      <a href="index.html" class="brand">
+        <svg viewBox="0 0 98.672 97.177" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <g transform="translate(-67.837 -104.02)">
+            <g transform="matrix(.26458 0 0 .26458 67.83 103.99)" fill="none" stroke="#ffd43b" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m326.93 119.53c8 2.15 12.34 8.65 16.92 14.56 13.86 17.9 20.31 38.55 22.7 60.93a144.06 144.06 0 0 1-13.74 79.46c-12.51 25.89-32.3 45.09-57.36 59.1-22.36 12.5-46.56 19.57-71.54 23.81a334.59 334.59 0 0 1-74 4c-19.92-1.06-39.95-2.25-59-9.3-30-11.12-54-29.36-68.4-58.57a100 100 0 0 1-10.17-44.52c-0.08-34.72 13.36-63.12 39.12-86 3.11-2.76 6.61-5.07 10-7.53 7.85-5.73 7.46-12-1-17-9.88-5.74-19.85-11.36-29.46-17.47-8.26-5.28-15.45-12-20.42-20.5-3.51-6-6.11-12.57-4.64-19.93 2.66-13.37 10.55-14.38 21-14.41 4.16 0 8.32 1 12.5 1.39 10.26 0.93 19.24-1.73 25.44-14 8.8-17.46 21.21-31.3 39.12-39.45 30.74-14 60-10.93 86.9 9.52 20.77 15.8 30.69 37.83 31.32 63.42 0.48 19.63-6 37.64-18.75 53-1.67 2-3.25 4.08-5 6-6.64 7.2-2.15 14.61 5 16 6 1.17 11.95 2.84 18 3.38a204.59 204.59 0 0 0 27 1c14.78-0.64 29.3-3.34 42.46-10.46 11-5.94 19.3-14.88 26.14-25.35 2.62-4 6.24-7.39 9.41-11.06" stroke-width="28"/>
+              <path d="m316.54 218.1c-16.34 18.75-33.89 36.25-53.67 51.32-19.07 14.53-39.94 26-63.48 31.41-9.6362 2.3603-19.529 3.5092-29.45 3.42-17.4-0.45-34.26-4.07-50.07-12.13-9.29-4.73-18.5-9.45-27-15.5" stroke-width="26"/>
+              <circle cx="108" cy="84" r="18" fill="#ffd43b" stroke="none"/>
+            </g>
+          </g>
+        </svg>
+        <span>DUCKS</span>
+      </a>
+      <span class="doc-pill">DOCS</span>
+    </div>
+
+    <div class="topbar-right">
+      <button class="search-btn" id="open-search" type="button">
+        <span>Search docs…</span>
+        <span class="kbd">Ctrl K</span>
+      </button>
+      <a href="https://github.com/duhruh/ducks/releases/latest/download/Ducks-win-Setup.exe" class="dl-link">Download</a>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar" id="sidebar">
+      <div class="nav-group">
+        <div class="nav-group-label">Start</div>
+        <a class="side-link active" href="#getting-started">Getting Started</a>
+        <a class="side-link" href="#audio-engine">Audio Engine &amp; Config</a>
+        <a class="side-link" href="#plugins-asio">Plugins &amp; ASIO</a>
+      </div>
+      <div class="nav-group">
+        <div class="nav-group-label">Features</div>
+        <a class="side-link" href="#dsp-graph">Visual DSP Graph Editor</a>
+        <a class="side-link" href="#soundboard">Soundboard &amp; Hotkeys</a>
+        <a class="side-link" href="#cloud-sharing">Cloud Sync &amp; Sharing</a>
+      </div>
+      <div class="nav-group">
+        <div class="nav-group-label">System</div>
+        <a class="side-link" href="#auto-updates">Auto-Updates (Velopack)</a>
+        <a class="side-link" href="#building-from-source">Building from Source</a>
+        <a class="side-link" href="#troubleshooting">Troubleshooting</a>
+      </div>
+      <div class="nav-group">
+        <div class="nav-group-label">Links</div>
+        <a class="side-link" href="index.html">← Marketing Home</a>
+        <a class="side-link" href="https://github.com/duhruh/ducks" target="_blank" rel="noopener">GitHub Repository</a>
+      </div>
+    </aside>
+
+    <main class="content">
+      <section class="doc-section" id="getting-started">
+        <h1>Getting Started</h1>
+        <p>Welcome to the <strong>Ducks</strong> manual. Ducks pairs an Electron desktop studio UI with a bundled native C++20 / JUCE 8 audio engine so you can chain VST3 and legacy VST2 plugins, monitor live FFT output, and trigger global-hotkey soundboard clips.</p>
+
+        <h3>1. Install Ducks for Windows</h3>
+        <p>Grab the latest installer from <a href="https://github.com/duhruh/ducks/releases/latest/download/Ducks-win-Setup.exe">Ducks-win-Setup.exe</a> and run it. Ducks installs per-user via Velopack — no admin prompt or manual engine setup required.</p>
+        <div class="callout">
+          <strong>Unsigned build notice:</strong> Windows SmartScreen may show a warning on first run. Click <strong>More info → Run anyway</strong> to continue.
+        </div>
+
+        <h3>2. Pick Your Mode on First Launch</h3>
+        <ul>
+          <li><strong>Continue Offline (Local Mode):</strong> Use the full DSP graph editor, audio engine, and soundboard with zero login or backend required.</li>
+          <li><strong>Explore Demo Mode:</strong> Preview sample audio decks, plugin graphs, and the live simulated FFT spectrum analyzer before connecting audio hardware.</li>
+          <li><strong>Sign In / Register:</strong> Connect to a Ducks sharing backend to save and discover chains across devices.</li>
+        </ul>
+      </section>
+
+      <section class="doc-section" id="audio-engine">
+        <h2>Audio Engine &amp; <code>ducks.toml</code></h2>
+        <p>The native audio engine binary (<code>ducks-engine.exe</code>) ships inside the desktop app package. On first launch, Ducks seeds a writable default configuration at:</p>
+        <div class="code-wrap">
+          <div class="code-head"><span>Path</span><button class="copy-btn" type="button">Copy</button></div>
+          <pre><code>%APPDATA%\Ducks\ducks.toml</code></pre>
+        </div>
+
+        <p>In <strong>Settings → Engine &amp; Logs</strong>, leave <em>Executable Path</em> and <em>Config TOML Path</em> blank to use the bundled engine and user config automatically, or point them at custom paths during development.</p>
+
+        <div class="shot"><img src="assets/settings.png" alt="Ducks Engine and Logs Settings"></div>
+
+        <h3>Configuration Reference</h3>
+        <div class="code-wrap">
+          <div class="code-head"><span>ducks.toml</span><button class="copy-btn" type="button">Copy</button></div>
+          <pre><code>[server]
+host = "0.0.0.0:50051"
+
+[plugin]
+directories = [
+  "C:\\Program Files\\Common Files\\VST3",
+  "C:\\Program Files\\Steinberg\\VstPlugins\\ReaPlugs\\",
+]
+extensions = [".vst3", ".dll"]
+
+[log]
+level = "debug"</code></pre>
+        </div>
+
+        <table>
+          <thead><tr><th>Key</th><th>Default</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr><td><code>server.host</code></td><td><code>0.0.0.0:50051</code></td><td>Bind address for the engine's local gRPC API.</td></tr>
+            <tr><td><code>plugin.directories</code></td><td><code>[]</code></td><td>Folders recursively scanned for VST3/VST2 plugins.</td></tr>
+            <tr><td><code>plugin.extensions</code></td><td><code>[".vst3", ".dll"]</code></td><td>Case-insensitive extensions matched during scanning.</td></tr>
+            <tr><td><code>log.level</code></td><td><code>info</code></td><td><code>spdlog</code> verbosity: <code>trace</code>, <code>debug</code>, <code>info</code>, <code>warn</code>, <code>error</code>.</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section class="doc-section" id="plugins-asio">
+        <h2>Plugins &amp; ASIO Hardware</h2>
+        <ul>
+          <li><strong>VST3 (<code>.vst3</code>):</strong> Native bundle scanning via JUCE 8 with no external SDK needed.</li>
+          <li><strong>Legacy VST2 (<code>.dll</code>):</strong> Built-in support for classic plugins such as Cockos ReaPlugs.</li>
+          <li><strong>ASIO 2.3.3:</strong> Compiled on Windows for ultra-low-latency audio interfaces alongside standard Windows Audio devices.</li>
+        </ul>
+        <p>Start the engine in <strong>Settings → Engine &amp; Logs</strong>, then switch to <strong>Settings → Audio Hardware</strong> to list and activate your interface.</p>
+      </section>
+
+      <section class="doc-section" id="dsp-graph">
+        <h2>Visual DSP Graph Editor</h2>
+        <p>Open the <strong>Graph Editor</strong> tab in the left rail to build live processing chains.</p>
+        <div class="shot"><img src="assets/graph-editor.png" alt="Ducks DSP Graph Editor"></div>
+        <ol>
+          <li>Filter and drag plugins from the <strong>Plugin Rack</strong> on the right onto the canvas.</li>
+          <li>Connect output pins to input pins across stereo audio and optional <strong>MIDI I/O</strong> nodes.</li>
+          <li>Click the editor icon on any plugin node to open its native VST GUI window directly.</li>
+          <li>Save the graph and hit <strong>Start</strong> (or toggle it live from Audio Decks) to route real audio through the chain.</li>
+        </ol>
+      </section>
+
+      <section class="doc-section" id="soundboard">
+        <h2>Soundboard &amp; Global Hotkeys</h2>
+        <p>Load WAV/MP3 clips into the <strong>Soundboard</strong> deck, dial in per-clip gain, pick a dedicated output device, and assign keyboard shortcuts.</p>
+        <div class="shot"><img src="assets/soundboard.png" alt="Ducks Soundboard Deck"></div>
+        <div class="callout info">
+          <strong>Native ABI-stable hotkeys:</strong> Ducks compiles <code>libuiohook</code> as an N-API addon (<code>uiohook.node</code>) bundled inside <code>resources/native/uiohook/</code>, so your trigger keys and <strong>Stop All</strong> hotkey fire globally even while full-screen games have focus.
+        </div>
+      </section>
+
+      <section class="doc-section" id="cloud-sharing">
+        <h2>Cloud Sync &amp; Chain Sharing</h2>
+        <p>When signed in, Ducks communicates with the Go gRPC + REST gateway (<code>backend/</code>) backed by PostgreSQL to store personal graphs, publish chains, and clone setups from the <strong>Discover</strong> feed.</p>
+        <p>To point Ducks at a self-hosted backend, open <strong>Settings → Backend &amp; Network</strong> and update the <em>Auth Service URL</em> and <em>Graph Service URL</em> (default <code>http://127.0.0.1:8081</code>).</p>
+      </section>
+
+      <section class="doc-section" id="auto-updates">
+        <h2>Auto-Updates (Velopack)</h2>
+        <p>Ducks uses <strong>Velopack</strong> on the <code>win</code> channel to ship fast, atomic delta updates from GitHub Releases (<code>releases.win.json</code>):</p>
+        <ul>
+          <li>On launch, a compact splash screen checks for updates with a short timeout so offline launches never stall.</li>
+          <li>While running, Ducks checks hourly and shows a subtle pulsing update pill in the top bar when a new version is ready.</li>
+          <li>Choose <strong>Restart &amp; Install</strong> to swap immediately (the audio engine closes cleanly first so no files stay locked), or <strong>Apply on Quit</strong> to upgrade automatically next time you exit.</li>
+          <li>Your user config at <code>%APPDATA%\Ducks\ducks.toml</code> and saved settings remain untouched across updates.</li>
+        </ul>
+        <p>Visit <strong>Settings → Updates &amp; About</strong> to check manually or preview the update splash animation anytime.</p>
+      </section>
+
+      <section class="doc-section" id="building-from-source">
+        <h2>Building from Source</h2>
+        <p>Everything in the Ducks monorepo builds and tests with <strong>Bazel 8 (Bzlmod)</strong>.</p>
+        <div class="code-wrap">
+          <div class="code-head"><span>PowerShell — Windows Env (if needed)</span><button class="copy-btn" type="button">Copy</button></div>
+          <pre><code>$env:BAZEL_SH = "C:\Program Files\Git\bin\bash.exe"
+$env:BAZEL_VS = "C:\Program Files\Microsoft Visual Studio\18\Community"
+$env:BAZEL_VC = "C:\Program Files\Microsoft Visual Studio\18\Community\VC"</code></pre>
+        </div>
+
+        <div class="code-wrap">
+          <div class="code-head"><span>PowerShell — Test &amp; Build All</span><button class="copy-btn" type="button">Copy</button></div>
+          <pre><code>bazel test --test_output=errors //backend/... //audio/... //ui/...
+bazel build //backend/cmd:main //audio/ducks:main //third_party/javascript/uiohook:uiohook_js //ui:build //ui:package</code></pre>
+        </div>
+
+        <div class="code-wrap">
+          <div class="code-head"><span>PowerShell — Local UI Dev</span><button class="copy-btn" type="button">Copy</button></div>
+          <pre><code>bazel run //ui:electron_dev</code></pre>
+        </div>
+      </section>
+
+      <section class="doc-section" id="troubleshooting">
+        <h2>Troubleshooting</h2>
+        <ul>
+          <li><strong>Engine stops immediately:</strong> Open <strong>Settings → Engine &amp; Logs</strong> and inspect the Live Engine Console. Common causes are malformed TOML syntax or an occupied gRPC port (<code>50051</code>).</li>
+          <li><strong>Plugins missing after scan:</strong> Double-check that your plugin directories are listed under <code>[plugin] directories</code> in <code>%APPDATA%\Ducks\ducks.toml</code> with escaped backslashes (<code>\\</code>).</li>
+          <li><strong>Update check fails offline:</strong> Ducks automatically opens your rack after a short timeout and remains fully usable offline.</li>
+        </ul>
+      </section>
+    </main>
+  </div>
+
+  <!-- Ctrl+K Search Modal -->
+  <div class="search-backdrop" id="search-backdrop" role="dialog" aria-modal="true" aria-label="Search documentation">
+    <div class="search-modal">
+      <input type="text" class="search-input" id="search-input" placeholder="Search guides, config keys, shortcuts…">
+      <div class="search-results" id="search-results"></div>
+    </div>
+  </div>
+
+  <script>
+    // Mobile sidebar toggle
+    const sidebar = document.getElementById("sidebar");
+    document.getElementById("menu-toggle")?.addEventListener("click", () => {
+      sidebar?.classList.toggle("open");
+    });
+
+    // Copy buttons
+    document.querySelectorAll(".copy-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const code = btn.closest(".code-wrap")?.querySelector("pre")?.textContent || "";
+        navigator.clipboard?.writeText(code).then(() => {
+          btn.textContent = "Copied!";
+          setTimeout(() => (btn.textContent = "Copy"), 1500);
+        });
+      });
+    });
+
+    // Active sidebar tracking
+    const sideLinks = Array.from(document.querySelectorAll(".side-link[href^='#']"));
+    const sections = sideLinks.map((a) => document.querySelector(a.getAttribute("href"))).filter(Boolean);
+    const spy = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          sideLinks.forEach((a) => a.classList.toggle("active", a.getAttribute("href") === `#${entry.target.id}`));
+        }
+      });
+    }, { rootMargin: "-20% 0px -65% 0px" });
+    sections.forEach((sec) => spy.observe(sec));
+    sideLinks.forEach((a) => a.addEventListener("click", () => sidebar?.classList.remove("open")));
+
+    // Search index & Ctrl+K modal
+    const index = Array.from(document.querySelectorAll(".doc-section")).map((sec) => ({
+      id: sec.id,
+      title: sec.querySelector("h1, h2")?.textContent?.trim() || sec.id,
+      snippet: (sec.querySelector("p")?.textContent || "").trim().slice(0, 130),
+      haystack: sec.textContent.toLowerCase(),
+    }));
+
+    const backdrop = document.getElementById("search-backdrop");
+    const input = document.getElementById("search-input");
+    const results = document.getElementById("search-results");
+
+    function renderResults(q) {
+      const term = q.trim().toLowerCase();
+      const hits = term ? index.filter((item) => item.haystack.includes(term)) : index;
+      results.innerHTML = hits.length
+        ? hits.map((item) => `<a class="search-item" href="#${item.id}"><strong>${item.title}</strong><small>${item.snippet}</small></a>`).join("")
+        : `<div style="padding:18px;color:#64748b;text-align:center;">No matching sections found.</div>`;
+      results.querySelectorAll("a").forEach((a) => a.addEventListener("click", closeSearch));
+    }
+
+    function openSearch() {
+      backdrop.classList.add("open");
+      input.value = "";
+      renderResults("");
+      setTimeout(() => input.focus(), 20);
+    }
+
+    function closeSearch() {
+      backdrop.classList.remove("open");
+    }
+
+    document.getElementById("open-search")?.addEventListener("click", openSearch);
+    backdrop?.addEventListener("click", (e) => { if (e.target === backdrop) closeSearch(); });
+    input?.addEventListener("input", () => renderResults(input.value));
+    window.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        if (backdrop.classList.contains("open")) closeSearch();
+        else openSearch();
+      } else if (e.key === "Escape" && backdrop.classList.contains("open")) {
+        closeSearch();
+      }
+    });
+  </script>
+</body>
+</html>

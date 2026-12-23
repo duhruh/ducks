@@ -43,6 +43,40 @@ export interface NativeKeybindPayload {
   };
 }
 
+export interface EngineDefaults {
+  exe: string;
+  configPath: string;
+  isBundled?: boolean;
+}
+
+export type UpdatePhase =
+  | "idle"
+  | "checking"
+  | "available"
+  | "downloading"
+  | "ready"
+  | "installing"
+  | "up-to-date"
+  | "error";
+
+export interface UpdateStatus {
+  phase: UpdatePhase;
+  currentVersion: string;
+  targetVersion?: string;
+  progress?: number;
+  message: string;
+  error?: string;
+  isSimulated?: boolean;
+  isManagedInstall?: boolean;
+}
+
+export interface UpdateCheckResult {
+  updateAvailable: boolean;
+  version?: string;
+  status?: UpdateStatus;
+  error?: string;
+}
+
 export interface DucksApi {
   platform: {
     getPlatform: () => string;
@@ -72,7 +106,7 @@ export interface DucksApi {
     start: (exe: string, args?: string[]) => void;
     kill: () => void;
     isRunning: () => boolean;
-    getDefaults?: () => { exe: string; configPath: string };
+    getDefaults?: () => EngineDefaults;
     onStdout: (cb: (line: string) => void) => () => void;
     onStderr: (cb: (line: string) => void) => () => void;
     onExit: (cb: (code: number | null) => void) => () => void;
@@ -82,6 +116,17 @@ export interface DucksApi {
     unregister: (key: number[]) => void;
     unregisterAll: () => void;
     onEvent: (cb: (payload: NativeKeybindPayload) => void) => () => void;
+  };
+  updater?: {
+    getVersion: () => Promise<string>;
+    getStatus: () => Promise<UpdateStatus>;
+    check: () => Promise<UpdateCheckResult>;
+    download: () => Promise<UpdateStatus>;
+    apply: () => Promise<void>;
+    install: () => Promise<UpdateStatus | void>;
+    previewSplash: () => Promise<void>;
+    onStatus: (cb: (status: UpdateStatus) => void) => () => void;
+    onProgress: (cb: (payload: { progress: number }) => void) => () => void;
   };
 }
 

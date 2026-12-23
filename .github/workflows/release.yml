@@ -2,13 +2,115 @@ name: Ducks Release
 
 on:
   push:
+    branches:
+      - main
     tags:
       - "v*"
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+
+permissions:
+  contents: write
+  pull-requests: read
+
+env:
+  MSYS_NO_PATHCONV: "1"
+  MSYS2_ARG_CONV_EXCL: "*"
+
 jobs:
-  backend:
-    runs-on: windows-latest
+  changes:
+    name: Detect Changed Files
+    runs-on: ubuntu-latest
+    outputs:
+      backend_changed: ${{ steps.filter.outputs.backend_changed }}
+      ui_changed: ${{ steps.filter.outputs.ui_changed }}
+      desktop_changed: ${{ steps.filter.outputs.desktop_changed }}
+    steps:
+      - name: Classify changed files
+        id: filter
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [[ "${{ github.ref }}" == refs/tags/v* || "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            echo "Release tag or manual dispatch — running all jobs."
+            echo "backend_changed=true" >> "$GITHUB_OUTPUT"
+            echo "ui_changed=true" >> "$GITHUB_OUTPUT"
+            echo "desktop_changed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            FILES="$(gh api --paginate "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files" --jq '.[] | .filename, (.previous_filename // empty)')"
+          elif [[ "${{ github.event_name }}" == "push" ]]; then
+            BEFORE="${{ github.event.before }}"
+            AFTER="${{ github.sha }}"
+            if [[ -z "$BEFORE" || "$BEFORE" == "0000000000000000000000000000000000000000" ]]; then
+              echo "Push has no valid base SHA — failing closed and running all jobs."
+              echo "backend_changed=true" >> "$GITHUB_OUTPUT"
+              echo "ui_changed=true" >> "$GITHUB_OUTPUT"
+              echo "desktop_changed=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            COMPARE_JSON="$(gh api "repos/${{ github.repository }}/compare/${BEFORE}...${AFTER}")"
+            FILE_COUNT="$(printf '%s' "$COMPARE_JSON" | jq '.files | length')"
+            if [[ -z "$FILE_COUNT" || "$FILE_COUNT" -ge 300 ]]; then
+              echo "Push compare returned ${FILE_COUNT:-unknown} files (may be truncated) — failing closed."
+              echo "backend_changed=true" >> "$GITHUB_OUTPUT"
+              echo "ui_changed=true" >> "$GITHUB_OUTPUT"
+              echo "desktop_changed=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            FILES="$(printf '%s' "$COMPARE_JSON" | jq -r '.files[]? | .filename, (.previous_filename // empty)')"
+          else
+            echo "backend_changed=true" >> "$GITHUB_OUTPUT"
+            echo "ui_changed=true" >> "$GITHUB_OUTPUT"
+            echo "desktop_changed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [[ -z "$FILES" ]]; then
+            echo "No changed files returned — failing closed and running all jobs."
+            echo "backend_changed=true" >> "$GITHUB_OUTPUT"
+            echo "ui_changed=true" >> "$GITHUB_OUTPUT"
+            echo "desktop_changed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          echo "Changed files:"
+          echo "$FILES"
+
+          RELEVANT="$(printf '%s\n' "$FILES" | grep -viE '(^$|^docs/|\.md$)' || true)"
+          if [[ -z "$RELEVANT" ]]; then
+            echo "Docs/Markdown-only change detected — skipping Bazel builds."
+            echo "backend_changed=false" >> "$GITHUB_OUTPUT"
+            echo "ui_changed=false" >> "$GITHUB_OUTPUT"
+            echo "desktop_changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          BACKEND_FILES="$(printf '%s\n' "$RELEVANT" | grep -E '^(backend/|go\.mod$|go\.sum$|MODULE\.bazel|\.bazel|\.github/workflows/)' || true)"
+          UI_FILES="$(printf '%s\n' "$RELEVANT" | grep -E '^(ui/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|MODULE\.bazel|\.bazel|\.github/workflows/)' || true)"
+          DESKTOP_FILES="$(printf '%s\n' "$RELEVANT" | grep -E '^(audio/|third_party/|ui/electron/|ui/public/|ui/package\.json$|ui/BUILD$|bazel/|tools/|package\.json$|pnpm-lock\.yaml$|MODULE\.bazel|\.bazel|\.github/workflows/)' || true)"
+
+          [[ -n "$BACKEND_FILES" ]] && echo "backend_changed=true" >> "$GITHUB_OUTPUT" || echo "backend_changed=false" >> "$GITHUB_OUTPUT"
+          [[ -n "$UI_FILES" ]] && echo "ui_changed=true" >> "$GITHUB_OUTPUT" || echo "ui_changed=false" >> "$GITHUB_OUTPUT"
+          [[ -n "$DESKTOP_FILES" ]] && echo "desktop_changed=true" >> "$GITHUB_OUTPUT" || echo "desktop_changed=false" >> "$GITHUB_OUTPUT"
+
+  ui-checks:
+    name: UI Checks (lint, typecheck, test, build)
+    needs: changes
+    if: needs.changes.outputs.ui_changed == 'true'
+    runs-on: ubuntu-latest
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -16,31 +118,128 @@ jobs:
       - name: Set up Bazelisk
         uses: bazelbuild/setup-bazelisk@v3
 
-      - name: Cache Bazel
-        uses: actions/cache@v4
+      - name: Configure Bazel cache
+        shell: bash
+        run: |
+          mkdir -p "$HOME/.cache/bazel-rc" "$HOME/.cache/bazel-dc"
+          cat > "$HOME/.bazelrc" <<EOF
+          common --repository_cache=$HOME/.cache/bazel-rc
+          common --disk_cache=$HOME/.cache/bazel-dc
+          EOF
+
+      - name: Restore Bazel repository cache
+        id: restore-rc
+        uses: actions/cache/restore@v4
         with:
           path: |
-            ~/.cache/bazel
+            ~/.cache/bazel-rc
             ~/.cache/bazelisk
-          key: bazel-backend-${{ runner.os }}-${{ hashFiles('MODULE.bazel', 'MODULE.bazel.lock', 'go.mod', 'go.sum', '.bazelversion', '.bazelrc') }}
+          key: bazel-rc-v3-ui-Linux-${{ hashFiles('MODULE.bazel', 'MODULE.bazel.lock', 'pnpm-lock.yaml', 'ui/package.json', '.bazelversion', '.bazelrc') }}
           restore-keys: |
-            bazel-backend-${{ runner.os }}-
+            bazel-rc-v3-ui-Linux-
+
+      - name: Restore Bazel disk cache
+        id: restore-dc
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/bazel-dc
+          key: bazel-dc-v3-ui-Linux-${{ github.sha }}
+          restore-keys: |
+            bazel-dc-v3-ui-Linux-
+
+      - name: Run UI lint, typecheck, and tests
+        shell: bash
+        run: bazel test --build_tests_only --test_output=errors //ui:lint //ui:typecheck //ui:test
+
+      - name: Build UI web bundle
+        shell: bash
+        run: bazel build //ui:build
+
+      - name: Save Bazel repository cache
+        if: always() && steps.restore-rc.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cache/bazel-rc
+            ~/.cache/bazelisk
+          key: ${{ steps.restore-rc.outputs.cache-primary-key }}
+
+      - name: Save Bazel disk cache
+        if: always() && steps.restore-dc.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/bazel-dc
+          key: ${{ steps.restore-dc.outputs.cache-primary-key }}
+
+  backend:
+    name: Test & Build Backend (Linux)
+    needs: changes
+    if: needs.changes.outputs.backend_changed == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Bazelisk
+        uses: bazelbuild/setup-bazelisk@v3
+
+      - name: Configure Bazel cache
+        shell: bash
+        run: |
+          mkdir -p "$HOME/.cache/bazel-rc" "$HOME/.cache/bazel-dc"
+          cat > "$HOME/.bazelrc" <<EOF
+          common --repository_cache=$HOME/.cache/bazel-rc
+          common --disk_cache=$HOME/.cache/bazel-dc
+          EOF
+
+      - name: Restore Bazel repository cache
+        id: restore-rc
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cache/bazel-rc
+            ~/.cache/bazelisk
+          key: bazel-rc-v3-backend-Linux-${{ hashFiles('MODULE.bazel', 'MODULE.bazel.lock', 'go.mod', 'go.sum', '.bazelversion', '.bazelrc') }}
+          restore-keys: |
+            bazel-rc-v3-backend-Linux-
+
+      - name: Restore Bazel disk cache
+        id: restore-dc
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/bazel-dc
+          key: bazel-dc-v3-backend-Linux-${{ github.sha }}
+          restore-keys: |
+            bazel-dc-v3-backend-Linux-
 
       - name: Test backend
         shell: bash
-        run: bazel test //backend/...
+        run: bazel test --build_tests_only --test_output=errors //backend/...
 
       - name: Build backend
         shell: bash
         run: bazel build //backend/cmd:main
 
-      - name: Upload backend binary
-        uses: actions/upload-artifact@v4
+      - name: Save Bazel repository cache
+        if: always() && steps.restore-rc.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
         with:
-          name: backend
-          path: bazel-bin/backend/cmd/main_/main.exe
+          path: |
+            ~/.cache/bazel-rc
+            ~/.cache/bazelisk
+          key: ${{ steps.restore-rc.outputs.cache-primary-key }}
 
-  audio:
+      - name: Save Bazel disk cache
+        if: always() && steps.restore-dc.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/bazel-dc
+          key: ${{ steps.restore-dc.outputs.cache-primary-key }}
+
+  desktop:
+    name: Test, Build & Package Desktop (win)
+    needs: changes
+    if: needs.changes.outputs.desktop_changed == 'true'
     runs-on: windows-latest
     steps:
       - name: Check out repository
@@ -49,59 +248,216 @@ jobs:
       - name: Set up Bazelisk
         uses: bazelbuild/setup-bazelisk@v3
 
-      - name: Cache Bazel
-        uses: actions/cache@v4
+      - name: Configure short Bazel root (avoid Windows MAX_PATH)
+        shell: bash
+        run: |
+          if [ -d "/d" ]; then
+            BAZEL_ROOT="D:/b"
+          else
+            BAZEL_ROOT="C:/b"
+          fi
+          mkdir -p "$BAZEL_ROOT/rc" "$BAZEL_ROOT/dc"
+          cat > "$HOME/.bazelrc" <<EOF
+          startup --output_user_root=$BAZEL_ROOT
+          startup --output_base=$BAZEL_ROOT/o
+          common --repository_cache=$BAZEL_ROOT/rc
+          common --disk_cache=$BAZEL_ROOT/dc
+          EOF
+          echo "BAZEL_ROOT=$BAZEL_ROOT" >> "$GITHUB_ENV"
+          cat "$HOME/.bazelrc"
+
+      - name: Restore Bazel repository cache
+        id: restore-rc
+        uses: actions/cache/restore@v4
         with:
           path: |
-            ~/.cache/bazel
+            ${{ env.BAZEL_ROOT }}/rc
             ~/.cache/bazelisk
-          key: bazel-audio-${{ runner.os }}-${{ hashFiles('MODULE.bazel', 'MODULE.bazel.lock', 'bazel/extensions.bzl', '.bazelversion', '.bazelrc') }}
+          key: bazel-rc-v3-desktop-${{ runner.os }}-${{ hashFiles('MODULE.bazel', 'MODULE.bazel.lock', 'bazel/extensions.bzl', 'pnpm-lock.yaml', 'ui/package.json', '.bazelversion', '.bazelrc') }}
           restore-keys: |
-            bazel-audio-${{ runner.os }}-
+            bazel-rc-v3-desktop-${{ runner.os }}-
+
+      - name: Restore Bazel disk cache
+        id: restore-dc
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.BAZEL_ROOT }}/dc
+          key: bazel-dc-v3-desktop-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            bazel-dc-v3-desktop-${{ runner.os }}-
+
+      - name: Set up .NET 8 SDK (for Velopack CLI)
+        if: github.event_name != 'pull_request'
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Install Velopack CLI (vpk)
+        if: github.event_name != 'pull_request'
+        shell: bash
+        run: |
+          dotnet tool install -g vpk
+          echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
 
       - name: Test audio engine
         shell: bash
-        run: bazel test //audio/...
+        run: bazel test --build_tests_only --test_output=errors //audio/...
 
-      - name: Build audio engine
+      - name: Build audio engine and native addon (PR check)
+        if: github.event_name == 'pull_request'
         shell: bash
-        run: bazel build //audio/ducks:main
+        run: bazel build //audio/ducks:main //third_party/javascript/uiohook:uiohook_js
 
-      - name: Upload audio binary
+      - name: Build audio engine, native addon, and desktop bundle
+        if: github.event_name != 'pull_request'
+        shell: bash
+        run: bazel build //audio/ducks:main //third_party/javascript/uiohook:uiohook_js //ui:build //ui:package
+
+      - name: Verify bundled resources
+        if: github.event_name != 'pull_request'
+        shell: bash
+        run: |
+          test -f bazel-bin/ui/dist/win-unpacked/Ducks.exe
+          test -f bazel-bin/ui/dist/win-unpacked/resources/bin/ducks-engine.exe
+          test -f bazel-bin/ui/dist/win-unpacked/resources/config/ducks.default.toml
+          test -f bazel-bin/ui/dist/win-unpacked/resources/native/uiohook/uiohook.node
+          test -f bazel-bin/ui/dist/win-unpacked/resources/proto/audio.proto
+          echo "All bundled desktop resources verified."
+
+      - name: Determine version
+        id: version
+        if: github.event_name != 'pull_request'
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            VERSION="${GITHUB_REF#refs/tags/v}"
+          else
+            VERSION="$(node -p "require('./ui/package.json').version")"
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Packaging Ducks v$VERSION (win)"
+
+      - name: Download previous release for delta generation
+        if: startsWith(github.ref, 'refs/tags/v')
+        continue-on-error: true
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p Releases
+          vpk "[win]" download github \
+            --repoUrl "https://github.com/${{ github.repository }}" \
+            --channel win \
+            --token "$GITHUB_TOKEN" \
+            --outputDir Releases
+
+      - name: Package with Velopack (win)
+        if: github.event_name != 'pull_request'
+        shell: bash
+        run: |
+          mkdir -p Releases
+          # Code signing is intentionally omitted while builds are unsigned.
+          # Once signing credentials are available (SignPath / Azure Artifact Signing),
+          # pass --signParams or --azureTrustedSignFile right here.
+          vpk "[win]" pack \
+            --packId Ducks \
+            --packTitle Ducks \
+            --packVersion "${{ steps.version.outputs.version }}" \
+            --packDir "bazel-bin/ui/dist/win-unpacked" \
+            --mainExe "Ducks.exe" \
+            --channel win \
+            --outputDir Releases
+
+      - name: Upload Velopack artifacts
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
-          name: audio
-          path: bazel-bin/audio/ducks/main.exe
+          name: velopack-win
+          path: Releases/*
+          if-no-files-found: error
 
-  ui:
-    runs-on: windows-latest
+      - name: Save Bazel repository cache
+        if: always() && steps.restore-rc.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ${{ env.BAZEL_ROOT }}/rc
+            ~/.cache/bazelisk
+          key: ${{ steps.restore-rc.outputs.cache-primary-key }}
+
+      - name: Save Bazel disk cache
+        if: always() && steps.restore-dc.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.BAZEL_ROOT }}/dc
+          key: ${{ steps.restore-dc.outputs.cache-primary-key }}
+
+  release:
+    name: Create GitHub Release
+    needs: [backend, ui-checks, desktop]
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Set up Bazelisk
-        uses: bazelbuild/setup-bazelisk@v3
-
-      - name: Cache Bazel
-        uses: actions/cache@v4
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
         with:
-          path: |
-            ~/.cache/bazel
-            ~/.cache/bazelisk
-          key: bazel-ui-${{ runner.os }}-${{ hashFiles('MODULE.bazel', 'MODULE.bazel.lock', 'pnpm-lock.yaml', 'ui/package.json', '.bazelversion', '.bazelrc') }}
-          restore-keys: |
-            bazel-ui-${{ runner.os }}-
+          path: artifacts
 
-      - name: Test UI
-        shell: bash
-        run: bazel test //ui/...
+      - name: Flatten release assets
+        run: |
+          mkdir -p release-assets
+          find artifacts -type f -exec cp {} release-assets/ \;
+          ls -la release-assets
 
-      - name: Build and package UI
-        shell: bash
-        run: bazel build //ui:build //ui:package
-
-      - name: Upload Electron UI
-        uses: actions/upload-artifact@v4
+      - name: Create release and upload assets
+        uses: softprops/action-gh-release@v2
         with:
-          name: ui
-          path: bazel-bin/ui/dist
+          files: release-assets/*
+          draft: false
+          prerelease: false
+          generate_release_notes: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  ci-gate:
+    name: CI Gate
+    needs: [changes, backend, ui-checks, desktop]
+    runs-on: ubuntu-latest
+    if: always()
+    steps:
+      - name: Evaluate CI gate
+        shell: bash
+        run: |
+          if [[ "${{ needs.changes.result }}" != "success" ]]; then
+            echo "Change detection job failed (result: ${{ needs.changes.result }})."
+            exit 1
+          fi
+
+          BACKEND_CHANGED="${{ needs.changes.outputs.backend_changed }}"
+          UI_CHANGED="${{ needs.changes.outputs.ui_changed }}"
+          DESKTOP_CHANGED="${{ needs.changes.outputs.desktop_changed }}"
+
+          if [[ "$BACKEND_CHANGED" == "true" && "${{ needs.backend.result }}" != "success" ]]; then
+            echo "Backend job failed (result: ${{ needs.backend.result }})."
+            exit 1
+          fi
+
+          if [[ "$UI_CHANGED" == "true" && "${{ needs.ui-checks.result }}" != "success" ]]; then
+            echo "UI Checks job failed (result: ${{ needs.ui-checks.result }})."
+            exit 1
+          fi
+
+          if [[ "$DESKTOP_CHANGED" == "true" && "${{ needs.desktop.result }}" != "success" ]]; then
+            echo "Desktop job failed (result: ${{ needs.desktop.result }})."
+            exit 1
+          fi
+
+          if [[ "$BACKEND_CHANGED" == "false" && "$UI_CHANGED" == "false" && "$DESKTOP_CHANGED" == "false" ]]; then
+            echo "Docs/Markdown-only change detected — Bazel builds skipped."
+            exit 0
+          fi
+
+          echo "All required Ducks CI jobs succeeded."

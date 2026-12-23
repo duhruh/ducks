@@ -19,6 +19,7 @@
     "react-redux": "^9.3.2",
     "react-router-dom": "^6.30.6",
     "redux-persist": "^6.0.0",
+    "velopack": "^1.3.39-g8d2844f",
     "winston": "^3.19.0"
   },
   "devDependencies": {
@@ -53,23 +54,49 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "package": "electron-builder build --win -c.extraMetadata.main=build/electron.js --publish never"
+    "package": "electron-builder build --win --x64 --dir -c.extraMetadata.main=build/electron.js --publish never"
   },
   "build": {
     "appId": "dev.ducksapp",
     "productName": "Ducks",
+    "asar": true,
+    "asarUnpack": [
+      "**/node_modules/velopack/**"
+    ],
     "directories": {
       "output": "dist"
     },
     "files": [
       "build/**/*",
       "electron/**/*",
+      "!electron/bin/**/*",
+      "!electron/config/**/*",
+      "!electron/native/**/*",
+      "!electron/proto/**/*",
       "node_modules/**/*"
     ],
+    "win": {
+      "target": [
+        "dir"
+      ],
+      "icon": "public/logo512.png"
+    },
     "extraResources": [
       {
         "from": "electron/proto/audio.proto",
         "to": "proto/audio.proto"
+      },
+      {
+        "from": "electron/bin/ducks-engine.exe",
+        "to": "bin/ducks-engine.exe"
+      },
+      {
+        "from": "electron/config/ducks.default.toml",
+        "to": "config/ducks.default.toml"
+      },
+      {
+        "from": "electron/native/uiohook",
+        "to": "native/uiohook"
       }
     ]
   }

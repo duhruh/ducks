@@ -17,6 +17,7 @@ js_library(
         "//ui/electron:platform",
         "//ui/electron:preload",
         "//ui/electron:spawner",
+        "//ui/electron:updater",
         "//ui/electron:window",
     ],
 )
