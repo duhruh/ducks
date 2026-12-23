@@ -5,13 +5,12 @@ host = "0.0.0.0:50051"
 # Modern format: configure multiple plugin directories and extensions.
 directories = [
   "C:\\Program Files\\Common Files\\VST3",
-  "C:\\Program Files\\Steinberg\\VstPlugins\\ReaPlugs\\",
 ]
-extensions = [".vst3", ".dll"]
+extensions = [".vst3"]
 
 # Legacy single-value keys are still supported for backward compatibility:
-# directory = "C:\\Program Files\\Steinberg\\VstPlugins\\ReaPlugs\\"
-# extension = ".dll"
+# directory = "C:\\Program Files\\Common Files\\VST3"
+# extension = ".vst3"
 
 [log]
 level = "debug"

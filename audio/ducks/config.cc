@@ -119,7 +119,7 @@ namespace ducks
         auto normalized = normalizeExtensions(exts);
         if (normalized.empty())
         {
-            return {".vst3", ".dll"};
+            return {".vst3"};
         }
         return normalized;
     }

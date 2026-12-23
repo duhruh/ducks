@@ -18,9 +18,9 @@ import { useMemo, useState, type DragEvent } from "react";
 import type { PluginState } from "../reducers/plugins";
 import type { PluginInfo } from "../types/models";
 
-type FilterCategory = "All" | "VST3" | "VST2" | "FX" | "Inst";
+type FilterCategory = "All" | "VST3" | "FX" | "Inst";
 
-const FILTER_CATEGORIES: FilterCategory[] = ["All", "VST3", "VST2", "FX", "Inst"];
+const FILTER_CATEGORIES: FilterCategory[] = ["All", "VST3", "FX", "Inst"];
 
 const RackDrawer = styled(Paper)({
   width: 300,
@@ -60,7 +60,6 @@ const matchesCategory = (plugin: PluginInfo, category: FilterCategory): boolean 
   if (category === "All") return true;
   const fmt = (plugin.pluginFormatName ?? "").toUpperCase();
   if (category === "VST3") return fmt.includes("VST3");
-  if (category === "VST2") return fmt === "VST" || fmt.includes("VST2");
   if (category === "Inst") return Boolean(plugin.isInstrument);
   if (category === "FX") return !plugin.isInstrument;
   return true;
@@ -253,7 +252,7 @@ const PluginList = ({
         ) : (
           <List disablePadding>
             {filtered.map((plugin, i) => {
-              const fmt = plugin.pluginFormatName || "VST";
+              const fmt = plugin.pluginFormatName || "VST3";
               const isInst = Boolean(plugin.isInstrument);
               return (
                 <RackTile

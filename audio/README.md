@@ -1,13 +1,13 @@
 # Ducks Audio Engine
 
-The Ducks audio engine is a standalone C++20 host built on **JUCE 8.0.18-security** and **gRPC**. It manages audio/MIDI hardware, scans and instantiates VST3 and legacy VST2 plugins, executes nested `juce::AudioProcessorGraph` routing chains, computes live FFT spectrum data, and exposes everything over a local gRPC API defined in [proto/v1/audio/audio.proto](proto/v1/audio/audio.proto).
+The Ducks audio engine is a standalone C++20 host built on **JUCE 8.0.18-security** and **gRPC**. It manages audio/MIDI hardware, scans and instantiates VST3 plugins, executes nested `juce::AudioProcessorGraph` routing chains, computes live FFT spectrum data, and exposes everything over a local gRPC API defined in [proto/v1/audio/audio.proto](proto/v1/audio/audio.proto).
 
 ## Highlights
 
 - **JUCE 8.0.18-security** modularized cleanly in Bazel (`third_party/cpp/com/github/juce-framework/JUCE/BUILD.external`)
-- **VST3 + legacy VST2** hosting (`JUCE_PLUGINHOST_VST3=1`, `JUCE_PLUGINHOST_VST=1` via vendored `pluginterfaces/vst2.x` headers)
-- **Windows ASIO 2.3.3** support (`JUCE_ASIO=1`, `JUCE_ASIO_USE_EXTERNAL_SDK=1`) alongside standard OS audio backends
-- **Bundle-aware scanning** for both `.vst3` directory bundles and `.dll` VST2 files (case-insensitive extensions, validated via JUCE's `AudioPluginFormat::fileMightContainThisPluginType`)
+- **VST3** hosting (`JUCE_PLUGINHOST_VST3=1`) via the MIT-licensed VST3 SDK bundled in JUCE 8
+- **Windows ASIO** support (`JUCE_ASIO=1`) via the GPLv3-dual-licensed ASIO headers bundled in JUCE 8 alongside standard OS audio backends
+- **Bundle-aware scanning** for `.vst3` directory bundles (case-insensitive extensions, validated via JUCE's `AudioPluginFormat::fileMightContainThisPluginType`)
 - **Live FFT spectrum streaming** via a lock-free `juce::AbstractFifo` ring buffer and mutex-protected gRPC streamer
 - **Safe plugin editor windows** managed on the JUCE message thread via a shared `EditSession` (prevents use-after-free when a gRPC stream closes before its window)
 
@@ -42,9 +42,8 @@ host = "0.0.0.0:50051"
 [plugin]
 directories = [
   "C:\\Program Files\\Common Files\\VST3",
-  "C:\\Program Files\\Steinberg\\VstPlugins\\ReaPlugs\\",
 ]
-extensions = [".vst3", ".dll"]
+extensions = [".vst3"]
 
 [log]
 level = "debug"
@@ -54,7 +53,7 @@ level = "debug"
 | --- | --- | --- |
 | `server.host` | `127.0.0.1:50051` | Bind address for the gRPC server |
 | `plugin.directories` | `[]` | List of folders to recursively scan for plugins (also accepts legacy `plugin.directory`) |
-| `plugin.extensions` | `[".vst3", ".dll"]` | Extensions to match, case-insensitive (also accepts legacy `plugin.extension`) |
+| `plugin.extensions` | `[".vst3"]` | Extensions to match, case-insensitive (also accepts legacy `plugin.extension`) |
 | `log.level` | `info` | `spdlog` level filter (`trace`, `debug`, `info`, `warn`, `error`) |
 
 ## gRPC API Overview (`audio.proto`)

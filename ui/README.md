@@ -26,7 +26,7 @@ The Ducks desktop client is built with **Electron 35**, **Vite 6**, **React 18**
 | --- | --- | --- |
 | `/login` | Login / Register | Sign in or create an account against the sharing backend |
 | `/dashboard` | Dashboard | Live HTML5 `<canvas>` FFT spectrum analyzer, local graph toggles, and master gain slider |
-| `/graph` | Graph Editor | `@xyflow/react` 12 drag-and-drop VST3/VST2 plugin node editor with MIDI/audio port validation and native plugin GUI editing |
+| `/graph` | Graph Editor | `@xyflow/react` 12 drag-and-drop VST3 plugin node editor with MIDI/audio port validation and native plugin GUI editing |
 | `/soundboard` | Soundboard | Local audio clip triggers with per-sound volume, output device routing, and global native hotkeys |
 | `/search` | Search | Browse, inspect, and favorite graphs shared on the backend |
 | `/settings/*` | Settings | Audio device selection, audio engine executable/config management, live stdout/stderr log viewer, and service endpoints |

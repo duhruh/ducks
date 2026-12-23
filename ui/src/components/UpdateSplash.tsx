@@ -5,7 +5,7 @@ import type { UpdateStatus } from "../types/ducksApi";
 import DucksAnimatedLogo, { type DucksLogoMode } from "./DucksAnimatedLogo";
 
 const DUCKS_TIPS = [
-  "Wire VST3 & legacy VST2 plugins into live DSP graphs",
+  "Wire VST3 plugins into live DSP graphs",
   "Trigger soundboard hits anywhere with global hotkeys",
   "Monitor live FFT spectrum output with zero jitter",
   "Delta updates swap cleanly — your plugins & config stay safe",

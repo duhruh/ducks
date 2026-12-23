@@ -12,16 +12,6 @@ def _ducks_deps_impl(_ctx):
     )
 
     http_archive(
-        name = "asio",
-        build_file = "@//:third_party/cpp/net/steinberg/BUILD.external",
-        sha256 = "bc425d9b98701af74b43639798566c48bc005af7328a2251cff722c1885076b2",
-        strip_prefix = "asiosdk_2.3.3_2019-06-14",
-        urls = [
-            "https://download.steinberg.net/sdk_downloads/asiosdk_2.3.3_2019-06-14.zip",
-        ],
-    )
-
-    http_archive(
         name = "toml11",
         build_file = "@//:third_party/cpp/com/github/ToruNiina/toml11/BUILD.external",
         sha256 = "815bfe6792aa11a13a133b86e7f0f45edc5d71eb78f5fb6686c49c7f792b9049",

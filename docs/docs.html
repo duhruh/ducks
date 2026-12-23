@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Ducks Documentation — Guides &amp; Reference</title>
-  <meta name="description" content="Complete user guides, audio engine configuration, VST3/VST2 setup, soundboard hotkeys, auto-updates, and Bazel build documentation for Ducks.">
+  <meta name="description" content="Complete user guides, audio engine configuration, VST3 setup, soundboard hotkeys, auto-updates, and Bazel build documentation for Ducks.">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -442,7 +442,7 @@
     <main class="content">
       <section class="doc-section" id="getting-started">
         <h1>Getting Started</h1>
-        <p>Welcome to the <strong>Ducks</strong> manual. Ducks pairs an Electron desktop studio UI with a bundled native C++20 / JUCE 8 audio engine so you can chain VST3 and legacy VST2 plugins, monitor live FFT output, and trigger global-hotkey soundboard clips.</p>
+        <p>Welcome to the <strong>Ducks</strong> manual. Ducks pairs an Electron desktop studio UI with a bundled native C++20 / JUCE 8 audio engine so you can chain VST3 plugins, monitor live FFT output, and trigger global-hotkey soundboard clips.</p>
 
         <h3>1. Install Ducks for Windows</h3>
         <p>Grab the latest installer from <a href="https://github.com/duhruh/ducks/releases/latest/download/Ducks-win-Setup.exe">Ducks-win-Setup.exe</a> and run it. Ducks installs per-user via Velopack — no admin prompt or manual engine setup required.</p>
@@ -479,9 +479,8 @@ host = "0.0.0.0:50051"
 [plugin]
 directories = [
   "C:\\Program Files\\Common Files\\VST3",
-  "C:\\Program Files\\Steinberg\\VstPlugins\\ReaPlugs\\",
 ]
-extensions = [".vst3", ".dll"]
+extensions = [".vst3"]
 
 [log]
 level = "debug"</code></pre>
@@ -491,8 +490,8 @@ level = "debug"</code></pre>
           <thead><tr><th>Key</th><th>Default</th><th>Description</th></tr></thead>
           <tbody>
             <tr><td><code>server.host</code></td><td><code>0.0.0.0:50051</code></td><td>Bind address for the engine's local gRPC API.</td></tr>
-            <tr><td><code>plugin.directories</code></td><td><code>[]</code></td><td>Folders recursively scanned for VST3/VST2 plugins.</td></tr>
-            <tr><td><code>plugin.extensions</code></td><td><code>[".vst3", ".dll"]</code></td><td>Case-insensitive extensions matched during scanning.</td></tr>
+            <tr><td><code>plugin.directories</code></td><td><code>[]</code></td><td>Folders recursively scanned for VST3 plugins.</td></tr>
+            <tr><td><code>plugin.extensions</code></td><td><code>[".vst3"]</code></td><td>Case-insensitive extensions matched during scanning.</td></tr>
             <tr><td><code>log.level</code></td><td><code>info</code></td><td><code>spdlog</code> verbosity: <code>trace</code>, <code>debug</code>, <code>info</code>, <code>warn</code>, <code>error</code>.</td></tr>
           </tbody>
         </table>
@@ -501,9 +500,8 @@ level = "debug"</code></pre>
       <section class="doc-section" id="plugins-asio">
         <h2>Plugins &amp; ASIO Hardware</h2>
         <ul>
-          <li><strong>VST3 (<code>.vst3</code>):</strong> Native bundle scanning via JUCE 8 with no external SDK needed.</li>
-          <li><strong>Legacy VST2 (<code>.dll</code>):</strong> Built-in support for classic plugins such as Cockos ReaPlugs.</li>
-          <li><strong>ASIO 2.3.3:</strong> Compiled on Windows for ultra-low-latency audio interfaces alongside standard Windows Audio devices.</li>
+          <li><strong>VST3 (<code>.vst3</code>):</strong> Native bundle scanning via JUCE 8 using the bundled MIT-licensed VST3 SDK, with no external SDK needed.</li>
+          <li><strong>ASIO:</strong> Compiled on Windows using JUCE 8's bundled GPLv3-dual-licensed ASIO headers for ultra-low-latency audio interfaces alongside standard Windows Audio devices.</li>
         </ul>
         <p>Start the engine in <strong>Settings → Engine &amp; Logs</strong>, then switch to <strong>Settings → Audio Hardware</strong> to list and activate your interface.</p>
       </section>
