@@ -1,5 +1,4 @@
-#ifndef DUCK_GRPC_AUDIO_STREAMABLE_H
-#define DUCK_GRPC_AUDIO_STREAMABLE_H
+#pragma once
 
 #include <memory>
 
@@ -15,5 +14,3 @@ namespace ducks
         virtual void removeAllStreamers() = 0;
     };
 } // namespace ducks
-
-#endif

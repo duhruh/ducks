@@ -1,5 +1,4 @@
-#ifndef DUCK_GRPC_THREAD_H
-#define DUCK_GRPC_THREAD_H
+#pragma once
 
 #include <atomic>
 #include <memory>
@@ -15,7 +14,7 @@
 
 namespace ducks
 {
-    class GrpcThread : public juce::Thread
+    class GrpcThread final : public juce::Thread
     {
     private:
         std::mutex serverMutex;
@@ -35,5 +34,3 @@ namespace ducks
         void run() override;
     };
 } // namespace ducks
-
-#endif

@@ -1,5 +1,4 @@
-#ifndef DUCK_JUCE_H
-#define DUCK_JUCE_H
+#pragma once
 
 #include <memory>
 #include <string>
@@ -15,7 +14,7 @@
 
 namespace ducks
 {
-    class DuckJuce : public juce::JUCEApplication
+    class DuckJuce final : public juce::JUCEApplication
     {
     private:
         juce::LookAndFeel_V4 lookAndFeel;
@@ -32,11 +31,9 @@ namespace ducks
         DuckJuce();
         ~DuckJuce() override;
 
-        const juce::String getApplicationName() override;
-        const juce::String getApplicationVersion() override;
+        [[nodiscard]] const juce::String getApplicationName() override;
+        [[nodiscard]] const juce::String getApplicationVersion() override;
         void initialise(const juce::String &commandLine) override;
         void shutdown() override;
     };
 } // namespace ducks
-
-#endif

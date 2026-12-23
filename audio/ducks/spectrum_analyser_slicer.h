@@ -1,5 +1,4 @@
-#ifndef DUCK_SPECTRUM_ANALYSER_SLICER_H
-#define DUCK_SPECTRUM_ANALYSER_SLICER_H
+#pragma once
 
 #include <array>
 #include <memory>
@@ -13,9 +12,17 @@
 
 namespace ducks
 {
-    class SpectrumAnalyserSlicer : public juce::TimeSliceClient, public GrpcAudioStreamable
+    class SpectrumAnalyserSlicer final : public juce::TimeSliceClient, public GrpcAudioStreamable
     {
     public:
+        enum
+        {
+            fftOrder = 11,
+            fftSize = 1 << fftOrder,
+            scopeSize = 512,
+            fifoCapacity = fftSize * 4
+        };
+
         SpectrumAnalyserSlicer();
         ~SpectrumAnalyserSlicer() override;
 
@@ -26,15 +33,7 @@ namespace ducks
         void addStreamer(std::unique_ptr<GrpcAudioStreamer> s) override;
         void removeAllStreamers() override;
 
-        std::array<float, 512> getScopeData() const;
-
-        enum
-        {
-            fftOrder = 11,
-            fftSize = 1 << fftOrder,
-            scopeSize = 512,
-            fifoCapacity = fftSize * 4
-        };
+        [[nodiscard]] std::array<float, scopeSize> getScopeData() const;
 
     private:
         juce::dsp::FFT forwardFFT;
@@ -52,5 +51,3 @@ namespace ducks
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SpectrumAnalyserSlicer)
     };
 } // namespace ducks
-
-#endif
