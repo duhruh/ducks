@@ -1,49 +1,96 @@
 const { ipcMain } = require("electron");
 const { logger } = require("./logger");
-const  ioHook = require("../../third_party/javascript/com/github/wilix-team/iohook");
 
-const registeredKeys = [];
+let uiohook = null;
+try {
+  uiohook = require("../../third_party/javascript/uiohook");
+} catch (err) {
+  logger.warn("Native uiohook addon unavailable; global keybindings disabled", {
+    error: err.message,
+  });
+}
 
-exports.enableKeybinding = (win) => {
-  ioHook.useRawcode(true);
-  ioHook.start(false);
+function serializeKeyCombo(keys) {
+  if (!Array.isArray(keys)) {
+    return null;
+  }
+  const normalized = keys.map((k) => Number(k)).filter((k) => Number.isFinite(k));
+  if (normalized.length === 0) {
+    return null;
+  }
+  return JSON.stringify(normalized);
+}
 
-  //   ioHook.on("keydown", console.log);
+exports.enableKeybinding = (getWindow) => {
+  const registeredKeys = new Map();
+
+  if (uiohook) {
+    try {
+      uiohook.start();
+    } catch (err) {
+      logger.error("Failed to start uiohook", { error: err.message });
+    }
+  }
 
   ipcMain.on("keybinding.register", (e, data) => {
     logger.debug("keybinding.register", data);
-    if (registeredKeys.includes(data.key)) {
+    if (!uiohook || !data) {
+      return;
+    }
+    const comboKey = serializeKeyCombo(data.key);
+    if (!comboKey || registeredKeys.has(comboKey)) {
       return;
     }
 
-    registeredKeys.push(data.key);
-    ioHook.registerShortcut(data.key, (event) => {
-      logger.debug("registerShortcut", event);
-
-      e.reply("keybinding.event", {
-        webEvents: data.events,
-        iohookEvent: event,
-      });
+    const keys = JSON.parse(comboKey);
+    const shortcutId = uiohook.registerShortcut(keys, (event) => {
+      logger.debug("shortcut triggered", { comboKey, event });
+      const win = typeof getWindow === "function" ? getWindow() : null;
+      const target = win && !win.isDestroyed() ? win.webContents : e.sender;
+      if (target && !target.isDestroyed()) {
+        target.send("keybinding.event", {
+          webEvents: data.events || [],
+          uiohookEvent: event,
+        });
+      }
     });
+    registeredKeys.set(comboKey, { keys, shortcutId });
   });
 
-  ipcMain.on("keybinding.unregister", (e, data) => {
+  ipcMain.on("keybinding.unregister", (_e, data) => {
     logger.debug("keybinding.unregister", data);
-
-    ioHook.unregisterShortcutByKeys(data.key);
-
-    const index = registeredKeys.indexOf(data.key);
-    if (index > -1) {
-      registeredKeys.splice(index, 1);
+    if (!uiohook || !data) {
+      return;
     }
+    const comboKey = serializeKeyCombo(data.key);
+    if (!comboKey) {
+      return;
+    }
+    const entry = registeredKeys.get(comboKey);
+    if (!entry) {
+      return;
+    }
+    uiohook.unregisterShortcut(entry.shortcutId);
+    registeredKeys.delete(comboKey);
   });
 
-  ipcMain.on("keybinding.unregisterAll", (e, data) => {
+  ipcMain.on("keybinding.unregisterAll", () => {
     logger.debug("keybinding.unregisterAll");
-    ioHook.unregisterAllShortcuts();
-
-    for (let i = 0; i < registeredKeys.length; i++) {
-      registeredKeys.pop();
+    if (uiohook) {
+      uiohook.unregisterAllShortcuts();
     }
+    registeredKeys.clear();
   });
+
+  return () => {
+    if (uiohook) {
+      try {
+        uiohook.unregisterAllShortcuts();
+        uiohook.stop();
+      } catch (err) {
+        logger.debug("Error stopping uiohook", { error: err.message });
+      }
+    }
+    registeredKeys.clear();
+  };
 };

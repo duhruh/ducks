@@ -1,3 +1,2 @@
 packages:
-    - ui
-    # - third_party/javascript/com/github/wilix-team/iohook
+  - ui

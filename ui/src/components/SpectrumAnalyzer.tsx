@@ -1,197 +1,148 @@
-import { Button, Paper } from "@mui/material";
-import { useTheme } from "@mui/system";
-import { Component } from "react";
-import { VegaLite } from "react-vega";
-import * as vega from "vega";
+import { Box, Button, Paper } from "@mui/material";
+import { alpha, useTheme } from "@mui/material/styles";
+import { useCallback, useEffect, useRef } from "react";
+import type AudioService from "../services/AudioService";
+import type { SpectrumData } from "../services/AudioService";
+import type { AudioDevice } from "../types/models";
 
-const granularity = 512;
+const DEFAULT_BINS = 128;
 
-// const minF = Math.log(20) / Math.log(10);
-// const maxF = Math.log(22000) / Math.log(10);
-// let range = maxF - minF;
+export interface SpectrumAnalyzerProps {
+  audio: AudioService;
+  isRunning: boolean;
+  currentAudioDevice?: AudioDevice;
+  debug?: boolean;
+}
 
-const spec = {
-  width: "container",
-  height: "container",
-  autoSize: {
-    type: "fit",
-    // contains: "padding",
-  },
-  mark: {
-    type: "area",
-    // binSpacing: 0,
-    width: null,
-    line: {},
-    color: {
-      x1: 1,
-      y1: 1,
-      x2: 1,
-      y2: 0,
-      gradient: "linear",
-      stops: [
-        {
-          offset: 0,
-          color: "white",
-        },
-        {
-          offset: 1,
-          color: "darkgreen",
-        },
-      ],
-    },
-  },
-  encoding: {
-    x: {
-      field: "x",
-      type: "quantitative",
-      axis: null,
-      scale: { domain: [0, granularity - 1] },
-    },
-    y: {
-      field: "y",
-      type: "quantitative",
-      axis: null,
-      scale: { domain: [0, 1] },
-    },
-  },
+const SpectrumAnalyzer = ({
+  audio,
+  isRunning,
+  debug = false,
+}: SpectrumAnalyzerProps) => {
+  const theme = useTheme();
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const dataRef = useRef<number[]>(new Array(DEFAULT_BINS).fill(0));
+  const rafRef = useRef<number | null>(null);
 
-  data: {
-    name: "data",
-  },
-  config: {
-    autosize: "fit",
-    // background: "red",
-    padding: "0",
-    style: {
-      cell: {
-        stroke: "transparent",
-      },
-    },
-  },
-};
-
-// const granularity = 2048;
-// const StyledBar = styled("div")(({ theme }) => ({
-//   height: "10px",
-//   width: "2px",
-//   background: theme.palette.primary.main,
-// }));
-class SpectrumAnalyzer extends Component {
-  state = {
-    view: null,
-  };
-
-  // constructor(props) {
-  //   super(props);
-  //   this.whatever = [];
-  //   for (let i = 0; i < granularity; i++) {
-  //     this.whatever.push(createRef());
-  //   }
-  // }
-  componentWillUnmount = () => {
-    this.stop();
-  };
-  componentDidMount = () => {
-    this.start();
-  };
-  floatToHeight = (f) => {
-    let val = f * 200;
-    return val + "px";
-  };
-  onData = (e, data) => {
-    // const { sampleRate } = this.props.currentAudioDevice;
-    // console.log(sampleRate);
-    // console.log(data.data.length);
-    let insert = data.data.map((d, i) => {
-      // let freq = (i * sampleRate) / granularity;
-      // let r = Math.log(freq) / Math.log(10) - minF;
-      // console.log(freq);
-      return { x: i, y: d };
-    });
-    const cs = vega
-      .changeset()
-      .remove(() => {
-        return true;
-      })
-      .insert(insert);
-
-    this.state.view.change("data", cs).run();
-  };
-  setView = (view) => {
-    this.setState({ view });
-  };
-  onEnd = (e) => {
-    console.log(e);
-  };
-  stop = () => {
-    this.props.ducks.SpectrumAnalyserStop();
-  };
-  start = () => {
-    this.props.ducks.registerStreamCallbacks({
-      response: this.onData,
-      end: this.onEnd,
-    });
-    if (this.props.isRunning) {
-      this.props.ducks.SpectrumAnalyser();
-    }
-  };
-  // generateRefs = () => {
-  //   return this.whatever.map((ref, i) => {
-  //     return <StyledBar key={i} ref={ref} />;
-  //   });
-  // };
-
-  coloredSpec = () => {
-    let decoratedSpec = {
-      ...spec,
-    };
-    // a.mark.color = this.props.theme.palette.primary.main;
-    decoratedSpec.mark.line.color = this.props.theme.palette.primary.dark;
-    decoratedSpec.mark.color.stops[0].color =
-      this.props.theme.palette.common.white;
-    decoratedSpec.mark.color.stops[1].color =
-      this.props.theme.palette.primary.main;
-    return decoratedSpec;
-  };
-  getInitalBarData = () => {
-    let data = [];
-    for (let i = 0; i < granularity; i++) {
-      data.push({ x: i, y: 0 });
-    }
-    return { data };
-  };
-  debugButtons = () => {
-    if (!this.props.debug) {
+  const drawFrame = useCallback(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) {
       return;
     }
-    return (
-      <div style={{ display: "block" }}>
-        <Button onClick={this.stop}>Stop</Button>
-        <Button onClick={this.start}>Start</Button>
-      </div>
-    );
-  };
-  render() {
-    return (
-      <div data-testid="spectrum" style={{ width: "100%" }}>
-        {this.debugButtons()}
-        <Paper sx={{ height: "150px" }}>
-          <VegaLite
-            renderer={"canvas"}
-            spec={this.coloredSpec()}
-            data={this.getInitalBarData()}
-            onNewView={this.setView}
-            style={{ width: "100%", height: "100%" }}
-            actions={false}
-          />
-        </Paper>
-      </div>
-    );
-  }
-}
 
-function SpectrumAnalyzerTheme(props) {
-  const theme = useTheme();
-  return <SpectrumAnalyzer theme={theme} {...props} />;
-}
-export default SpectrumAnalyzerTheme;
+    const dpr = window.devicePixelRatio || 1;
+    const width = canvas.clientWidth || 600;
+    const height = canvas.clientHeight || 150;
+    if (canvas.width !== Math.floor(width * dpr) || canvas.height !== Math.floor(height * dpr)) {
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+    }
+
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      return;
+    }
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+
+    const bins = dataRef.current;
+    const count = bins.length;
+    if (count === 0) {
+      return;
+    }
+
+    const gradient = ctx.createLinearGradient(0, height, 0, 0);
+    gradient.addColorStop(0, alpha(theme.palette.primary.main, 0.12));
+    gradient.addColorStop(1, alpha(theme.palette.primary.main, 0.85));
+
+    ctx.beginPath();
+    ctx.moveTo(0, height);
+    for (let i = 0; i < count; i++) {
+      const value = Math.max(0, Math.min(1, bins[i] ?? 0));
+      const x = count === 1 ? width : (i / (count - 1)) * width;
+      const y = height - value * (height - 8);
+      ctx.lineTo(x, y);
+    }
+    ctx.lineTo(width, height);
+    ctx.closePath();
+    ctx.fillStyle = gradient;
+    ctx.fill();
+
+    ctx.beginPath();
+    for (let i = 0; i < count; i++) {
+      const value = Math.max(0, Math.min(1, bins[i] ?? 0));
+      const x = count === 1 ? width : (i / (count - 1)) * width;
+      const y = height - value * (height - 8);
+      if (i === 0) {
+        ctx.moveTo(x, y);
+      } else {
+        ctx.lineTo(x, y);
+      }
+    }
+    ctx.strokeStyle = theme.palette.primary.dark;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Gentle decay between incoming gRPC spectrum frames
+    for (let i = 0; i < count; i++) {
+      dataRef.current[i] = Math.max(0, dataRef.current[i] * 0.92);
+    }
+
+    rafRef.current = window.requestAnimationFrame(drawFrame);
+  }, [theme]);
+
+  const startStream = useCallback(() => {
+    audio.registerStreamCallbacks({
+      onData: (payload: SpectrumData) => {
+        if (payload?.data && payload.data.length > 0) {
+          dataRef.current = payload.data.slice();
+        }
+      },
+    });
+    if (isRunning) {
+      audio.SpectrumAnalyser();
+    }
+  }, [audio, isRunning]);
+
+  const stopStream = useCallback(() => {
+    audio.SpectrumAnalyserStop();
+  }, [audio]);
+
+  useEffect(() => {
+    startStream();
+    rafRef.current = window.requestAnimationFrame(drawFrame);
+
+    return () => {
+      stopStream();
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+    };
+  }, [startStream, stopStream, drawFrame]);
+
+  return (
+    <Box data-testid="spectrum" sx={{ width: "100%" }}>
+      {debug && (
+        <Box sx={{ display: "flex", gap: 1, mb: 1 }}>
+          <Button size="small" onClick={stopStream}>
+            Stop
+          </Button>
+          <Button size="small" onClick={startStream}>
+            Start
+          </Button>
+        </Box>
+      )}
+      <Paper sx={{ height: "150px", width: "100%", overflow: "hidden" }}>
+        <canvas
+          ref={canvasRef}
+          style={{ width: "100%", height: "100%", display: "block" }}
+          aria-label="Audio spectrum analyzer"
+        />
+      </Paper>
+    </Box>
+  );
+};
+
+export default SpectrumAnalyzer;

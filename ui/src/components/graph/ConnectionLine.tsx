@@ -1,17 +1,9 @@
-import { useTheme } from "@emotion/react";
-import React, { memo } from "react";
+import { useTheme } from "@mui/material/styles";
+import type { ConnectionLineComponentProps } from "@xyflow/react";
+import { memo } from "react";
 
-export default memo(
-  ({
-    sourceX,
-    sourceY,
-    sourcePosition,
-    targetX,
-    targetY,
-    targetPosition,
-    connectionLineType,
-    connectionLineStyle,
-  }) => {
+const ConnectionLine = memo(
+  ({ fromX, fromY, toX, toY }: ConnectionLineComponentProps) => {
     const theme = useTheme();
     return (
       <g>
@@ -19,11 +11,11 @@ export default memo(
           fill="none"
           stroke={theme.palette.grey[700]}
           strokeWidth="5px"
-          d={`M${sourceX},${sourceY} C ${sourceX} ${targetY} ${sourceX} ${targetY} ${targetX},${targetY}`}
+          d={`M${fromX},${fromY} C ${fromX} ${toY} ${fromX} ${toY} ${toX},${toY}`}
         />
         <circle
-          cx={targetX}
-          cy={targetY}
+          cx={toX}
+          cy={toY}
           fill="#fff"
           r={3}
           stroke={theme.palette.grey[700]}
@@ -33,3 +25,7 @@ export default memo(
     );
   }
 );
+
+ConnectionLine.displayName = "ConnectionLine";
+
+export default ConnectionLine;
