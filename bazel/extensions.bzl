@@ -61,6 +61,15 @@ def _ducks_deps_impl(_ctx):
         ],
     )
 
+    http_archive(
+        name = "electron_win_x64",
+        build_file = "@//:third_party/javascript/electron/BUILD.external",
+        sha256 = "b87b2d6167845ece1d373eb37f5ce49868a07ec90203de44b6bd415d6c673c6d",
+        urls = [
+            "https://github.com/electron/electron/releases/download/v35.7.5/electron-v35.7.5-win32-x64.zip",
+        ],
+    )
+
 ducks_deps = module_extension(
     implementation = _ducks_deps_impl,
 )

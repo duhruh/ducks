@@ -473,7 +473,7 @@
   "moduleExtensions": {
     "//:bazel/extensions.bzl%ducks_deps": {
       "general": {
-        "bzlTransitiveDigest": "I7anivvOt8F+hXM3+xC65WJVWmxuhQEgpmz1zKFyHMA=",
+        "bzlTransitiveDigest": "U08aAL8H5Jy9XMIp/UWFH2ZFYioOCQvP71tec6Qw76w=",
         "usagesDigest": "y66aQNg/3BNvIUWM6w4KU8u4d1koVMoo+9eY1MSQkos=",
         "recordedInputs": [
           "REPO_MAPPING:,bazel_tools bazel_tools"
@@ -542,6 +542,16 @@
               "strip_prefix": "node-api-headers-1.9.0",
               "urls": [
                 "https://github.com/nodejs/node-api-headers/archive/refs/tags/v1.9.0.tar.gz"
+              ]
+            }
+          },
+          "electron_win_x64": {
+            "repoRuleId": "@@bazel_tools//tools/build_defs/repo:http.bzl%http_archive",
+            "attributes": {
+              "build_file": "@@//:third_party/javascript/electron/BUILD.external",
+              "sha256": "b87b2d6167845ece1d373eb37f5ce49868a07ec90203de44b6bd415d6c673c6d",
+              "urls": [
+                "https://github.com/electron/electron/releases/download/v35.7.5/electron-v35.7.5-win32-x64.zip"
               ]
             }
           }

@@ -157,8 +157,27 @@ js_binary(
         ":node_modules/chalk",
         ":node_modules/concurrently",
         ":node_modules/wait-on",
-    ],
+    ] + select({
+        "@platforms//os:windows": [
+            "@electron_win_x64//:electron_exe",
+            "@electron_win_x64//:runtime_files",
+        ],
+        "//conditions:default": [],
+    }),
     entry_point = "devserver.mjs",
+    env = select({
+        "@platforms//os:windows": {
+            "ELECTRON_BIN": "$(rlocationpath @electron_win_x64//:electron_exe)",
+        },
+        "//conditions:default": {},
+    }),
+    no_copy_to_bin = select({
+        "@platforms//os:windows": [
+            "@electron_win_x64//:electron_exe",
+            "@electron_win_x64//:runtime_files",
+        ],
+        "//conditions:default": [],
+    }),
 )
 
 js_binary(

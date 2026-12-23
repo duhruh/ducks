@@ -1,21 +1,32 @@
-import child_process from 'child_process';
+import child_process from "child_process";
+import util from "util";
 
-import util from 'util';
-
-const exec = util.promisify(child_process.exec);
+const execFile = util.promisify(child_process.execFile);
 
 const node = process.execPath;
 
-export default function launcher(tool, args, {stdout, stderr, close}){
-    const proc = child_process.spawn(node, [
-        tool,
-       ...args,
-    ]);
-    proc.stdout.on('data', stdout);
-    proc.stderr.on('data', stderr);
-    proc.on('close', close);
+export function launchBinary(bin, args, { stdout, stderr, close }, opts = {}) {
+  const proc = child_process.spawn(bin, args, opts);
+  if (stdout) {
+    proc.stdout.on("data", stdout);
+  }
+  if (stderr) {
+    proc.stderr.on("data", stderr);
+  }
+  if (close) {
+    proc.on("close", close);
+  }
+  return proc;
 }
 
-export const getCommandOutput = async (tool, args)  =>  {
-    return await exec([node, tool, ...args].join(' '));    
+export async function getBinaryOutput(bin, args, opts = {}) {
+  return await execFile(bin, args, opts);
+}
+
+export default function launcher(tool, args, handlers, opts = {}) {
+  return launchBinary(node, [tool, ...args], handlers, opts);
+}
+
+export const getCommandOutput = async (tool, args, opts = {}) => {
+  return await getBinaryOutput(node, [tool, ...args], opts);
 };
