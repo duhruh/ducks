@@ -47,7 +47,7 @@ go_library(
         "//backend/pkg/crypto:crypto",
         "//backend/pkg/models:models",
         "//backend/proto/v1:auth_gateway_grpc",
-        "@com_github_golang_jwt_jwt//:go_default_library",
+        "@com_github_golang_jwt_jwt_v5//:go_default_library",
         "@com_github_google_uuid//:go_default_library",
         "@com_github_sirupsen_logrus//:go_default_library",
         "@org_golang_google_grpc//:go_default_library",

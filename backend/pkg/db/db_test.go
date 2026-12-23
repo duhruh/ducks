@@ -10,11 +10,11 @@ import (
 func expectTables(mock sqlmock.Sqlmock) {
 	mock.ExpectQuery(`SELECT count\(\*\) FROM information_schema\.tables WHERE table_schema = CURRENT_SCHEMA\(\) AND table_name = \$1 AND table_type = \$2`).WithArgs("users", "BASE TABLE").WillReturnRows(sqlmock.NewRows([]string{}))
 	mock.ExpectExec(`CREATE TABLE "users" \("uuid" uuid,"username" text,"email" text,"password" bytea,"role" text,"created_at" timestamptz,"updated_at" timestamptz,"deleted_at" timestamptz,PRIMARY KEY \("uuid"\)\)`).WillReturnResult(sqlmock.NewResult(1, 1))
-	mock.ExpectExec(`CREATE INDEX "idx_users_deleted_at" ON "users" \("deleted_at"\)`).WillReturnResult(sqlmock.NewResult(1, 1))
+	mock.ExpectExec(`CREATE INDEX IF NOT EXISTS "idx_users_deleted_at" ON "users" \("deleted_at"\)`).WillReturnResult(sqlmock.NewResult(1, 1))
 
 	mock.ExpectQuery(`SELECT count\(\*\) FROM information_schema\.tables WHERE table_schema = CURRENT_SCHEMA\(\) AND table_name = \$1 AND table_type = \$2`).WithArgs("graphs", "BASE TABLE").WillReturnRows(sqlmock.NewRows([]string{}))
 	mock.ExpectExec(`CREATE TABLE "graphs" \("uuid" uuid,"name" text,"owner" uuid,"published" boolean,"graph" bytea,"created_at" timestamptz,"updated_at" timestamptz,"deleted_at" timestamptz,PRIMARY KEY \("uuid"\),CONSTRAINT "fk_users_graphs" FOREIGN KEY \("owner"\) REFERENCES "users"\("uuid"\)\)`).WillReturnResult(sqlmock.NewResult(1, 1))
-	mock.ExpectExec(`CREATE INDEX "idx_graphs_deleted_at" ON "graphs" \("deleted_at"\)`).WillReturnResult(sqlmock.NewResult(1, 1))
+	mock.ExpectExec(`CREATE INDEX IF NOT EXISTS "idx_graphs_deleted_at" ON "graphs" \("deleted_at"\)`).WillReturnResult(sqlmock.NewResult(1, 1))
 
 	mock.ExpectQuery(`SELECT count\(\*\) FROM information_schema\.tables WHERE table_schema = CURRENT_SCHEMA\(\) AND table_name = \$1 AND table_type = \$2`).WithArgs("favorites", "BASE TABLE").WillReturnRows(sqlmock.NewRows([]string{}))
 
@@ -23,7 +23,7 @@ func expectTables(mock sqlmock.Sqlmock) {
 	secondOrder := `"fk_favorites_user" FOREIGN KEY \("user_uuid"\) REFERENCES "users"\("uuid"\),CONSTRAINT "fk_favorites_graph" FOREIGN KEY \("graph_uuid"\) REFERENCES "graphs"\("uuid"\)\)`
 	completeQuery := prefix + "(" + firstOrder + "|" + secondOrder + ")"
 	mock.ExpectExec(completeQuery).WillReturnResult(sqlmock.NewResult(1, 1))
-	mock.ExpectExec(`CREATE INDEX "idx_favorites_deleted_at" ON "favorites" \("deleted_at"\)`).WillReturnResult(sqlmock.NewResult(1, 1))
+	mock.ExpectExec(`CREATE INDEX IF NOT EXISTS "idx_favorites_deleted_at" ON "favorites" \("deleted_at"\)`).WillReturnResult(sqlmock.NewResult(1, 1))
 
 }
 

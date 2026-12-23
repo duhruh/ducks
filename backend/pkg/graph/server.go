@@ -151,7 +151,7 @@ func (s *graphServer) ListGraphs(c context.Context, in *ps.ListGraphsRequest) (*
 		owner = &o
 	}
 
-	graphs, err := s.graphRepository.List(int(in.GetPageFilter().GetPage()), owner, owner == &userId)
+	graphs, err := s.graphRepository.List(int(in.GetPageFilter().GetPage()), owner, owner != nil && *owner == userId)
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "could not get graphs: %v", err)
 	}

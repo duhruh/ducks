@@ -116,6 +116,77 @@ func TestAuthInterceptor_Unary(t *testing.T) {
 				"authorization": {token},
 			}),
 		},
+		{
+			name: "empty roles slice returns unauthenticated without panic",
+			info: &grpc.UnaryServerInfo{FullMethod: "emptyroles"},
+			handler: func(ctx context.Context, req interface{}) (interface{}, error) {
+				return 1, nil
+			},
+			i: NewAuthInterceptor(manager, genNewLogger(), map[string][]string{
+				"emptyroles": {},
+			}),
+			wantErr:         true,
+			callbackContext: context.Background(),
+		},
+		{
+			name: "allows user with Bearer prefix",
+			info: &grpc.UnaryServerInfo{FullMethod: "something"},
+			handler: func(ctx context.Context, req interface{}) (interface{}, error) {
+				return 1, nil
+			},
+			i: NewAuthInterceptor(manager, genNewLogger(), map[string][]string{
+				"something": {"user"},
+			}),
+			wantErr: false,
+			callbackContext: metadata.NewIncomingContext(context.Background(), metadata.MD{
+				"authorization": {"Bearer " + token},
+			}),
+			want: 1,
+		},
+		{
+			name: "allows user with lowercase bearer prefix",
+			info: &grpc.UnaryServerInfo{FullMethod: "something"},
+			handler: func(ctx context.Context, req interface{}) (interface{}, error) {
+				return 1, nil
+			},
+			i: NewAuthInterceptor(manager, genNewLogger(), map[string][]string{
+				"something": {"user"},
+			}),
+			wantErr: false,
+			callbackContext: metadata.NewIncomingContext(context.Background(), metadata.MD{
+				"authorization": {"bearer " + token},
+			}),
+			want: 1,
+		},
+		{
+			name: "allows user with uppercase BEARER prefix",
+			info: &grpc.UnaryServerInfo{FullMethod: "something"},
+			handler: func(ctx context.Context, req interface{}) (interface{}, error) {
+				return 1, nil
+			},
+			i: NewAuthInterceptor(manager, genNewLogger(), map[string][]string{
+				"something": {"user"},
+			}),
+			wantErr: false,
+			callbackContext: metadata.NewIncomingContext(context.Background(), metadata.MD{
+				"authorization": {"BEARER " + token},
+			}),
+			want: 1,
+		},
+		{
+			name: "rejects Bearer prefix with empty token",
+			info: &grpc.UnaryServerInfo{FullMethod: "something"},
+			handler: func(ctx context.Context, req interface{}) (interface{}, error) {
+				return 1, nil
+			},
+			i: NewAuthInterceptor(manager, genNewLogger(), map[string][]string{
+				"something": {"user"},
+			}),
+			wantErr: true,
+			callbackContext: metadata.NewIncomingContext(context.Background(), metadata.MD{
+				"authorization": {"Bearer "},
+			}),
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

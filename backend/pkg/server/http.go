@@ -4,6 +4,7 @@ import (
 	"context"
 	"net"
 	"net/http"
+	"os"
 	"sync"
 
 	"github.com/duhruh/ducks/backend/pkg/config"
@@ -13,7 +14,10 @@ import (
 	"github.com/rs/cors"
 	log "github.com/sirupsen/logrus"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
 )
+
+const defaultOpenAPISpecDir = "/app/api/openapi-spec"
 
 func GenerateHTTPWaitGroup(appConfig *config.Config, logger log.FieldLogger, listener net.Listener, grpcEndpoint string) WaitGroupServerGenerator {
 	return func(wg *sync.WaitGroup) {
@@ -33,9 +37,9 @@ func RunHTTP(
 ) error {
 	mux := runtime.NewServeMux()
 
-	err := serveOpenAPI(mux)
+	err := serveOpenAPI(mux, appConfig.Gateway.OpenAPISpecDir, logger)
 	if err != nil {
-		logger.Panicf("couldn't mount open api routes: %v", err)
+		return err
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -46,11 +50,11 @@ func RunHTTP(
 	if appConfig.GRPC.EnableTLS {
 		creds, err := loadTLSCredentials(appConfig.GRPC.Certs)
 		if err != nil {
-			logger.Panicf("couldn't load tls credentials for http->grpc connection")
+			logger.Panicf("couldn't load tls credentials for http->grpc connection: %v", err)
 		}
 		dialOptions = append(dialOptions, grpc.WithTransportCredentials(creds))
 	} else {
-		dialOptions = append(dialOptions, grpc.WithInsecure())
+		dialOptions = append(dialOptions, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	}
 
 	err = as.RegisterAuthHandlerFromEndpoint(ctx, mux, grpcEndpoint, dialOptions)
@@ -67,16 +71,28 @@ func RunHTTP(
 		"tls":     appConfig.Gateway.EnableTLS,
 	}).Info("Start REST server")
 
+	handler := withCORS(mux)
 	if appConfig.Gateway.EnableTLS {
-		return http.ServeTLS(listener, mux, appConfig.Gateway.Certs.ServerCert, appConfig.Gateway.Certs.ServerKey)
+		return http.ServeTLS(listener, handler, appConfig.Gateway.Certs.ServerCert, appConfig.Gateway.Certs.ServerKey)
 	}
 
-	return http.Serve(listener, withCORS(mux))
+	return http.Serve(listener, handler)
 }
 
-func serveOpenAPI(mux *runtime.ServeMux) error {
-	// serve open-api spec
-	fs := http.FileServer(http.Dir("/app/api/openapi-spec"))
+func serveOpenAPI(mux *runtime.ServeMux, specDir string, logger log.FieldLogger) error {
+	if specDir == "" {
+		specDir = defaultOpenAPISpecDir
+	}
+
+	info, err := os.Stat(specDir)
+	if err != nil || !info.IsDir() {
+		if logger != nil {
+			logger.WithField("dir", specDir).Warn("OpenAPI spec directory not found, skipping /api/spec/ routes")
+		}
+		return nil
+	}
+
+	fs := http.FileServer(http.Dir(specDir))
 	return mux.HandlePath("GET", "/api/spec/*", generateGRPCHandlerFunc(http.StripPrefix("/api/spec/", fs)))
 }
 

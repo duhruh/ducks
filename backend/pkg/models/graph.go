@@ -8,9 +8,9 @@ import (
 
 	"github.com/duhruh/ducks/audio/proto/v1/audio"
 	ps "github.com/duhruh/ducks/backend/proto/v1/graph"
-	"github.com/golang/protobuf/proto"
-	"github.com/golang/protobuf/ptypes"
 	"github.com/google/uuid"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 	"gorm.io/gorm"
 )
 
@@ -72,17 +72,13 @@ func (g *Graph) BeforeCreate(tx *gorm.DB) error {
 }
 
 func (g *Graph) Proto() (*ps.OwnedGraph, error) {
-	created, err := ptypes.TimestampProto(g.CreatedAt)
-	if err != nil {
-		return nil, fmt.Errorf("could not parse created timestamp: %v", err)
-	}
-	updated, err := ptypes.TimestampProto(g.UpdatedAt)
-	if err != nil {
-		return nil, fmt.Errorf("could not parse updated timestamp: %v", err)
-	}
-	deleted, err := ptypes.TimestampProto(g.DeletedAt.Time)
-	if err != nil {
-		return nil, fmt.Errorf("could not parse deleted timestamp: %v", err)
+	created := timestamppb.New(g.CreatedAt)
+	updated := timestamppb.New(g.UpdatedAt)
+	deleted := timestamppb.New(g.DeletedAt.Time)
+
+	var audioGraph *audio.AudioProcessorGraph
+	if g.Graph != nil {
+		audioGraph = g.Graph.AudioProcessorGraph
 	}
 
 	return &ps.OwnedGraph{
@@ -90,7 +86,7 @@ func (g *Graph) Proto() (*ps.OwnedGraph, error) {
 		Name:      g.Name,
 		Owner:     g.Owner.String(),
 		Published: g.Published,
-		Graph:     g.Graph.AudioProcessorGraph,
+		Graph:     audioGraph,
 		CreatedAt: created,
 		UpdatedAt: updated,
 		DeletedAt: deleted,

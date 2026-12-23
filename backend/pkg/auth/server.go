@@ -75,7 +75,9 @@ func (s *authServer) DeleteUser(c context.Context, in *as.DeleteUserRequest) (*a
 		return nil, status.Errorf(codes.NotFound, "user not found: %v", err)
 	}
 
-	s.userRepository.Delete(user)
+	if err := s.userRepository.Delete(user); err != nil {
+		return nil, status.Errorf(codes.Internal, "cannot delete user: %v", err)
+	}
 
 	userProto, err := user.Proto()
 	if err != nil {

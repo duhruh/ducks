@@ -2,7 +2,7 @@ package config
 
 import (
 	"fmt"
-	"io/ioutil"
+	"os"
 	"time"
 
 	"github.com/BurntSushi/toml"
@@ -71,6 +71,7 @@ type gatewayConfig struct {
 	EnableTLS      bool   `toml:"enable_tls"`
 	Certs          Certs  `toml:"certs"`
 	BackendAddress string `toml:"backend_address"`
+	OpenAPISpecDir string `toml:"openapi_spec_dir"`
 }
 
 type grpcConfig struct {
@@ -92,7 +93,7 @@ type services struct {
 }
 
 func (c *Config) LoadFromFile(path string) error {
-	bytes, err := ioutil.ReadFile(path)
+	bytes, err := os.ReadFile(path)
 	if err != nil {
 		return err
 	}

@@ -10,7 +10,6 @@ import (
 	as "github.com/duhruh/ducks/backend/proto/v1/auth"
 	"github.com/duhruh/ducks/backend/proto/v1/graph"
 	ps "github.com/duhruh/ducks/backend/proto/v1/graph"
-	"github.com/grpc-ecosystem/go-grpc-middleware"
 	log "github.com/sirupsen/logrus"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/reflection"
@@ -30,16 +29,18 @@ func accessibleRolesFromConfig(cfg *config.Config) map[string][]string {
 	accessibleRolesMap := make(map[string][]string)
 
 	for _, m := range cfg.GRPC.Services.Auth {
-		key := fmt.Sprintf("/proto.v1.auth.Auth/%v", m.Method)
+		key := fmt.Sprintf("/backend.proto.v1.auth.Auth/%v", m.Method)
 		accessibleRolesMap[key] = m.Roles
 	}
 	for _, m := range cfg.GRPC.Services.Graph {
-		key := fmt.Sprintf("/proto.v1.graph.Graph/%v", m.Method)
+		key := fmt.Sprintf("/backend.proto.v1.graph.Graph/%v", m.Method)
 		accessibleRolesMap[key] = m.Roles
 	}
 	for _, m := range cfg.GRPC.Services.Reflection {
-		key := fmt.Sprintf("/grpc.reflection.v1alpha.ServerReflection/%v", m.Method)
-		accessibleRolesMap[key] = m.Roles
+		keyV1Alpha := fmt.Sprintf("/grpc.reflection.v1alpha.ServerReflection/%v", m.Method)
+		accessibleRolesMap[keyV1Alpha] = m.Roles
+		keyV1 := fmt.Sprintf("/grpc.reflection.v1.ServerReflection/%v", m.Method)
+		accessibleRolesMap[keyV1] = m.Roles
 	}
 
 	return accessibleRolesMap
@@ -56,10 +57,10 @@ func RunGRPC(
 	interceptor := auth.NewAuthInterceptor(jwtManager, logger, accessibleRolesFromConfig(appConfig))
 
 	serverOptions := []grpc.ServerOption{
-		grpc.UnaryInterceptor(grpc_middleware.ChainUnaryServer(
+		grpc.ChainUnaryInterceptor(
 			GenerateMTLSDebug(logger),
 			interceptor.Unary(),
-		)),
+		),
 		grpc.StreamInterceptor(interceptor.Stream()),
 	}
 

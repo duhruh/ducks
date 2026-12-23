@@ -14,10 +14,12 @@ import (
 )
 
 type FakeGraphRepo struct {
-	graphsById  map[uuid.UUID]*models.Graph
-	saveError   bool
-	deleteError bool
-	listError   bool
+	graphsById             map[uuid.UUID]*models.Graph
+	saveError              bool
+	deleteError            bool
+	listError              bool
+	lastOwner              *uuid.UUID
+	lastIncludeUnPublished bool
 }
 
 func (f *FakeGraphRepo) Save(graph *models.Graph) error {
@@ -40,6 +42,8 @@ func (f *FakeGraphRepo) Delete(graph *models.Graph) error {
 	return nil
 }
 func (f *FakeGraphRepo) List(page int, owner *uuid.UUID, includeUnPublished bool) ([]models.Graph, error) {
+	f.lastOwner = owner
+	f.lastIncludeUnPublished = includeUnPublished
 	if f.listError {
 		return []models.Graph{}, errors.New("list")
 	}
@@ -599,6 +603,57 @@ func Test_graphServer_ListGraphs(t *testing.T) {
 			}
 		})
 	}
+}
+
+func Test_graphServer_ListGraphs_UnpublishedVisibility(t *testing.T) {
+	ownerID := uuid.New()
+	otherUserID := uuid.New()
+
+	t.Run("owner sees own unpublished graphs", func(t *testing.T) {
+		repo := &FakeGraphRepo{}
+		srv := NewServer(repo, &FakeFavoriteRepo{})
+		ctx := auth.WithUserUUID(context.Background(), ownerID)
+		_, err := srv.ListGraphs(ctx, &ps.ListGraphsRequest{
+			OwnerFilter: &ps.OwnerFilter{Uuid: ownerID.String()},
+		})
+		if err != nil {
+			t.Fatalf("ListGraphs() unexpected error = %v", err)
+		}
+		if !repo.lastIncludeUnPublished {
+			t.Errorf("expected includeUnPublished=true when owner queries own graphs, got false")
+		}
+		if repo.lastOwner == nil || *repo.lastOwner != ownerID {
+			t.Errorf("expected owner=%v, got %v", ownerID, repo.lastOwner)
+		}
+	})
+
+	t.Run("other user does not see owner unpublished graphs", func(t *testing.T) {
+		repo := &FakeGraphRepo{}
+		srv := NewServer(repo, &FakeFavoriteRepo{})
+		ctx := auth.WithUserUUID(context.Background(), otherUserID)
+		_, err := srv.ListGraphs(ctx, &ps.ListGraphsRequest{
+			OwnerFilter: &ps.OwnerFilter{Uuid: ownerID.String()},
+		})
+		if err != nil {
+			t.Fatalf("ListGraphs() unexpected error = %v", err)
+		}
+		if repo.lastIncludeUnPublished {
+			t.Errorf("expected includeUnPublished=false when different user queries owner graphs, got true")
+		}
+	})
+
+	t.Run("nil owner filter does not include unpublished graphs", func(t *testing.T) {
+		repo := &FakeGraphRepo{}
+		srv := NewServer(repo, &FakeFavoriteRepo{})
+		ctx := auth.WithUserUUID(context.Background(), ownerID)
+		_, err := srv.ListGraphs(ctx, &ps.ListGraphsRequest{})
+		if err != nil {
+			t.Fatalf("ListGraphs() unexpected error = %v", err)
+		}
+		if repo.lastIncludeUnPublished {
+			t.Errorf("expected includeUnPublished=false when owner filter is nil, got true")
+		}
+	})
 }
 
 func Test_graphServer_FavoriteGraph(t *testing.T) {
