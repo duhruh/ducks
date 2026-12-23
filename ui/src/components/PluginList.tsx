@@ -28,10 +28,10 @@ const RackDrawer = styled(Paper)({
   overflow: "hidden",
   display: "flex",
   flexDirection: "column",
-  background: "#18233a",
-  border: "1px solid rgba(148, 163, 184, 0.14)",
+  background: "#1d3f73",
+  border: "1px solid rgba(147, 197, 253, 0.18)",
   borderRadius: "10px",
-  boxShadow: "0 8px 24px rgba(2, 6, 23, 0.35)",
+  boxShadow: "0 8px 24px rgba(4, 14, 30, 0.35)",
   backgroundImage: "none",
 });
 
@@ -43,12 +43,12 @@ const RackTile = styled(ListItem)({
   padding: "10px",
   marginBottom: "8px",
   borderRadius: "8px",
-  background: "#111a2d",
-  border: "1px solid rgba(148, 163, 184, 0.12)",
+  background: "#122a4d",
+  border: "1px solid rgba(147, 197, 253, 0.16)",
   transition: "border-color 140ms ease, background 140ms ease, transform 120ms ease",
   "&:hover": {
-    borderColor: "rgba(255, 212, 59, 0.5)",
-    background: "#162138",
+    borderColor: "rgba(255, 212, 59, 0.55)",
+    background: "#183766",
     transform: "translateY(-1px)",
   },
   "&:active": {
@@ -143,9 +143,9 @@ const PluginList = ({
               onClick={refreshPlugins}
               aria-label="refresh plugins"
               sx={{
-                color: "#94a3b8",
-                bgcolor: "#0c1322",
-                border: "1px solid rgba(148, 163, 184, 0.14)",
+                color: "#b6cbe6",
+                bgcolor: "#102544",
+                border: "1px solid rgba(147, 197, 253, 0.2)",
                 borderRadius: "7px",
                 p: 0.6,
                 "&:hover": {
@@ -179,12 +179,12 @@ const PluginList = ({
           sx={{
             mb: 1,
             "& .MuiOutlinedInput-root": {
-              bgcolor: "#0c1322",
-              color: "#f1f5f9",
+              bgcolor: "#102544",
+              color: "#f8fafc",
               fontSize: "0.82rem",
               borderRadius: "8px",
               "& fieldset": {
-                borderColor: "rgba(148, 163, 184, 0.16)",
+                borderColor: "rgba(147, 197, 253, 0.2)",
               },
               "&:hover fieldset": {
                 borderColor: "rgba(96, 165, 250, 0.4)",
@@ -211,14 +211,14 @@ const PluginList = ({
                   fontSize: "0.68rem",
                   fontWeight: 700,
                   cursor: "pointer",
-                  color: active ? "#070b12" : "#94a3b8",
-                  bgcolor: active ? "#2979ff" : "#0c1322",
+                  color: active ? "#071122" : "#b6cbe6",
+                  bgcolor: active ? "#2979ff" : "#102544",
                   border: `1px solid ${
-                    active ? "#60a5fa" : "rgba(148, 163, 184, 0.14)"
+                    active ? "#60a5fa" : "rgba(147, 197, 253, 0.18)"
                   }`,
                   "&:hover": {
-                    bgcolor: active ? "#2979ff" : "rgba(41, 121, 255, 0.14)",
-                    color: active ? "#070b12" : "#f1f5f9",
+                    bgcolor: active ? "#2979ff" : "rgba(41, 121, 255, 0.22)",
+                    color: active ? "#071122" : "#f8fafc",
                   },
                 }}
               />
@@ -306,9 +306,9 @@ const PluginList = ({
                           height: 17,
                           fontSize: "0.6rem",
                           fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
-                          color: "#94a3b8",
-                          bgcolor: "#070b12",
-                          border: "1px solid rgba(148, 163, 184, 0.14)",
+                          color: "#b6cbe6",
+                          bgcolor: "#071122",
+                          border: "1px solid rgba(147, 197, 253, 0.18)",
                           "& .MuiChip-label": { px: 0.6 },
                         }}
                       />

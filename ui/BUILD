@@ -182,6 +182,56 @@ native_js_binary(
     }),
 )
 
+native_js_binary(
+    name = "stack_dev",
+    chdir = package_name(),
+    data = UI_DEPS + ELECTRON_DEPS + [
+        "//audio:ducks.example.toml",
+        "//audio/ducks:main",
+        "//backend:ducks.dev.toml",
+        "//backend/cmd:main",
+        ":launcher",
+        ":node_modules/chalk",
+        ":node_modules/concurrently",
+        ":node_modules/wait-on",
+    ] + select({
+        "@platforms//os:windows": [
+            "@electron_win_x64//:electron_exe",
+            "@electron_win_x64//:runtime_files",
+        ],
+        "//conditions:default": [],
+    }),
+    entry_point = "stack_dev.mjs",
+    env = select({
+        "@platforms//os:windows": {
+            "AUDIO_BIN": "$(rlocationpath //audio/ducks:main)",
+            "AUDIO_CONFIG": "$(rlocationpath //audio:ducks.example.toml)",
+            "BACKEND_BIN": "$(rlocationpath //backend/cmd:main)",
+            "BACKEND_CONFIG": "$(rlocationpath //backend:ducks.dev.toml)",
+            "ELECTRON_BIN": "$(rlocationpath @electron_win_x64//:electron_exe)",
+        },
+        "//conditions:default": {
+            "AUDIO_BIN": "$(rlocationpath //audio/ducks:main)",
+            "AUDIO_CONFIG": "$(rlocationpath //audio:ducks.example.toml)",
+            "BACKEND_BIN": "$(rlocationpath //backend/cmd:main)",
+            "BACKEND_CONFIG": "$(rlocationpath //backend:ducks.dev.toml)",
+        },
+    }),
+    no_copy_to_bin = [
+        "//audio:ducks.example.toml",
+        "//audio/ducks:main",
+        "//backend:ducks.dev.toml",
+        "//backend/cmd:main",
+    ] + select({
+        "@platforms//os:windows": [
+            "@electron_win_x64//:electron_exe",
+            "@electron_win_x64//:runtime_files",
+        ],
+        "//conditions:default": [],
+    }),
+    visibility = ["//visibility:public"],
+)
+
 js_library(
     name = "launcher",
     srcs = ["launcher.mjs"],

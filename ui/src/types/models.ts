@@ -167,6 +167,7 @@ export interface KeyBinding {
 export interface SoundItem {
   uuid: string;
   path: string;
+  name?: string;
   volume: number;
 }
 

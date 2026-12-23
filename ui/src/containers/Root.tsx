@@ -1,10 +1,24 @@
 import Box from "@mui/material/Box";
 import { styled } from "@mui/material/styles";
+import { useEffect } from "react";
 import { shallowEqual, useSelector } from "react-redux";
 import { Navigate, Route, Routes } from "react-router-dom";
 import SideBar from "../components/SideBar";
 import TopBar from "../components/TopBar";
-import { selectAuth, selectDucks } from "../store/hooks";
+import { fetchGraphs } from "../reducers/dashboard";
+import {
+  setAudioDevice,
+  toggleDucksIsRunning,
+  toggleDucksIsStarted,
+} from "../reducers/ducks";
+import { listPlugins } from "../reducers/plugins";
+import { services } from "../store";
+import {
+  selectAuth,
+  selectDucks,
+  selectSettings,
+  useAppDispatch,
+} from "../store/hooks";
 import { DECK_COLORS } from "../theme";
 import Account from "./Account";
 import AuthRoute from "./AuthRoute";
@@ -26,6 +40,37 @@ const StyledRoot = styled(Box)({
 const Root = () => {
   const auth = useSelector(selectAuth, shallowEqual);
   const ducks = useSelector(selectDucks, shallowEqual);
+  const settings = useSelector(selectSettings, shallowEqual);
+  const dispatch = useAppDispatch();
+
+  // Auto-connect to an already-running external audio engine (e.g. `bazel run //:dev`).
+  useEffect(() => {
+    if (!window.ducksApi || ducks.isRunning) {
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        await services.audio.initialize(settings.ducks.endpoints.audio);
+        const res = await services.audio.CurrentAudioDevice();
+        if (cancelled) {
+          return;
+        }
+        dispatch(toggleDucksIsStarted(true));
+        dispatch(toggleDucksIsRunning(true));
+        if (res?.device) {
+          dispatch(setAudioDevice(res.device));
+        }
+        void dispatch(fetchGraphs());
+        void dispatch(listPlugins());
+      } catch {
+        // Ignore when no external audio engine is listening yet.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [dispatch, ducks.isRunning, settings.ducks.endpoints.audio]);
 
   return (
     <StyledRoot>

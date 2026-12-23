@@ -110,15 +110,20 @@ This runs:
 
 ### Local Development
 
-- **Audio engine**: copy `audio/ducks.example.toml` to `audio/ducks.toml`, edit plugin paths, and run:
+- **Full stack (recommended)**: spins up the Go backend with persistent local SQLite (`.ducks-dev.db`, seeded with `dev@ducks.audio` / `ducks123` and 3 starter chains), the C++ JUCE audio engine, Vite HMR, and Electron in one supervised command with clean Ctrl-C shutdown:
+  ```powershell
+  bazel run //:dev
+  ```
+  If `audio/ducks.toml` exists in the workspace, `//:dev` loads it automatically; otherwise it falls back to `audio/ducks.example.toml`.
+- **Audio engine only**: copy `audio/ducks.example.toml` to `audio/ducks.toml`, edit plugin paths, and run:
   ```powershell
   .\bazel-bin\audio\ducks\main.exe --config audio\ducks.toml
   ```
-- **Backend**: start PostgreSQL (see [backend/README.md](backend/README.md)), then run:
+- **Backend only**: use `backend/ducks.dev.toml` for local SQLite (`-seed` creates the dev account and starter chains) or start PostgreSQL (see [backend/README.md](backend/README.md)):
   ```powershell
-  .\bazel-bin\backend\cmd\main_\main.exe -config backend\ducks.toml
+  .\bazel-bin\backend\cmd\main_\main.exe -config backend\ducks.dev.toml -seed
   ```
-- **UI dev server**:
+- **UI dev server only**:
   ```powershell
   bazel run //ui:web_dev       # Browser only (Vite on http://localhost:5173)
   bazel run //ui:electron_dev  # Full Electron desktop app with Vite HMR

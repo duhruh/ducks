@@ -85,8 +85,8 @@ const SoundList = ({
             maxWidth: 380,
             p: 4,
             borderRadius: "14px",
-            bgcolor: "#18233a",
-            border: "1px dashed rgba(148, 163, 184, 0.25)",
+            bgcolor: "#1d3f73",
+            border: "1px dashed rgba(147, 197, 253, 0.3)",
           }}
         >
           <MusicNoteIcon sx={{ fontSize: 40, color: "#60a5fa", mb: 1.5, opacity: 0.8 }} />

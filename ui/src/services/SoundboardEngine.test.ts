@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { toAudioUrl } from "../core/utils";
 import { SoundboardEngine } from "./SoundboardEngine";
 import { generateSoundKey, SOUND_STOP_ALL } from "../components/soundboard/utils";
 import type { KeyBinding, SoundItem } from "../types/models";
@@ -238,5 +239,42 @@ describe("SoundboardEngine", () => {
     engine.dispose();
     expect(engine.getSnapshot().playingIds.size).toBe(0);
     expect(mockFactory.created[0].removeEventListener).toHaveBeenCalled();
+  });
+
+  it("handles demo:// clips without requesting audioFactory and stops cleanly", () => {
+    const demoSound: SoundItem = {
+      uuid: "demo-1",
+      path: "demo://quack-alert.wav",
+      name: "Quack Alert",
+      volume: 0.7,
+    };
+
+    engine.syncSounds([demoSound]);
+    expect(mockFactory.created).toHaveLength(0);
+
+    engine.play(demoSound);
+    expect(mockFactory.created).toHaveLength(0);
+    expect(engine.getSnapshot().playingIds.has("demo-1")).toBe(true);
+
+    engine.stop("demo-1");
+    expect(engine.getSnapshot().playingIds.has("demo-1")).toBe(false);
+
+    engine.play(demoSound);
+    expect(engine.getSnapshot().playingIds.has("demo-1")).toBe(true);
+
+    engine.stopAll();
+    expect(engine.getSnapshot().playingIds.size).toBe(0);
+  });
+
+  it("passes blob URLs through toAudioUrl and wraps local paths in audio://", () => {
+    expect(toAudioUrl("blob:http://localhost:5173/abc-123")).toBe(
+      "blob:http://localhost:5173/abc-123"
+    );
+    expect(toAudioUrl("data:audio/wav;base64,AAAA")).toBe(
+      "data:audio/wav;base64,AAAA"
+    );
+    expect(toAudioUrl("C:\\sounds\\kick.wav")).toBe(
+      `audio:///?path=${encodeURIComponent("C:\\sounds\\kick.wav")}`
+    );
   });
 });

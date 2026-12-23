@@ -15,6 +15,7 @@ import (
 	"github.com/duhruh/ducks/backend/pkg/server"
 
 	log "github.com/sirupsen/logrus"
+	"gorm.io/gorm"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
@@ -25,6 +26,7 @@ const (
 
 var (
 	configFile = flag.String("config", defaultConfigPath, "toml file to load")
+	seed       = flag.Bool("seed", false, "seed local dev user and starter graphs when missing")
 	help       = flag.Bool("help", false, "prints the help information")
 	version    = flag.Bool("version", false, "prints the version information")
 )
@@ -48,19 +50,29 @@ func main() {
 		return
 	}
 
-	driverName := appConfig.Database.Engine
-	if driverName == "postgres" {
-		driverName = "pgx"
-	}
+	var connection *gorm.DB
+	switch appConfig.Database.Engine {
+	case "sqlite":
+		defaultLogger.Infof("Opening sqlite database: %s", appConfig.Database.DSN())
+		connection, err = db.OpenSQLite(appConfig.Database.DSN())
+		if err != nil {
+			defaultLogger.Panicf("couldn't open sqlite connection: %v", err)
+		}
+	default:
+		driverName := appConfig.Database.Engine
+		if driverName == "postgres" {
+			driverName = "pgx"
+		}
 
-	conn, err := sql.Open(driverName, appConfig.Database.DSN())
-	if err != nil {
-		defaultLogger.Panicf("couldn't open sql connection: %v", err)
-	}
+		conn, openErr := sql.Open(driverName, appConfig.Database.DSN())
+		if openErr != nil {
+			defaultLogger.Panicf("couldn't open sql connection: %v", openErr)
+		}
 
-	connection, err := db.Connection(appConfig.Database.Engine, conn)
-	if err != nil {
-		defaultLogger.Panicf("couldn't create gorm connection: %v", err)
+		connection, err = db.Connection(appConfig.Database.Engine, conn)
+		if err != nil {
+			defaultLogger.Panicf("couldn't create gorm connection: %v", err)
+		}
 	}
 
 	userRepository := auth.NewGORMUserRepository(connection)
@@ -70,6 +82,12 @@ func main() {
 
 	graphRepository := graph.NewGORMGraphRepository(connection)
 	favoriteRepository := graph.NewGORMFavoriteRepository(connection)
+
+	if *seed {
+		if err := seedDevData(defaultLogger, userRepository, graphRepository); err != nil {
+			defaultLogger.Panicf("couldn't seed dev data: %v", err)
+		}
+	}
 
 	graphServer := graph.NewServer(graphRepository, favoriteRepository)
 

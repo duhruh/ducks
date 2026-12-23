@@ -17,7 +17,7 @@ const ConnectionLine = memo(
       <g>
         <path
           fill="none"
-          stroke="#070b12"
+          stroke="#071122"
           strokeWidth={8}
           strokeLinecap="round"
           d={path}
@@ -36,7 +36,7 @@ const ConnectionLine = memo(
           cy={toY}
           fill="#ffd43b"
           r={5}
-          stroke="#070b12"
+          stroke="#071122"
           strokeWidth={2}
         />
       </g>

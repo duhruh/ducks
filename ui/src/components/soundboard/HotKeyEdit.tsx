@@ -87,7 +87,7 @@ const HotKeyEdit = ({
           px: compact ? 0.75 : 1,
           height: compact ? 28 : 34,
           borderRadius: "7px",
-          background: isRecording ? alpha("#f43f5e", 0.14) : "#0c1322",
+          background: isRecording ? alpha("#f43f5e", 0.14) : "#102544",
           border: `1px solid ${
             isRecording
               ? alpha("#f43f5e", 0.6)
