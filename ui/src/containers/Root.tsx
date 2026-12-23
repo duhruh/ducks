@@ -7,6 +7,8 @@ import SideBar from "../components/SideBar";
 import TopBar from "../components/TopBar";
 import UpdateDialog from "../components/UpdateDialog";
 import UpdateSplash from "../components/UpdateSplash";
+import { isCloudAccountsEnabled } from "../config/features";
+import { continueOffline } from "../reducers/auth";
 import { fetchGraphs } from "../reducers/dashboard";
 import {
   setAudioDevice,
@@ -14,6 +16,7 @@ import {
   toggleDucksIsStarted,
 } from "../reducers/ducks";
 import { listPlugins } from "../reducers/plugins";
+import { setConfigPath, setExePath } from "../reducers/settings";
 import { services } from "../store";
 import {
   selectAuth,
@@ -56,8 +59,55 @@ const Root = () => {
   const [updateDialogOpen, setUpdateDialogOpen] = useState(false);
 
   const isSplashRoute = location.pathname === "/splash";
+  const cloudAccountsEnabled = isCloudAccountsEnabled();
+  const showShell = !cloudAccountsEnabled || auth.isLoggedIn;
 
-  // Auto-connect to an already-running external audio engine (e.g. `bazel run //:dev`).
+  // When cloud accounts are disabled (production local-first builds), always run in local offline mode.
+  useEffect(() => {
+    if (
+      !isSplashRoute &&
+      !cloudAccountsEnabled &&
+      (!auth.isLoggedIn || !auth.isOffline || auth.isDemo || auth.token !== "")
+    ) {
+      dispatch(continueOffline());
+    }
+  }, [
+    isSplashRoute,
+    cloudAccountsEnabled,
+    auth.isLoggedIn,
+    auth.isOffline,
+    auth.isDemo,
+    auth.token,
+    dispatch,
+  ]);
+
+  // Pre-fill the freshly built audio engine path and config when launched via `bazel run //:dev`.
+  useEffect(() => {
+    if (isSplashRoute) {
+      return;
+    }
+    const getDefaults = window.ducksApi?.process?.getDefaults;
+    if (typeof getDefaults !== "function") {
+      return;
+    }
+    const { exe, configPath } = getDefaults();
+    if (exe) {
+      dispatch(setExePath(exe));
+    }
+    if (configPath) {
+      dispatch(setConfigPath(configPath));
+    }
+    if (exe || configPath) {
+      services.processRunner.setExecConfig(
+        exe || settings.ducks.exe,
+        configPath || settings.ducks.configPath
+      );
+    }
+    // Intentionally run once on mount so user edits in Settings are not overwritten.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dispatch]);
+
+  // Auto-connect to an already-running external audio engine if one is listening.
   useEffect(() => {
     if (isSplashRoute || !window.ducksApi || ducks.isRunning) {
       return;
@@ -233,7 +283,7 @@ const Root = () => {
           backgroundColor: DECK_COLORS.shell,
         }}
       >
-        {auth.isLoggedIn && (
+        {showShell && (
           <Box
             sx={{
               width: "68px",
@@ -243,7 +293,11 @@ const Root = () => {
               flexDirection: "column",
             }}
           >
-            <SideBar isRunning={ducks.isRunning} isDemo={auth.isDemo} />
+            <SideBar
+              isRunning={ducks.isRunning}
+              isDemo={cloudAccountsEnabled && auth.isDemo}
+              cloudAccountsEnabled={cloudAccountsEnabled}
+            />
           </Box>
         )}
         <Box
@@ -254,11 +308,11 @@ const Root = () => {
             display: "flex",
             flexDirection: "column",
             backgroundColor: DECK_COLORS.canvas,
-            borderTopLeftRadius: auth.isLoggedIn ? "16px" : 0,
-            borderTop: auth.isLoggedIn
+            borderTopLeftRadius: showShell ? "16px" : 0,
+            borderTop: showShell
               ? "1px solid rgba(148, 163, 184, 0.18)"
               : "none",
-            borderLeft: auth.isLoggedIn
+            borderLeft: showShell
               ? "1px solid rgba(148, 163, 184, 0.18)"
               : "none",
             overflow: "hidden",
@@ -300,9 +354,13 @@ const Root = () => {
               <Route
                 path="/search"
                 element={
-                  <AuthRoute>
-                    <Search />
-                  </AuthRoute>
+                  cloudAccountsEnabled ? (
+                    <AuthRoute>
+                      <Search />
+                    </AuthRoute>
+                  ) : (
+                    <Navigate replace to="/dashboard" />
+                  )
                 }
               />
               <Route
@@ -320,12 +378,25 @@ const Root = () => {
               <Route
                 path="/account"
                 element={
-                  <AuthRoute>
-                    <Account />
-                  </AuthRoute>
+                  cloudAccountsEnabled ? (
+                    <AuthRoute>
+                      <Account />
+                    </AuthRoute>
+                  ) : (
+                    <Navigate replace to="/dashboard" />
+                  )
                 }
               />
-              <Route path="/login" element={<LoginRegister />} />
+              <Route
+                path="/login"
+                element={
+                  cloudAccountsEnabled ? (
+                    <LoginRegister />
+                  ) : (
+                    <Navigate replace to="/dashboard" />
+                  )
+                }
+              />
               <Route path="/splash" element={<UpdateSplash />} />
               <Route path="*" element={<Navigate replace to="/dashboard" />} />
             </Routes>

@@ -23,13 +23,17 @@ function resolveDefaultEnginePaths() {
   const exeName = process.platform === "win32" ? "ducks-engine.exe" : "ducks-engine";
   const devExeName = process.platform === "win32" ? "main.exe" : "main";
 
+  const envExe = (process.env.DUCKS_AUDIO_EXE || "").trim();
+  const envConfig = (process.env.DUCKS_AUDIO_CONFIG || "").trim();
+
   if (app?.isPackaged && process.resourcesPath) {
     const bundledExe = path.join(process.resourcesPath, "bin", exeName);
     const defaultConfig = path.join(process.resourcesPath, "config", "ducks.default.toml");
     const isBundled = fs.existsSync(bundledExe);
-    const configPath = ensureUserConfigFile(fs.existsSync(defaultConfig) ? defaultConfig : "");
+    const configPath =
+      envConfig || ensureUserConfigFile(fs.existsSync(defaultConfig) ? defaultConfig : "");
     return {
-      exe: isBundled ? bundledExe : "",
+      exe: envExe || (isBundled ? bundledExe : ""),
       configPath,
       isBundled,
     };
@@ -39,13 +43,13 @@ function resolveDefaultEnginePaths() {
     path.resolve(__dirname, "../../audio/ducks", devExeName),
     path.resolve(__dirname, "../../bazel-bin/audio/ducks", devExeName),
   ];
-  const exe = exeCandidates.find((p) => fs.existsSync(p)) || "";
+  const exe = envExe || exeCandidates.find((p) => fs.existsSync(p)) || "";
 
   const configCandidates = [
     path.resolve(__dirname, "../../audio/ducks.toml"),
     path.resolve(__dirname, "../../audio/ducks.example.toml"),
   ];
-  const configPath = configCandidates.find((p) => fs.existsSync(p)) || "";
+  const configPath = envConfig || configCandidates.find((p) => fs.existsSync(p)) || "";
 
   return {
     exe,
@@ -82,8 +86,6 @@ exports.enableProcessSpawner = (getWindow) => {
     }
     currentProcess = null;
   };
-
-  ipcMain.handle("spawnProcess.getDefaults", () => resolveDefaultEnginePaths());
 
   ipcMain.on("spawnProcess.start", (_e, data) => {
     logger.debug("spawnProcess.start", { data });
@@ -137,6 +139,10 @@ exports.enableProcessSpawner = (getWindow) => {
       logger.error("failed to spawn process", { error: err.message });
       sendToWindow("spawnProcess.stderr", `Failed to spawn process: ${err.message}`);
     }
+  });
+
+  ipcMain.on("spawnProcess.defaults", (e) => {
+    e.returnValue = resolveDefaultEnginePaths();
   });
 
   ipcMain.on("spawnProcess.isRunning", (e) => {

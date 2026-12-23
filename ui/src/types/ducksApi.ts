@@ -46,7 +46,7 @@ export interface NativeKeybindPayload {
 export interface EngineDefaults {
   exe: string;
   configPath: string;
-  isBundled: boolean;
+  isBundled?: boolean;
 }
 
 export type UpdatePhase =
@@ -106,7 +106,7 @@ export interface DucksApi {
     start: (exe: string, args?: string[]) => void;
     kill: () => void;
     isRunning: () => boolean;
-    getDefaults?: () => Promise<EngineDefaults>;
+    getDefaults?: () => EngineDefaults;
     onStdout: (cb: (line: string) => void) => () => void;
     onStderr: (cb: (line: string) => void) => () => void;
     onExit: (cb: (code: number | null) => void) => () => void;

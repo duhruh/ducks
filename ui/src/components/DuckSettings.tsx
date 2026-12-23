@@ -110,23 +110,10 @@ const DuckSettings = ({
   const [copiedFeedback, setCopiedFeedback] = useState(false);
   const [logFilter, setLogFilter] = useState("");
   const [autoScroll, setAutoScroll] = useState(true);
-  const [defaults, setDefaults] = useState<EngineDefaults | null>(null);
+  const [defaults] = useState<EngineDefaults | null>(
+    () => window.ducksApi?.process?.getDefaults?.() ?? null
+  );
   const consoleRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    let mounted = true;
-    window.ducksApi?.process
-      ?.getDefaults?.()
-      .then((res) => {
-        if (mounted && res) {
-          setDefaults(res);
-        }
-      })
-      .catch(() => {});
-    return () => {
-      mounted = false;
-    };
-  }, []);
 
   const handleUseBundledDefaults = () => {
     onSetExe("");

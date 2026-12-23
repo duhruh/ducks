@@ -11,9 +11,12 @@ class ProcessRunner {
   private cleanups: Array<() => void> = [];
 
   onProcessOutput = (output: string): void => {
-    this.loggerCb(output);
-    if (output.includes("Server listening")) {
-      this.runningCb();
+    const lines = output.split(/\r?\n/).filter((line) => line.length > 0);
+    for (const line of lines) {
+      this.loggerCb(line);
+      if (line.includes("Server listening")) {
+        this.runningCb();
+      }
     }
   };
 

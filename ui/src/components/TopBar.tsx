@@ -6,6 +6,7 @@ import SystemUpdateAltRoundedIcon from "@mui/icons-material/SystemUpdateAltRound
 import { Box, Button, IconButton, Typography } from "@mui/material";
 import { styled } from "@mui/material/styles";
 import { shallowEqual, useSelector } from "react-redux";
+import { isCloudAccountsEnabled } from "../config/features";
 import {
   closeWindow,
   lowerWindow,
@@ -92,7 +93,9 @@ const TopBar = ({ updateStatus, onOpenUpdateDialog }: TopBarProps) => {
   const ducks = useSelector(selectDucks, shallowEqual);
   const dispatch = useAppDispatch();
 
-  const isEngineLit = ducks.isRunning || auth.isDemo;
+  const cloudAccountsEnabled = isCloudAccountsEnabled();
+  const isDemoActive = cloudAccountsEnabled && auth.isDemo;
+  const isEngineLit = ducks.isRunning || isDemoActive;
   const showUpdatePill =
     updateStatus &&
     (updateStatus.phase === "available" ||
@@ -119,13 +122,13 @@ const TopBar = ({ updateStatus, onOpenUpdateDialog }: TopBarProps) => {
     statusBg = "rgba(34, 197, 94, 0.12)";
     statusBorder = "rgba(34, 197, 94, 0.35)";
     dotGlow = "0 0 8px rgba(0, 230, 57, 0.9)";
-  } else if (auth.isDemo) {
+  } else if (isDemoActive) {
     statusLabel = "DEMO MODE";
     statusColor = DECK_COLORS.yellow;
     statusBg = "rgba(255, 212, 59, 0.12)";
     statusBorder = "rgba(255, 212, 59, 0.35)";
     dotGlow = "0 0 8px rgba(255, 212, 59, 0.85)";
-  } else if (auth.isOffline) {
+  } else if (cloudAccountsEnabled && auth.isOffline) {
     statusLabel = "OFFLINE";
     statusColor = "#94a3b8";
     statusBg = "rgba(148, 163, 184, 0.1)";
@@ -139,7 +142,7 @@ const TopBar = ({ updateStatus, onOpenUpdateDialog }: TopBarProps) => {
           title={
             ducks.isRunning
               ? "Engine Running"
-              : auth.isDemo
+              : isDemoActive
               ? "Demo Mode Active"
               : "Engine Stopped"
           }
@@ -155,7 +158,7 @@ const TopBar = ({ updateStatus, onOpenUpdateDialog }: TopBarProps) => {
           <StyledDucksLogo active={isEngineLit} />
         </Box>
 
-        {auth.isLoggedIn && (
+        {(!cloudAccountsEnabled || auth.isLoggedIn) && (
           <Box
             sx={{
               display: "flex",
