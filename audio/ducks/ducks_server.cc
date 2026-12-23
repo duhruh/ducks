@@ -7,7 +7,6 @@
 
 #include "grpc_spectrum_analyser_streamer.h"
 #include "plugin_window.h"
-#include "utils.h"
 
 namespace ducks
 {
@@ -23,11 +22,10 @@ namespace ducks
         return device.identifier().empty() ? device.name() : device.identifier();
     }
 
-    grpc::Status DucksServiceImpl::Start(grpc::ServerContext *context,
+    grpc::Status DucksServiceImpl::Start([[maybe_unused]] grpc::ServerContext *context,
                                          const audio::proto::v1::audio::StartRequest *request,
                                          audio::proto::v1::audio::StartResponse *response)
     {
-        UNUSED(context);
         if (duck == nullptr)
         {
             return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
@@ -45,11 +43,11 @@ namespace ducks
     void DucksServiceImpl::populateDevice(const ducks::Device &device,
                                           audio::proto::v1::audio::Device *out,
                                           audio::proto::v1::audio::Device::IO io,
-                                          const std::string &type)
+                                          std::string_view type) const
     {
         out->set_name(device.name.toStdString());
         out->set_defaultbuffersize(device.defaultBufferSize);
-        out->set_type(type);
+        out->set_type(type.data(), type.size());
         out->set_io(io);
 
         for (const auto &n : device.inputChannelNames)
@@ -75,7 +73,7 @@ namespace ducks
         audio::proto::v1::audio::ListAudioDevicesResponse *response,
         const std::vector<ducks::Device> &devices,
         audio::proto::v1::audio::Device::IO io,
-        const std::string &type)
+        std::string_view type) const
     {
         for (const auto &d : devices)
         {
@@ -89,7 +87,7 @@ namespace ducks
     }
 
     bool DucksServiceImpl::shouldSkipType(const audio::proto::v1::audio::ListAudioDevicesRequest *request,
-                                          const ducks::DeviceType &type)
+                                          const ducks::DeviceType &type) const
     {
         if (!request->has_filter())
         {
@@ -98,11 +96,10 @@ namespace ducks
         return !request->filter().type().empty() && type.name.toStdString() != request->filter().type();
     }
 
-    grpc::Status DucksServiceImpl::ListAudioDevices(grpc::ServerContext *context,
+    grpc::Status DucksServiceImpl::ListAudioDevices([[maybe_unused]] grpc::ServerContext *context,
                                                     const audio::proto::v1::audio::ListAudioDevicesRequest *request,
                                                     audio::proto::v1::audio::ListAudioDevicesResponse *response)
     {
-        UNUSED(context);
         if (duck == nullptr)
         {
             return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
@@ -139,12 +136,10 @@ namespace ducks
         return grpc::Status::OK;
     }
 
-    grpc::Status DucksServiceImpl::ListPlugins(grpc::ServerContext *context,
-                                               const audio::proto::v1::audio::ListPluginsRequest *request,
+    grpc::Status DucksServiceImpl::ListPlugins([[maybe_unused]] grpc::ServerContext *context,
+                                               [[maybe_unused]] const audio::proto::v1::audio::ListPluginsRequest *request,
                                                audio::proto::v1::audio::ListPluginsResponse *response)
     {
-        UNUSED(context);
-        UNUSED(request);
         if (duck == nullptr)
         {
             return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
@@ -158,7 +153,7 @@ namespace ducks
         return grpc::Status::OK;
     }
 
-    void DucksServiceImpl::populatePlugin(audio::proto::v1::audio::Plugin *p, const juce::PluginDescription &pd)
+    void DucksServiceImpl::populatePlugin(audio::proto::v1::audio::Plugin *p, const juce::PluginDescription &pd) const
     {
         p->set_name(pd.name.toStdString());
         p->set_descriptivename(pd.descriptiveName.toStdString());
@@ -174,11 +169,10 @@ namespace ducks
         p->set_hassharedcontainer(pd.hasSharedContainer);
     }
 
-    grpc::Status DucksServiceImpl::DescribePlugin(grpc::ServerContext *context,
+    grpc::Status DucksServiceImpl::DescribePlugin([[maybe_unused]] grpc::ServerContext *context,
                                                   const audio::proto::v1::audio::DescribePluginRequest *request,
                                                   audio::proto::v1::audio::DescribePluginResponse *response)
     {
-        UNUSED(context);
         if (duck == nullptr)
         {
             return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
@@ -227,11 +221,10 @@ namespace ducks
         return grpc::Status::OK;
     }
 
-    grpc::Status DucksServiceImpl::SetAudioDevice(grpc::ServerContext *context,
+    grpc::Status DucksServiceImpl::SetAudioDevice([[maybe_unused]] grpc::ServerContext *context,
                                                   const audio::proto::v1::audio::SetAudioDeviceRequest *request,
                                                   audio::proto::v1::audio::SetAudioDeviceResponse *response)
     {
-        UNUSED(context);
         if (duck == nullptr)
         {
             return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
@@ -254,12 +247,10 @@ namespace ducks
         return grpc::Status::OK;
     }
 
-    grpc::Status DucksServiceImpl::CurrentAudioDevice(grpc::ServerContext *context,
-                                                      const audio::proto::v1::audio::CurrentAudioDeviceRequest *request,
+    grpc::Status DucksServiceImpl::CurrentAudioDevice([[maybe_unused]] grpc::ServerContext *context,
+                                                      [[maybe_unused]] const audio::proto::v1::audio::CurrentAudioDeviceRequest *request,
                                                       audio::proto::v1::audio::CurrentAudioDeviceResponse *response)
     {
-        UNUSED(context);
-        UNUSED(request);
         if (duck == nullptr)
         {
             return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
@@ -288,11 +279,10 @@ namespace ducks
         return grpc::Status::OK;
     }
 
-    grpc::Status DucksServiceImpl::CreateGraph(grpc::ServerContext *context,
+    grpc::Status DucksServiceImpl::CreateGraph([[maybe_unused]] grpc::ServerContext *context,
                                                const audio::proto::v1::audio::CreateGraphRequest *request,
                                                audio::proto::v1::audio::CreateGraphResponse *response)
     {
-        UNUSED(context);
         if (duck == nullptr)
         {
             return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
@@ -309,12 +299,10 @@ namespace ducks
         return grpc::Status::OK;
     }
 
-    grpc::Status DucksServiceImpl::ListMidiDevices(grpc::ServerContext *context,
-                                                   const audio::proto::v1::audio::ListMidiDevicesRequest *request,
+    grpc::Status DucksServiceImpl::ListMidiDevices([[maybe_unused]] grpc::ServerContext *context,
+                                                   [[maybe_unused]] const audio::proto::v1::audio::ListMidiDevicesRequest *request,
                                                    audio::proto::v1::audio::ListMidiDevicesResponse *response)
     {
-        UNUSED(context);
-        UNUSED(request);
         if (duck == nullptr)
         {
             return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
@@ -330,12 +318,10 @@ namespace ducks
         return grpc::Status::OK;
     }
 
-    grpc::Status DucksServiceImpl::SetPluginParameter(grpc::ServerContext *context,
+    grpc::Status DucksServiceImpl::SetPluginParameter([[maybe_unused]] grpc::ServerContext *context,
                                                       const audio::proto::v1::audio::SetPluginParameterRequest *request,
-                                                      audio::proto::v1::audio::SetPluginParameterResponse *response)
+                                                      [[maybe_unused]] audio::proto::v1::audio::SetPluginParameterResponse *response)
     {
-        UNUSED(context);
-        UNUSED(response);
         if (duck == nullptr)
         {
             return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
@@ -351,12 +337,10 @@ namespace ducks
         return grpc::Status::OK;
     }
 
-    grpc::Status DucksServiceImpl::AddMidiDevice(grpc::ServerContext *context,
+    grpc::Status DucksServiceImpl::AddMidiDevice([[maybe_unused]] grpc::ServerContext *context,
                                                  const audio::proto::v1::audio::AddMidiDeviceRequest *request,
-                                                 audio::proto::v1::audio::AddMidiDeviceResponse *response)
+                                                 [[maybe_unused]] audio::proto::v1::audio::AddMidiDeviceResponse *response)
     {
-        UNUSED(context);
-        UNUSED(response);
         if (duck == nullptr)
         {
             return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
@@ -370,12 +354,10 @@ namespace ducks
         return grpc::Status::OK;
     }
 
-    grpc::Status DucksServiceImpl::ToggleMidiDevice(grpc::ServerContext *context,
+    grpc::Status DucksServiceImpl::ToggleMidiDevice([[maybe_unused]] grpc::ServerContext *context,
                                                     const audio::proto::v1::audio::ToggleMidiDeviceRequest *request,
-                                                    audio::proto::v1::audio::ToggleMidiDeviceResponse *response)
+                                                    [[maybe_unused]] audio::proto::v1::audio::ToggleMidiDeviceResponse *response)
     {
-        UNUSED(context);
-        UNUSED(response);
         if (duck == nullptr)
         {
             return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
@@ -389,12 +371,10 @@ namespace ducks
         return grpc::Status::OK;
     }
 
-    grpc::Status DucksServiceImpl::ListGraphs(grpc::ServerContext *context,
-                                              const audio::proto::v1::audio::ListGraphsRequest *request,
+    grpc::Status DucksServiceImpl::ListGraphs([[maybe_unused]] grpc::ServerContext *context,
+                                              [[maybe_unused]] const audio::proto::v1::audio::ListGraphsRequest *request,
                                               audio::proto::v1::audio::ListGraphsResponse *response)
     {
-        UNUSED(context);
-        UNUSED(request);
         if (duck == nullptr)
         {
             return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
@@ -406,12 +386,10 @@ namespace ducks
         return grpc::Status::OK;
     }
 
-    grpc::Status DucksServiceImpl::EnableGraph(grpc::ServerContext *context,
+    grpc::Status DucksServiceImpl::EnableGraph([[maybe_unused]] grpc::ServerContext *context,
                                                const audio::proto::v1::audio::EnableGraphRequest *request,
-                                               audio::proto::v1::audio::EnableGraphResponse *response)
+                                               [[maybe_unused]] audio::proto::v1::audio::EnableGraphResponse *response)
     {
-        UNUSED(context);
-        UNUSED(response);
         if (duck == nullptr)
         {
             return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
@@ -430,10 +408,9 @@ namespace ducks
 
     grpc::Status DucksServiceImpl::SpectrumAnalyser(
         grpc::ServerContext *context,
-        const audio::proto::v1::audio::SpectrumAnalyserRequest *request,
+        [[maybe_unused]] const audio::proto::v1::audio::SpectrumAnalyserRequest *request,
         grpc::ServerWriter<audio::proto::v1::audio::SpectrumAnalyserResponse> *writer)
     {
-        UNUSED(request);
         if (duck == nullptr)
         {
             return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
@@ -513,12 +490,10 @@ namespace ducks
         return grpc::Status::OK;
     }
 
-    grpc::Status DucksServiceImpl::GetCurrentGraph(grpc::ServerContext *context,
-                                                   const audio::proto::v1::audio::GetCurrentGraphRequest *request,
+    grpc::Status DucksServiceImpl::GetCurrentGraph([[maybe_unused]] grpc::ServerContext *context,
+                                                   [[maybe_unused]] const audio::proto::v1::audio::GetCurrentGraphRequest *request,
                                                    audio::proto::v1::audio::GetCurrentGraphResponse *response)
     {
-        UNUSED(context);
-        UNUSED(request);
         if (duck == nullptr)
         {
             return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
@@ -530,12 +505,10 @@ namespace ducks
         return grpc::Status::OK;
     }
 
-    grpc::Status DucksServiceImpl::AddNode(grpc::ServerContext *context,
+    grpc::Status DucksServiceImpl::AddNode([[maybe_unused]] grpc::ServerContext *context,
                                            const audio::proto::v1::audio::AddNodeRequest *request,
-                                           audio::proto::v1::audio::AddNodeResponse *response)
+                                           [[maybe_unused]] audio::proto::v1::audio::AddNodeResponse *response)
     {
-        UNUSED(context);
-        UNUSED(response);
         if (duck == nullptr)
         {
             return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
@@ -552,12 +525,10 @@ namespace ducks
         return grpc::Status::OK;
     }
 
-    grpc::Status DucksServiceImpl::DeleteNode(grpc::ServerContext *context,
+    grpc::Status DucksServiceImpl::DeleteNode([[maybe_unused]] grpc::ServerContext *context,
                                               const audio::proto::v1::audio::DeleteNodeRequest *request,
-                                              audio::proto::v1::audio::DeleteNodeResponse *response)
+                                              [[maybe_unused]] audio::proto::v1::audio::DeleteNodeResponse *response)
     {
-        UNUSED(context);
-        UNUSED(response);
         if (duck == nullptr)
         {
             return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
@@ -574,12 +545,10 @@ namespace ducks
         return grpc::Status::OK;
     }
 
-    grpc::Status DucksServiceImpl::AddConnection(grpc::ServerContext *context,
+    grpc::Status DucksServiceImpl::AddConnection([[maybe_unused]] grpc::ServerContext *context,
                                                  const audio::proto::v1::audio::AddConnectionRequest *request,
-                                                 audio::proto::v1::audio::AddConnectionResponse *response)
+                                                 [[maybe_unused]] audio::proto::v1::audio::AddConnectionResponse *response)
     {
-        UNUSED(context);
-        UNUSED(response);
         if (duck == nullptr)
         {
             return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
@@ -596,12 +565,10 @@ namespace ducks
         return grpc::Status::OK;
     }
 
-    grpc::Status DucksServiceImpl::DeleteConnection(grpc::ServerContext *context,
+    grpc::Status DucksServiceImpl::DeleteConnection([[maybe_unused]] grpc::ServerContext *context,
                                                     const audio::proto::v1::audio::DeleteConnectionRequest *request,
-                                                    audio::proto::v1::audio::DeleteConnectionResponse *response)
+                                                    [[maybe_unused]] audio::proto::v1::audio::DeleteConnectionResponse *response)
     {
-        UNUSED(context);
-        UNUSED(response);
         if (duck == nullptr)
         {
             return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
@@ -618,13 +585,10 @@ namespace ducks
         return grpc::Status::OK;
     }
 
-    grpc::Status DucksServiceImpl::StopGraph(grpc::ServerContext *context,
-                                             const audio::proto::v1::audio::StopGraphRequest *request,
-                                             audio::proto::v1::audio::StopGraphResponse *response)
+    grpc::Status DucksServiceImpl::StopGraph([[maybe_unused]] grpc::ServerContext *context,
+                                             [[maybe_unused]] const audio::proto::v1::audio::StopGraphRequest *request,
+                                             [[maybe_unused]] audio::proto::v1::audio::StopGraphResponse *response)
     {
-        UNUSED(context);
-        UNUSED(response);
-        UNUSED(request);
         if (duck == nullptr)
         {
             return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");

@@ -1,6 +1,0 @@
-
-
-namespace ducks
-{
-    
-} // namespace ducks

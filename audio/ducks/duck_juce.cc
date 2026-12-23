@@ -6,7 +6,6 @@
 #include "spdlog/spdlog.h"
 
 #include "config.h"
-#include "utils.h"
 
 namespace ducks
 {
@@ -61,11 +60,10 @@ namespace ducks
         juce::LookAndFeel::setDefaultLookAndFeel(&lookAndFeel);
     }
 
-    void DuckJuce::initialise(const juce::String &commandLine)
+    void DuckJuce::initialise([[maybe_unused]] const juce::String &commandLine)
     {
         spdlog::info("{0} v{1}", getApplicationName().toStdString(), getApplicationVersion().toStdString());
         spdlog::info("Initialising...");
-        UNUSED(commandLine);
 
         buildArguments();
         const int argc = static_cast<int>(argPointers.size());

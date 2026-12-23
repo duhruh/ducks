@@ -227,13 +227,6 @@ func testConnectionMock(t *testing.T) (*gorm.DB, sqlmock.Sqlmock) {
 
 var favoritesColumnNames = []string{"user_uuid", "graph_uuid", "created_at", "updated_at", "deleted_at"}
 
-// type validArgument struct {
-// }
-
-// func (v validArgument) Match(driver.Value) bool {
-// 	return true
-// }
-
 func TestGORMFavoriteRepository_FindByUserId(t *testing.T) {
 	type args struct {
 		id uuid.UUID

@@ -1,5 +1,5 @@
-#ifndef DUCK_SPECTRUM_ANALYSER_PROCESSOR_H
-#define DUCK_SPECTRUM_ANALYSER_PROCESSOR_H
+#pragma once
+
 #include <memory>
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -8,21 +8,21 @@
 
 namespace ducks
 {
-    class SpectrumAnalyserProcessor : public juce::AudioProcessor
+    class SpectrumAnalyserProcessor final : public juce::AudioProcessor
     {
     public:
         SpectrumAnalyserProcessor();
-        ~SpectrumAnalyserProcessor();
+        ~SpectrumAnalyserProcessor() override;
 
         void prepareToPlay(double, int) override;
         void releaseResources() override;
         void processBlock(juce::AudioSampleBuffer &buffer, juce::MidiBuffer &) override;
         juce::AudioProcessorEditor *createEditor() override;
-        bool hasEditor() const override;
-        const juce::String getName() const override;
-        bool acceptsMidi() const override;
-        bool producesMidi() const override;
-        double getTailLengthSeconds() const override;
+        [[nodiscard]] bool hasEditor() const override;
+        [[nodiscard]] const juce::String getName() const override;
+        [[nodiscard]] bool acceptsMidi() const override;
+        [[nodiscard]] bool producesMidi() const override;
+        [[nodiscard]] double getTailLengthSeconds() const override;
         int getNumPrograms() override;
         int getCurrentProgram() override;
         void setCurrentProgram(int) override;
@@ -30,7 +30,7 @@ namespace ducks
         void changeProgramName(int, const juce::String &) override;
         void getStateInformation(juce::MemoryBlock &destData) override;
         void setStateInformation(const void *data, int sizeInBytes) override;
-        std::shared_ptr<SpectrumAnalyserSlicer> getSlicer();
+        [[nodiscard]] std::shared_ptr<SpectrumAnalyserSlicer> getSlicer() const;
 
     private:
         juce::TimeSliceThread renderThread;
@@ -38,4 +38,3 @@ namespace ducks
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SpectrumAnalyserProcessor)
     };
 } // namespace ducks
-#endif
