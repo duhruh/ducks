@@ -1,4 +1,5 @@
 import { createAsyncThunk, createSlice, type PayloadAction } from "@reduxjs/toolkit";
+import { DEMO_USER } from "../data/demoData";
 import type { ThunkExtra } from "../store/types";
 import type { UserInfo } from "../types/models";
 
@@ -17,6 +18,7 @@ export interface AuthState {
   user: UserInfo;
   isLoggedIn: boolean;
   isOffline: boolean;
+  isDemo: boolean;
   isUpdating: boolean;
   error: string | null;
 }
@@ -27,6 +29,7 @@ const initialState: AuthState = {
   user: {},
   isLoggedIn: false,
   isOffline: false,
+  isDemo: false,
   isUpdating: false,
   error: null,
 };
@@ -86,6 +89,7 @@ const authSlice = createSlice({
       state.token = action.payload;
       state.isLoggedIn = action.payload.length > 0;
       state.isOffline = false;
+      state.isDemo = false;
       state.error = null;
     },
     continueOffline: (state) => {
@@ -93,6 +97,17 @@ const authSlice = createSlice({
       state.email = "";
       state.user = { username: "Local User" };
       state.isOffline = true;
+      state.isDemo = false;
+      state.isLoggedIn = true;
+      state.isUpdating = false;
+      state.error = null;
+    },
+    enterDemoMode: (state) => {
+      state.token = "";
+      state.email = DEMO_USER.email ?? "";
+      state.user = { ...DEMO_USER };
+      state.isOffline = true;
+      state.isDemo = true;
       state.isLoggedIn = true;
       state.isUpdating = false;
       state.error = null;
@@ -102,6 +117,7 @@ const authSlice = createSlice({
       state.email = "";
       state.isLoggedIn = false;
       state.isOffline = false;
+      state.isDemo = false;
       state.user = {};
       state.error = null;
     },
@@ -124,6 +140,7 @@ const authSlice = createSlice({
         state.token = action.payload.token;
         state.isLoggedIn = true;
         state.isOffline = false;
+        state.isDemo = false;
       })
       .addCase(loginUser.rejected, (state, action) => {
         state.isUpdating = false;
@@ -140,6 +157,7 @@ const authSlice = createSlice({
         state.token = action.payload.token;
         state.isLoggedIn = true;
         state.isOffline = false;
+        state.isDemo = false;
       })
       .addCase(registerUser.rejected, (state, action) => {
         state.isUpdating = false;
@@ -153,6 +171,7 @@ export const {
   setAuthUser,
   setAuthUserToken,
   continueOffline,
+  enterDemoMode,
   logoutUser,
   setAuthIsUpdatingToken,
   clearAuthError,
