@@ -146,6 +146,10 @@ Starting Electron development...
     stderr: electronLogger,
     stdout: electronLogger,
     close: (code) => {
+      if (shuttingDown || code === 0xC000013A) {
+        shutdown(0);
+        return;
+      }
       electronLogger(`exited with code ${code}`);
       shutdown(typeof code === "number" ? code : 0);
     },
