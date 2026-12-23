@@ -58,6 +58,7 @@ const ducksApi = {
     start: (exe, args = []) => ipcRenderer.send("spawnProcess.start", { exe, args }),
     kill: () => ipcRenderer.send("spawnProcess.kill"),
     isRunning: () => ipcRenderer.sendSync("spawnProcess.isRunning"),
+    getDefaults: () => ipcRenderer.sendSync("spawnProcess.defaults"),
     onStdout: (cb) => subscribe("spawnProcess.stdout", cb),
     onStderr: (cb) => subscribe("spawnProcess.stderr", cb),
     onExit: (cb) => subscribe("spawnProcess.exit", cb),

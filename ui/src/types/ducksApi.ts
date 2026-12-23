@@ -72,6 +72,7 @@ export interface DucksApi {
     start: (exe: string, args?: string[]) => void;
     kill: () => void;
     isRunning: () => boolean;
+    getDefaults?: () => { exe: string; configPath: string };
     onStdout: (cb: (line: string) => void) => () => void;
     onStderr: (cb: (line: string) => void) => () => void;
     onExit: (cb: (code: number | null) => void) => () => void;

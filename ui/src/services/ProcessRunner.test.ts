@@ -49,9 +49,12 @@ describe("ProcessRunner & WindowService", () => {
     runner.start();
 
     expect(start).toHaveBeenCalledWith("ducks.exe", ["--config=ducks.toml"]);
-    runner.onProcessOutput("Server listening on 127.0.0.1:50051");
+    runner.onProcessOutput("Booting engine\r\nServer listening on 127.0.0.1:50051\n");
     expect(onRunning).toHaveBeenCalledTimes(1);
-    expect(logs[0]).toContain("Server listening");
+    expect(logs).toEqual([
+      "Booting engine",
+      "Server listening on 127.0.0.1:50051",
+    ]);
 
     runner.stop();
     expect(kill).toHaveBeenCalledTimes(1);

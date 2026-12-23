@@ -73,6 +73,13 @@ exports.enableProcessSpawner = (getWindow) => {
     }
   });
 
+  ipcMain.on("spawnProcess.defaults", (e) => {
+    e.returnValue = {
+      exe: process.env.DUCKS_AUDIO_EXE || "",
+      configPath: process.env.DUCKS_AUDIO_CONFIG || "",
+    };
+  });
+
   ipcMain.on("spawnProcess.isRunning", (e) => {
     e.returnValue = isProcessRunning();
   });
