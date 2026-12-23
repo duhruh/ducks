@@ -10,6 +10,7 @@ import Tooltip from "@mui/material/Tooltip";
 import { styled } from "@mui/material/styles";
 import type { ReactNode } from "react";
 import { NavLink } from "react-router-dom";
+import { isCloudAccountsEnabled } from "../config/features";
 import { DECK_COLORS } from "../theme";
 
 const StyledSideBar = styled(Box)({
@@ -107,13 +108,27 @@ const SECONDARY_ITEMS: NavEntry[] = [
 export interface SideBarProps {
   isRunning: boolean;
   isDemo?: boolean;
+  cloudAccountsEnabled?: boolean;
 }
 
-const SideBar = ({ isRunning, isDemo = false }: SideBarProps) => {
+const SideBar = ({
+  isRunning,
+  isDemo = false,
+  cloudAccountsEnabled = isCloudAccountsEnabled(),
+}: SideBarProps) => {
+  const primaryItems = cloudAccountsEnabled
+    ? PRIMARY_ITEMS
+    : PRIMARY_ITEMS.filter((item) => item.to !== "/search");
+  const secondaryItems = cloudAccountsEnabled
+    ? SECONDARY_ITEMS
+    : SECONDARY_ITEMS.filter((item) => item.to !== "/account");
+
   return (
     <StyledSideBar
       data-testid="sidebar"
-      data-engine-active={isRunning || isDemo ? "true" : "false"}
+      data-engine-active={
+        isRunning || (cloudAccountsEnabled && isDemo) ? "true" : "false"
+      }
     >
       <Box
         component="nav"
@@ -125,7 +140,7 @@ const SideBar = ({ isRunning, isDemo = false }: SideBarProps) => {
           gap: "8px",
         }}
       >
-        {PRIMARY_ITEMS.map((item) => (
+        {primaryItems.map((item) => (
           <Tooltip key={item.to} title={item.label} placement="right" arrow>
             <NavRailButton
               component={NavLink}
@@ -150,7 +165,7 @@ const SideBar = ({ isRunning, isDemo = false }: SideBarProps) => {
           gap: "8px",
         }}
       >
-        {SECONDARY_ITEMS.map((item) => (
+        {secondaryItems.map((item) => (
           <Tooltip key={item.to} title={item.label} placement="right" arrow>
             <NavRailButton
               component={NavLink}

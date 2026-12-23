@@ -13,7 +13,15 @@ import { toggleFavoriteUuid } from "./search";
 import { dismissGraphMessage, addGraphMessage, updateOwnedGraph } from "./graph";
 import { updatePlugin } from "./plugins";
 import { addDucksLog, clearDucksLogs } from "./settings";
-import { addSoundboardSound, deleteSoundboardSound, setSoundVolume } from "./soundboard";
+import {
+  addSoundboardSound,
+  deleteSoundboardSound,
+  setKeyMap,
+  setPlaybackDevice,
+  setPlaybackDevices,
+  setSoundVolume,
+} from "./soundboard";
+import { generateSoundKey } from "../components/soundboard/utils";
 import configureServices from "../services/configureServices";
 
 describe("Redux Toolkit reducers", () => {
@@ -176,5 +184,82 @@ describe("Redux Toolkit reducers", () => {
     expect(store.getState().soundboard.sounds[0].volume).toBe(0.9);
     store.dispatch(deleteSoundboardSound("s1"));
     expect(store.getState().soundboard.sounds).toHaveLength(0);
+  });
+
+  it("clears demo soundboard clips and keybindings while preserving real local clips on logout and continueOffline", () => {
+    const store = configureStore({ reducer: rootReducer });
+    const realSoundKey = generateSoundKey("local-1");
+    const demoSoundKey = generateSoundKey("demo-sound-1");
+
+    store.dispatch(enterDemoMode());
+    store.dispatch(
+      addSoundboardSound({
+        uuid: "local-1",
+        path: "C:/sounds/airhorn.wav",
+        volume: 0.7,
+      })
+    );
+    store.dispatch(
+      setKeyMap({
+        name: realSoundKey,
+        sequence: "Ctrl+1",
+        events: [],
+      })
+    );
+    store.dispatch(
+      setKeyMap({
+        name: demoSoundKey,
+        sequence: "Ctrl+2",
+        events: [],
+      })
+    );
+    store.dispatch(setPlaybackDevice("demo-vb-cable"));
+
+    expect(store.getState().soundboard.sounds.some((s) => s.uuid === "local-1")).toBe(true);
+    expect(store.getState().soundboard.sounds.some((s) => s.path.startsWith("demo://"))).toBe(true);
+
+    store.dispatch(logoutUser());
+    expect(store.getState().soundboard.sounds.map((s) => s.uuid)).toEqual(["local-1"]);
+    expect(store.getState().soundboard.keyMap[realSoundKey]).toBeDefined();
+    expect(store.getState().soundboard.keyMap[demoSoundKey]).toBeUndefined();
+    expect(store.getState().soundboard.devices.some((d) => d.deviceId === "demo-vb-cable")).toBe(false);
+    expect(store.getState().soundboard.playbackDevice).not.toBe("demo-vb-cable");
+
+    store.dispatch(
+      setPlaybackDevices([
+        { deviceId: "default", label: "Default Output" },
+        { deviceId: "demo-vb-cable", label: "CABLE Input (VB-Audio Virtual Cable)" },
+      ])
+    );
+    store.dispatch(setPlaybackDevice("demo-vb-cable"));
+    store.dispatch(enterDemoMode());
+    store.dispatch(
+      addSoundboardSound({
+        uuid: "local-1",
+        path: "C:/sounds/airhorn.wav",
+        volume: 0.7,
+      })
+    );
+    store.dispatch(
+      setKeyMap({
+        name: realSoundKey,
+        sequence: "Ctrl+1",
+        events: [],
+      })
+    );
+    store.dispatch(
+      setKeyMap({
+        name: demoSoundKey,
+        sequence: "Ctrl+2",
+        events: [],
+      })
+    );
+
+    store.dispatch(continueOffline());
+    expect(store.getState().soundboard.sounds.map((s) => s.uuid)).toEqual(["local-1"]);
+    expect(store.getState().soundboard.keyMap[realSoundKey]).toBeDefined();
+    expect(store.getState().soundboard.keyMap[demoSoundKey]).toBeUndefined();
+    expect(store.getState().soundboard.devices.some((d) => d.deviceId === "demo-vb-cable")).toBe(false);
+    expect(store.getState().soundboard.playbackDevice).toBe("default");
   });
 });

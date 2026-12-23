@@ -9,6 +9,7 @@ import { shallowEqual, useSelector } from "react-redux";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import AudioSettings from "../components/AudioSettings";
 import DuckSettings from "../components/DuckSettings";
+import { isCloudAccountsEnabled } from "../config/features";
 import { logoutUser } from "../reducers/auth";
 import {
   setAudioDevice,
@@ -120,6 +121,8 @@ const VALID_TABS = new Set([
   "/settings/network",
 ]);
 
+const LOCAL_VALID_TABS = new Set(["/settings/ducks", "/settings/audio"]);
+
 const Settings = () => {
   const settings = useSelector(selectSettings, shallowEqual);
   const ducks = useSelector(selectDucks, shallowEqual);
@@ -127,6 +130,7 @@ const Settings = () => {
   const dispatch = useAppDispatch();
   const location = useLocation();
   const navigate = useNavigate();
+  const cloudAccountsEnabled = isCloudAccountsEnabled();
 
   // Hold latest state in refs so IPC listeners are registered only once on mount.
   const settingsRef = useRef(settings);
@@ -186,7 +190,8 @@ const Settings = () => {
     });
   }, [dispatch]);
 
-  const tabValue = VALID_TABS.has(location.pathname)
+  const validTabs = cloudAccountsEnabled ? VALID_TABS : LOCAL_VALID_TABS;
+  const tabValue = validTabs.has(location.pathname)
     ? location.pathname
     : "/settings/ducks";
 
@@ -252,39 +257,43 @@ const Settings = () => {
             data-testid="audio-settings"
             value="/settings/audio"
           />
-          <Tab
-            icon={<DnsIcon sx={{ fontSize: 18 }} />}
-            iconPosition="start"
-            label="Backend & Network"
-            data-testid="network-settings"
-            value="/settings/network"
-          />
+          {cloudAccountsEnabled && (
+            <Tab
+              icon={<DnsIcon sx={{ fontSize: 18 }} />}
+              iconPosition="start"
+              label="Backend & Network"
+              data-testid="network-settings"
+              value="/settings/network"
+            />
+          )}
         </StudioTabs>
 
-        <Button
-          onClick={onLogout}
-          data-testid="logout-settings"
-          startIcon={<LogoutIcon />}
-          fullWidth
-          sx={{
-            justifyContent: "flex-start",
-            pl: 1.75,
-            py: 1,
-            mt: 1,
-            borderRadius: "8px",
-            textTransform: "none",
-            fontWeight: 600,
-            color: "#fb7185",
-            bgcolor: alpha("#f43f5e", 0.08),
-            border: `1px solid ${alpha("#f43f5e", 0.2)}`,
-            "&:hover": {
-              bgcolor: alpha("#f43f5e", 0.16),
-              borderColor: alpha("#f43f5e", 0.4),
-            },
-          }}
-        >
-          Logout
-        </Button>
+        {cloudAccountsEnabled && (
+          <Button
+            onClick={onLogout}
+            data-testid="logout-settings"
+            startIcon={<LogoutIcon />}
+            fullWidth
+            sx={{
+              justifyContent: "flex-start",
+              pl: 1.75,
+              py: 1,
+              mt: 1,
+              borderRadius: "8px",
+              textTransform: "none",
+              fontWeight: 600,
+              color: "#fb7185",
+              bgcolor: alpha("#f43f5e", 0.08),
+              border: `1px solid ${alpha("#f43f5e", 0.2)}`,
+              "&:hover": {
+                bgcolor: alpha("#f43f5e", 0.16),
+                borderColor: alpha("#f43f5e", 0.4),
+              },
+            }}
+          >
+            Logout
+          </Button>
+        )}
       </NavPanel>
 
       <Box sx={{ flexGrow: 1, minWidth: 0, height: "100%", maxWidth: 980 }}>
@@ -328,63 +337,65 @@ const Settings = () => {
               />
             }
           />
-          <Route
-            path="network"
-            element={
-              <Box sx={{ display: "flex", flexDirection: "column", gap: 2.25 }}>
-                <Paper
-                  elevation={0}
-                  sx={{
-                    p: 2.5,
-                    borderRadius: "12px",
-                    bgcolor: "#1d3f73",
-                    border: "1px solid rgba(147, 197, 253, 0.18)",
-                    backgroundImage: "none",
-                  }}
-                >
-                  <Typography variant="subtitle1" sx={{ fontWeight: 800, color: "#f1f5f9", mb: 0.5 }}>
-                    Backend & Network
-                  </Typography>
-                  <Typography variant="caption" sx={{ color: "#94a3b8", display: "block", mb: 2.5 }}>
-                    Configure REST API base URLs for authentication and cloud graph storage.
-                  </Typography>
+          {cloudAccountsEnabled && (
+            <Route
+              path="network"
+              element={
+                <Box sx={{ display: "flex", flexDirection: "column", gap: 2.25 }}>
+                  <Paper
+                    elevation={0}
+                    sx={{
+                      p: 2.5,
+                      borderRadius: "12px",
+                      bgcolor: "#1d3f73",
+                      border: "1px solid rgba(147, 197, 253, 0.18)",
+                      backgroundImage: "none",
+                    }}
+                  >
+                    <Typography variant="subtitle1" sx={{ fontWeight: 800, color: "#f1f5f9", mb: 0.5 }}>
+                      Backend & Network
+                    </Typography>
+                    <Typography variant="caption" sx={{ color: "#94a3b8", display: "block", mb: 2.5 }}>
+                      Configure REST API base URLs for authentication and cloud graph storage.
+                    </Typography>
 
-                  <Box sx={{ display: "flex", flexDirection: "column", gap: 2.25 }}>
-                    <TextField
-                      id="auth-server-address"
-                      label="Auth Service URL"
-                      placeholder="http://127.0.0.1:8081"
-                      variant="outlined"
-                      size="small"
-                      fullWidth
-                      InputLabelProps={{ shrink: true }}
-                      onChange={(e) => {
-                        dispatch(setAuthEndpoint(e.target.value));
-                        services.auth.setEndpoint(e.target.value);
-                      }}
-                      value={settings.ducks.endpoints.auth}
-                      sx={fieldSx}
-                    />
-                    <TextField
-                      id="graph-server-address"
-                      label="Graph Service URL"
-                      placeholder="http://127.0.0.1:8081"
-                      variant="outlined"
-                      size="small"
-                      fullWidth
-                      InputLabelProps={{ shrink: true }}
-                      onChange={(e) => {
-                        dispatch(setGraphEndpoint(e.target.value));
-                        services.graph.setEndpoint(e.target.value);
-                      }}
-                      value={settings.ducks.endpoints.graph}
-                      sx={fieldSx}
-                    />
-                  </Box>
-                </Paper>
-              </Box>
-            }
-          />
+                    <Box sx={{ display: "flex", flexDirection: "column", gap: 2.25 }}>
+                      <TextField
+                        id="auth-server-address"
+                        label="Auth Service URL"
+                        placeholder="http://127.0.0.1:8081"
+                        variant="outlined"
+                        size="small"
+                        fullWidth
+                        InputLabelProps={{ shrink: true }}
+                        onChange={(e) => {
+                          dispatch(setAuthEndpoint(e.target.value));
+                          services.auth.setEndpoint(e.target.value);
+                        }}
+                        value={settings.ducks.endpoints.auth}
+                        sx={fieldSx}
+                      />
+                      <TextField
+                        id="graph-server-address"
+                        label="Graph Service URL"
+                        placeholder="http://127.0.0.1:8081"
+                        variant="outlined"
+                        size="small"
+                        fullWidth
+                        InputLabelProps={{ shrink: true }}
+                        onChange={(e) => {
+                          dispatch(setGraphEndpoint(e.target.value));
+                          services.graph.setEndpoint(e.target.value);
+                        }}
+                        value={settings.ducks.endpoints.graph}
+                        sx={fieldSx}
+                      />
+                    </Box>
+                  </Paper>
+                </Box>
+              }
+            />
+          )}
           <Route path="*" element={<Navigate replace to="ducks" />} />
         </Routes>
       </Box>

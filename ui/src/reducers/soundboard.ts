@@ -1,8 +1,9 @@
 import { createAsyncThunk, createSlice, type PayloadAction } from "@reduxjs/toolkit";
+import { generateSoundKey } from "../components/soundboard/utils";
 import { DEMO_SOUNDS } from "../data/demoData";
 import type { ThunkExtra } from "../store/types";
 import type { KeyBinding, PlaybackDeviceInfo, SoundItem } from "../types/models";
-import { enterDemoMode, logoutUser } from "./auth";
+import { continueOffline, enterDemoMode, logoutUser } from "./auth";
 
 export interface SoundboardState {
   sounds: SoundItem[];
@@ -17,6 +18,20 @@ const initialState: SoundboardState = {
   playbackDevice: "",
   devices: [],
 };
+
+function clearDemoSoundboardState(state: SoundboardState): void {
+  const demoUuids = new Set(
+    state.sounds.filter((s) => s.path.startsWith("demo://")).map((s) => s.uuid)
+  );
+  state.sounds = state.sounds.filter((s) => !s.path.startsWith("demo://"));
+  for (const uuid of demoUuids) {
+    delete state.keyMap[generateSoundKey(uuid)];
+  }
+  state.devices = state.devices.filter((d) => d.deviceId !== "demo-vb-cable");
+  if (state.playbackDevice === "demo-vb-cable") {
+    state.playbackDevice = state.devices[0]?.deviceId ?? "";
+  }
+}
 
 export const registerSoundKeybinding = createAsyncThunk<
   KeyBinding,
@@ -89,9 +104,11 @@ const soundboardSlice = createSlice({
           state.playbackDevice = "default";
         }
       })
+      .addCase(continueOffline, (state) => {
+        clearDemoSoundboardState(state);
+      })
       .addCase(logoutUser, (state) => {
-        state.sounds = [];
-        state.keyMap = {};
+        clearDemoSoundboardState(state);
       });
   },
 });
