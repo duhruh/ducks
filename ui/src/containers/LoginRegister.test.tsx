@@ -55,6 +55,7 @@ describe("LoginRegister", () => {
         token: "tok",
         user: {},
         isLoggedIn: true,
+        isOffline: false,
         isUpdating: false,
         error: null,
       },
@@ -96,5 +97,23 @@ describe("LoginRegister", () => {
       expect(setTokenSpy).toHaveBeenCalledWith("new-jwt");
     });
     expect(await screen.findByTestId("dashboard")).toBeInTheDocument();
+  });
+
+  it("allows continuing offline in local mode without calling backend", async () => {
+    const services = configureServices({
+      auth: { endpoint: "http://localhost:8081", token: "" },
+      graph: { endpoint: "http://localhost:8081", token: "" },
+      keybindings: {},
+    });
+    const loginSpy = vi.spyOn(services.auth, "loginUser");
+    const { store } = renderLogin(undefined, services);
+
+    fireEvent.click(screen.getByTestId("continue-offline-button"));
+
+    expect(await screen.findByTestId("dashboard")).toBeInTheDocument();
+    expect(store.getState().auth.isLoggedIn).toBe(true);
+    expect(store.getState().auth.isOffline).toBe(true);
+    expect(store.getState().auth.user.username).toBe("Local User");
+    expect(loginSpy).not.toHaveBeenCalled();
   });
 });
