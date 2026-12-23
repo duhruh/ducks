@@ -15,5 +15,6 @@ build:windows --copt=/wd4047
 build:windows --cxxopt=/wd4244
 build:windows --cxxopt=/wd4141
 build:windows --cxxopt=/wd5287
+build:windows --features=-compiler_param_file
 
 try-import %workspace%/user.bazelrc

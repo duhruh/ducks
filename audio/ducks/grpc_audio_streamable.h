@@ -7,12 +7,13 @@
 
 namespace ducks
 {
-
     class GrpcAudioStreamable
     {
     public:
+        virtual ~GrpcAudioStreamable() = default;
         virtual void addStreamer(std::unique_ptr<GrpcAudioStreamer> streamer) = 0;
         virtual void removeAllStreamers() = 0;
     };
 } // namespace ducks
+
 #endif

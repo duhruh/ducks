@@ -3,16 +3,20 @@
 
 namespace ducks
 {
-    GrpcSpectrumAnalyserStreamer::GrpcSpectrumAnalyserStreamer(grpc::ServerWriter<audio::proto::v1::audio::SpectrumAnalyserResponse> *w)
+    GrpcSpectrumAnalyserStreamer::GrpcSpectrumAnalyserStreamer(
+        grpc::ServerWriter<audio::proto::v1::audio::SpectrumAnalyserResponse> *w)
+        : writer(w)
     {
-        writer = w;
     }
 
     void GrpcSpectrumAnalyserStreamer::streamAudio(float *buffer)
     {
-        audio::proto::v1::audio::SpectrumAnalyserResponse p;
+        if (writer == nullptr || buffer == nullptr)
+        {
+            return;
+        }
 
-        // ducks::audio::proto::v1::audio::SpectrumAnalyserResponse p
+        audio::proto::v1::audio::SpectrumAnalyserResponse p;
         for (int i = 0; i < SpectrumAnalyserSlicer::scopeSize; i++)
         {
             p.add_data(buffer[i]);

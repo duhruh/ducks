@@ -3,11 +3,12 @@
 
 namespace ducks
 {
-    
-    class GrpcAudioStreamer 
+    class GrpcAudioStreamer
     {
     public:
-        virtual void streamAudio(float * buffer) = 0;
+        virtual ~GrpcAudioStreamer() = default;
+        virtual void streamAudio(float *buffer) = 0;
     };
 } // namespace ducks
+
 #endif
