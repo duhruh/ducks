@@ -1,15 +1,10 @@
-import React from "react";
 import ReactDOM from "react-dom/client";
+import Bootstrap from "./containers/Bootstrap";
+import Root from "./containers/Root";
 import "./index.css";
-// import App from "./App";
-import reportWebVitals from "./reportWebVitals";
-import Boostrap from "./containers/Bootstrap";
-import Root from './containers/Root';
-import  { store, persistor, history } from "./store";
+import { persistor, store } from "./store";
 import configureTheme from "./theme";
 
-
-const services = {};
 const theme = configureTheme();
 
 const root = ReactDOM.createRoot(
@@ -17,19 +12,7 @@ const root = ReactDOM.createRoot(
 );
 
 root.render(
-  <Boostrap
-    store={store}
-    loading={null}
-    persistor={persistor}
-    services={services}
-    history={history}
-    theme={theme}
-  >
+  <Bootstrap store={store} loading={null} persistor={persistor} theme={theme}>
     <Root />
-  </Boostrap>
+  </Bootstrap>
 );
-
-// If you want to start measuring performance in your app, pass a function
-// to log results (for example: reportWebVitals(console.log))
-// or send to an analytics endpoint. Learn more: https://bit.ly/CRA-vitals
-reportWebVitals();

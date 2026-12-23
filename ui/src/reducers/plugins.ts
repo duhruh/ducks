@@ -1,38 +1,45 @@
-import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
+import { createAsyncThunk, createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import Serializer from "../core/Serializer";
-import uuid from "react-uuid";
-import {addGraphNode} from "./graph";
+import { generateId } from "../core/utils";
+import type { ThunkExtra } from "../store/types";
+import type { EditGraphState, GraphPosition, PluginInfo } from "../types/models";
+import { addGraphNode } from "./graph";
 
 const serializer = new Serializer();
-export const listPlugins = createAsyncThunk(
-  "plugins/listPluginsStatus",
-  async (_, thunkAPI) => {
-    return await thunkAPI.extra.services.ducks.ListPlugins();
-  }
-);
 
-interface AddPluginOptions {
-  editGraph: any;
+export const listPlugins = createAsyncThunk<
+  PluginInfo[],
+  void,
+  { extra: ThunkExtra }
+>("plugins/listPlugins", async (_, thunkAPI) => {
+  const response = await thunkAPI.extra.services.audio.ListPlugins();
+  return response.plugins ?? [];
+});
+
+export interface AddPluginOptions {
+  editGraph: EditGraphState;
   name: string;
-  position: any;
+  position: GraphPosition;
   updateAudioServer: boolean;
 }
-export const addPluginNode = createAsyncThunk(
-  "plugins/addPluginNodeStatus",
-  async ({editGraph, name, position, updateAudioServer}: AddPluginOptions, thunkAPI) => {
-    let response = await thunkAPI.extra.services.audio.DescribePlugin({ name });
 
-    await thunkAPI.dispatch(updatePlugin(response.plugin));
+export const addPluginNode = createAsyncThunk<
+  void,
+  AddPluginOptions,
+  { extra: ThunkExtra }
+>(
+  "plugins/addPluginNode",
+  async ({ editGraph, name, position, updateAudioServer }, thunkAPI) => {
+    const response = await thunkAPI.extra.services.audio.DescribePlugin({ name });
+    const plugin = response.plugin;
+    thunkAPI.dispatch(updatePlugin(plugin));
 
-    let node = serializer.generatePluginNode({
-      id: uuid(),
-      instance: response.plugin,
+    const node = serializer.generatePluginNode({
+      id: generateId(),
+      instance: plugin,
       position,
     });
-    node.data.name = response.plugin.name;
-    node.draggable = true;
-
-    await thunkAPI.dispatch(addGraphNode(node));
+    thunkAPI.dispatch(addGraphNode(node));
 
     if (updateAudioServer) {
       await thunkAPI.extra.services.audio.AddNode({
@@ -43,80 +50,45 @@ export const addPluginNode = createAsyncThunk(
   }
 );
 
-interface PluginState {
-  plugins: any;
+export interface PluginState {
+  plugins: PluginInfo[];
   filter: string;
   elevatedSearch: boolean;
 }
 
-// import {
-//   PLUGINS_SET_FILTER,
-//   PLUGINS_SET_PLUGINS,
-//   PLUGINS_TOGGLE_ELEVATED_SEARCH,
-//   PLUGINS_UPDATE_PLUGIN,
-// } from "../actions";
-
-const defaultState: PluginState = {
+const initialState: PluginState = {
   plugins: [],
   filter: "",
   elevatedSearch: false,
 };
 
 const pluginSlice = createSlice({
-  name: "plugin",
-  initialState: defaultState,
+  name: "plugins",
+  initialState,
   reducers: {
-    setPluginFilter: (state, action) => {
-      state.filter = action.payload.filter;
+    setPluginFilter: (state, action: PayloadAction<string>) => {
+      state.filter = action.payload;
     },
-
-    updatePlugin: (state, action) => {
-      const index = state.plugins.findIndex(
-        (p) => p.name === action.payload.plugin.name
-      );
-      state.plugins[index] = action.payload.plugin;
+    setElevatedSearch: (state, action: PayloadAction<boolean>) => {
+      state.elevatedSearch = action.payload;
+    },
+    updatePlugin: (state, action: PayloadAction<PluginInfo>) => {
+      const index = state.plugins.findIndex((p) => p.name === action.payload.name);
+      if (index !== -1) {
+        state.plugins[index] = action.payload;
+      } else {
+        state.plugins.push(action.payload);
+      }
     },
   },
   extraReducers: (builder) => {
     builder.addCase(listPlugins.fulfilled, (state, action) => {
-      state.plugins = action.payload.plugins;
+      state.plugins = action.payload;
     });
   },
 });
 
-export const {setPluginFilter,updatePlugin } = pluginSlice.actions;
+export const { setPluginFilter, setElevatedSearch, updatePlugin } =
+  pluginSlice.actions;
 
 export default pluginSlice.reducer;
-// const plugins = (state = defaultState, action) => {
-//   let { plugins } = state;
-//   switch (action.type) {
-//     case PLUGINS_UPDATE_PLUGIN:
-//       const index = plugins.findIndex(
-//         (plugin) => plugin.name === action.plugin.name
-//       );
-//       plugins[index] = action.plugin;
-//       return {
-//         ...state,
-//         plugins,
-//       };
-//     case PLUGINS_TOGGLE_ELEVATED_SEARCH:
-//       return {
-//         ...state,
-//         elevatedSearch: action.elevated,
-//       };
-//     case PLUGINS_SET_PLUGINS:
-//       return {
-//         ...state,
-//         plugins: action.plugins,
-//       };
-//     case PLUGINS_SET_FILTER:
-//       return {
-//         ...state,
-//         filter: action.filter,
-//       };
-//     default:
-//       return state;
-//   }
-// };
-
-// export default plugins;

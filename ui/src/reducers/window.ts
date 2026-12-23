@@ -1,65 +1,45 @@
 import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
+import type { ThunkExtra } from "../store/types";
 
-// import { WINDOW_RESTORE, WINDOW_MAXIMIZE } from "../actions";
+export const windowMaximize = createAsyncThunk<
+  { state: "maximized" | "restored" },
+  void,
+  { extra: ThunkExtra }
+>("window/maximize", async (_, thunkAPI) => {
+  return thunkAPI.extra.services.window.maximizeWindow();
+});
 
-export const windowMaximize = createAsyncThunk(
-  "window/maximizeStatus",
-  async (_, thunkAPI) => {
-    return await thunkAPI.extra.services.window.maximizeWindow();
-  }
-);
-
-export const lowerWindow = createAsyncThunk(
-  "window/lowerStatus",
+export const lowerWindow = createAsyncThunk<void, void, { extra: ThunkExtra }>(
+  "window/lower",
   async (_, thunkAPI) => {
     thunkAPI.extra.services.window.lowerWindow();
   }
 );
-export const closeWindow = createAsyncThunk(
-  "window/closeStatus",
+
+export const closeWindow = createAsyncThunk<void, void, { extra: ThunkExtra }>(
+  "window/close",
   async (_, thunkAPI) => {
     thunkAPI.extra.services.window.closeWindow();
   }
 );
 
-interface WindowState {
+export interface WindowState {
   isMaximized: boolean;
 }
-const defaultState: WindowState = {
+
+const initialState: WindowState = {
   isMaximized: false,
 };
 
 const windowSlice = createSlice({
   name: "window",
-  initialState: defaultState,
+  initialState,
   reducers: {},
   extraReducers: (builder) => {
     builder.addCase(windowMaximize.fulfilled, (state, action) => {
-      state.isMaximized = action.payload.state === 'maximized';
+      state.isMaximized = action.payload.state === "maximized";
     });
   },
 });
 
-
 export default windowSlice.reducer;
-// const defaultState = {
-//   isMaximized: false,
-// };
-// const window = (state = defaultState, action) => {
-//   switch (action.type) {
-//     case WINDOW_RESTORE:
-//       return {
-//         ...state,
-//         isMaximized: false,
-//       };
-//     case WINDOW_MAXIMIZE:
-//       return {
-//         ...state,
-//         isMaximized: true,
-//       };
-//     default:
-//       return state;
-//   }
-// };
-
-// export default window;

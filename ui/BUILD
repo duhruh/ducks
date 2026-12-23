@@ -1,34 +1,125 @@
-load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_library", "js_run_devserver", "js_test")
-load("@aspect_rules_ts//ts:defs.bzl", "ts_config")
+load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_library", "js_run_devserver")
 load("@npm//:defs.bzl", "npm_link_all_packages")
-load("@npm//ui:react-scripts/package_json.bzl", cra_bin = "bin")
-load("@npm//ui:tsconfig-to-swcconfig/package_json.bzl", tsconfig_to_swcconfig = "bin")
-load("@npm//ui:electron-builder/package_json.bzl", electron = "bin")
+load("@npm//ui:electron-builder/package_json.bzl", electron_builder_bin = "bin")
+load("@npm//ui:eslint/package_json.bzl", eslint_bin = "bin")
+load("@npm//ui:typescript/package_json.bzl", tsc_bin = "bin")
+load("@npm//ui:vite/package_json.bzl", vite_bin = "bin")
+load("@npm//ui:vitest/package_json.bzl", vitest_bin = "bin")
 
 npm_link_all_packages()
 
-CRA_DEPS = [
+UI_DEPS = [
     "//ui/src",
     "//ui/public",
+    ":index_html",
+    ":vite_config",
+    ":tsconfig",
     ":package_json",
-    ":node_modules/eslint-config-react-app",
-    ":node_modules/react-dom",
-    ":node_modules/react-scripts",
+    ":node_modules/@emotion/react",
+    ":node_modules/@emotion/styled",
+    ":node_modules/@mui/icons-material",
+    ":node_modules/@mui/material",
+    ":node_modules/@reduxjs/toolkit",
+    ":node_modules/@types/node",
+    ":node_modules/@types/react",
+    ":node_modules/@types/react-dom",
+    ":node_modules/@vitejs/plugin-react",
+    ":node_modules/@xyflow/react",
+    ":node_modules/jwt-decode",
     ":node_modules/react",
+    ":node_modules/react-dom",
+    ":node_modules/react-redux",
+    ":node_modules/react-router-dom",
+    ":node_modules/redux-persist",
     ":node_modules/typescript",
-    ":node_modules/web-vitals",
+    ":node_modules/vite",
+    ":node_modules/vite-plugin-svgr",
+    ":node_modules/vitest",
+]
+
+TEST_DEPS = UI_DEPS + [
+    "//ui/src:test_srcs",
+    ":vitest_case_fix",
+    ":node_modules/@testing-library/jest-dom",
+    ":node_modules/@testing-library/react",
+    ":node_modules/@testing-library/user-event",
+    ":node_modules/jsdom",
 ]
 
 ELECTRON_DEPS = [
+    "//ui/electron:audio",
+    "//ui/electron:ducks",
+    "//ui/electron:keybinding",
+    "//ui/electron:logger",
+    "//ui/electron:platform",
+    "//ui/electron:preload",
+    "//ui/electron:spawner",
+    "//ui/electron:window",
+    "//ui/public:electron",
+    "//audio/proto/v1/audio:audio_js_dep",
+    "//third_party/javascript/uiohook:uiohook_js",
+    ":node_modules/@grpc/grpc-js",
+    ":node_modules/@grpc/proto-loader",
     ":node_modules/electron",
     ":node_modules/electron-builder",
-    ":node_modules/electron-is-dev",
+    ":node_modules/winston",
 ]
 
-electron.electron_builder(
+vite_bin.vite(
+    name = "build",
+    srcs = UI_DEPS,
+    args = ["build"],
+    chdir = package_name(),
+    out_dirs = ["build"],
+    visibility = ["//visibility:public"],
+)
+
+tsc_bin.tsc_test(
+    name = "typecheck",
+    args = [
+        "--project",
+        "tsconfig.json",
+        "--noEmit",
+    ],
+    chdir = package_name(),
+    data = TEST_DEPS,
+)
+
+vitest_bin.vitest_test(
+    name = "test",
+    args = [
+        "run",
+        "--config",
+        "vite.config.ts",
+    ],
+    chdir = package_name(),
+    data = TEST_DEPS,
+)
+
+eslint_bin.eslint_test(
+    name = "lint",
+    args = [
+        "--config",
+        "eslint.config.mjs",
+        "src",
+    ],
+    chdir = package_name(),
+    data = UI_DEPS + [
+        ":eslint_config",
+        ":node_modules/@eslint/js",
+        ":node_modules/eslint",
+        ":node_modules/eslint-plugin-react-hooks",
+        ":node_modules/eslint-plugin-react-refresh",
+        ":node_modules/globals",
+        ":node_modules/typescript-eslint",
+    ],
+)
+
+electron_builder_bin.electron_builder(
     name = "package",
     srcs = ELECTRON_DEPS + [
-        "build",
+        ":build",
+        ":package_json",
     ],
     args = [
         "build",
@@ -42,10 +133,20 @@ electron.electron_builder(
 )
 
 js_run_devserver(
+    name = "web_dev",
+    args = [
+        "vite",
+        "node_modules/vite/bin/vite.js",
+    ],
+    chdir = package_name(),
+    data = UI_DEPS,
+    tool = ":relaunch",
+)
+
+js_run_devserver(
     name = "electron_dev",
     chdir = package_name(),
-    data = CRA_DEPS + ELECTRON_DEPS,
-    env = {"BROWSER": "none"},
+    data = UI_DEPS + ELECTRON_DEPS,
     tool = ":devserver",
 )
 
@@ -55,29 +156,9 @@ js_binary(
         ":launcher",
         ":node_modules/chalk",
         ":node_modules/concurrently",
-        ":node_modules/node-abi",
         ":node_modules/wait-on",
     ],
     entry_point = "devserver.mjs",
-)
-
-cra_bin.react_scripts(
-    name = "build",
-    srcs = CRA_DEPS,
-    args = ["build"],
-    chdir = package_name(),
-    env = {
-        "BUILD_PATH": "./build",
-        "DISABLE_ESLINT_PLUGIN": "true",
-    },
-    out_dirs = ["build"],
-)
-
-js_test(
-    name = "build_smoke_test",
-    timeout = "short",
-    data = ["build"],
-    entry_point = "build_smoke_test.js",
 )
 
 js_binary(
@@ -94,43 +175,33 @@ js_library(
     srcs = ["launcher.mjs"],
 )
 
-js_run_devserver(
-    name = "web_dev",
-    args = [
-        "react",
-        "node_modules/react-scripts/bin/react-scripts.js",
-        "start",
-    ],
-    chdir = package_name(),
-    data = CRA_DEPS,
-    tool = ":relaunch",
+js_library(
+    name = "index_html",
+    srcs = ["index.html"],
 )
 
-ts_config(
+js_library(
+    name = "vite_config",
+    srcs = ["vite.config.ts"],
+)
+
+js_library(
+    name = "vitest_case_fix",
+    srcs = ["vitest.case-fix.mjs"],
+)
+
+js_library(
     name = "tsconfig",
-    src = "tsconfig.json",
-    visibility = ["//visibility:public"],
+    srcs = ["tsconfig.json"],
 )
 
-tsconfig_to_swcconfig.t2s(
-    name = "write_swcrc",
-    srcs = ["tsconfig.json"],
-    args = [
-        "--filename",
-        "$(location tsconfig.json)",
-    ],
-    stdout = ".swcrc",
-    visibility = ["//ui:__subpackages__"],
+js_library(
+    name = "eslint_config",
+    srcs = ["eslint.config.mjs"],
 )
 
 js_library(
     name = "package_json",
     srcs = ["package.json"],
-    visibility = ["//visibility:public"],
-)
-
-js_library(
-    name = "jest_config",
-    srcs = ["jest.config.js"],
     visibility = ["//visibility:public"],
 )

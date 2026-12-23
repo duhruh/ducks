@@ -1,79 +1,145 @@
-import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
+import { createAsyncThunk, createSlice, type PayloadAction } from "@reduxjs/toolkit";
+import type { ThunkExtra } from "../store/types";
+import type { UserInfo } from "../types/models";
 
-export const refreshAuthToken = createAsyncThunk(
-  "auth/refreshAuthTokenStatus",
-  async (auth: Credentials, thunkAPI) => {
-    thunkAPI.dispatch(setAuthIsUpdatingToken(true));
-    const { body } = await thunkAPI.extra.services.auth.loginUser({
-      user: {
-        email: auth.email,
-        password: auth.password,
-      },
-    });
-    return body;
-  }
-);
-
-interface Credentials {
+export interface LoginCredentials {
   email: string;
   password: string;
 }
 
-interface AuthState extends Credentials {
-  token: string;
-  user: any;
-  isLoggedIn: boolean;
-  isUpdating: boolean;
+export interface RegisterCredentials extends LoginCredentials {
+  username: string;
 }
 
-const defaultState: AuthState = {
+export interface AuthState {
+  email: string;
+  token: string;
+  user: UserInfo;
+  isLoggedIn: boolean;
+  isUpdating: boolean;
+  error: string | null;
+}
+
+const initialState: AuthState = {
   email: "",
-  password: "",
   token: "",
   user: {},
-  isLoggedIn: true,
+  isLoggedIn: false,
   isUpdating: false,
+  error: null,
 };
-//https://redux.js.org/usage/usage-with-typescript#define-slice-state-and-action-types
+
+export const loginUser = createAsyncThunk<
+  { token: string; email: string },
+  LoginCredentials,
+  { extra: ThunkExtra }
+>("auth/loginUser", async (credentials, thunkAPI) => {
+  const response = await thunkAPI.extra.services.auth.loginUser({
+    user: {
+      email: credentials.email,
+      password: credentials.password,
+    },
+  });
+  const token = response.accessToken.token;
+  thunkAPI.extra.services.auth.setAccessToken(token);
+  thunkAPI.extra.services.graph.setAccessToken(token);
+  return { token, email: credentials.email };
+});
+
+export const registerUser = createAsyncThunk<
+  { user: UserInfo; token: string; email: string },
+  RegisterCredentials,
+  { extra: ThunkExtra }
+>("auth/registerUser", async (credentials, thunkAPI) => {
+  const created = await thunkAPI.extra.services.auth.createUser({
+    user: {
+      email: credentials.email,
+      username: credentials.username,
+      password: credentials.password,
+    },
+  });
+  const loginRes = await thunkAPI.extra.services.auth.loginUser({
+    user: {
+      email: credentials.email,
+      password: credentials.password,
+    },
+  });
+  const token = loginRes.accessToken.token;
+  thunkAPI.extra.services.auth.setAccessToken(token);
+  thunkAPI.extra.services.graph.setAccessToken(token);
+  return { user: created.user, token, email: credentials.email };
+});
+
 const authSlice = createSlice({
   name: "auth",
-  initialState: defaultState,
+  initialState,
   reducers: {
-    setCredentials: (state, action) => {
-      state.email = action.payload.email;
-      state.password = action.payload.password;
+    setEmail: (state, action: PayloadAction<string>) => {
+      state.email = action.payload;
     },
-    setAuthUser: (state, action) => {
-      state.user = action.payload.user;
+    setAuthUser: (state, action: PayloadAction<UserInfo>) => {
+      state.user = action.payload;
     },
-    setAuthUserToken: (state, action) => {
-      state.token = action.payload.token;
-      state.isLoggedIn = true;
+    setAuthUserToken: (state, action: PayloadAction<string>) => {
+      state.token = action.payload;
+      state.isLoggedIn = action.payload.length > 0;
+      state.error = null;
     },
     logoutUser: (state) => {
       state.token = "";
+      state.email = "";
       state.isLoggedIn = false;
       state.user = {};
+      state.error = null;
     },
-    setAuthIsUpdatingToken: (state, action) => {
-      state.isUpdating = action.payload.isUpdatdaing;
+    setAuthIsUpdatingToken: (state, action: PayloadAction<boolean>) => {
+      state.isUpdating = action.payload;
+    },
+    clearAuthError: (state) => {
+      state.error = null;
     },
   },
   extraReducers: (builder) => {
-    builder.addCase(refreshAuthToken.fulfilled, (state, action) => {
-      state.isUpdating = false;
-      state.token = action.payload.accessToken.token;
-    });
+    builder
+      .addCase(loginUser.pending, (state) => {
+        state.isUpdating = true;
+        state.error = null;
+      })
+      .addCase(loginUser.fulfilled, (state, action) => {
+        state.isUpdating = false;
+        state.email = action.payload.email;
+        state.token = action.payload.token;
+        state.isLoggedIn = true;
+      })
+      .addCase(loginUser.rejected, (state, action) => {
+        state.isUpdating = false;
+        state.error = action.error.message ?? "Login failed";
+      })
+      .addCase(registerUser.pending, (state) => {
+        state.isUpdating = true;
+        state.error = null;
+      })
+      .addCase(registerUser.fulfilled, (state, action) => {
+        state.isUpdating = false;
+        state.email = action.payload.email;
+        state.user = action.payload.user;
+        state.token = action.payload.token;
+        state.isLoggedIn = true;
+      })
+      .addCase(registerUser.rejected, (state, action) => {
+        state.isUpdating = false;
+        state.error = action.error.message ?? "Registration failed";
+      });
   },
 });
 
 export const {
-  setCredentials,
+  setEmail,
   setAuthUser,
   setAuthUserToken,
   logoutUser,
   setAuthIsUpdatingToken,
+  clearAuthError,
 } = authSlice.actions;
-
 
 export default authSlice.reducer;

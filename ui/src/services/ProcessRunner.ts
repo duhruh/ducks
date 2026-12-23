@@ -1,60 +1,83 @@
-const ipcRenderer = window.require("electron").ipcRenderer;
+type LogCallback = (output: string) => void;
+type VoidCallback = () => void;
 
 class ProcessRunner {
-  constructor() {
-    this.cbloggerCb = Function.prototype;
-    this.startCb = Function.prototype;
-    this.stopCb = Function.prototype;
-    this.runningCb = Function.prototype;
-  }
-  onProcessOutput = (e, output) => {
+  private loggerCb: LogCallback = () => {};
+  private startCb: VoidCallback = () => {};
+  private stopCb: VoidCallback = () => {};
+  private runningCb: VoidCallback = () => {};
+  private exe = "";
+  private config = "";
+  private cleanups: Array<() => void> = [];
+
+  onProcessOutput = (output: string): void => {
     this.loggerCb(output);
     if (output.includes("Server listening")) {
       this.runningCb();
     }
   };
-  onLogs = (loggerCb) => {
+
+  onProcessExit = (code: number | null): void => {
+    this.onProcessOutput(`Child exited with code ${code ?? "unknown"}`);
+    this.stopCb();
+  };
+
+  onLogs = (loggerCb: LogCallback): void => {
     this.loggerCb = loggerCb;
   };
-  onStart = (startCb) => {
+
+  onStart = (startCb: VoidCallback): void => {
     this.startCb = startCb;
   };
-  onStop = (stopCb) => {
+
+  onStop = (stopCb: VoidCallback): void => {
     this.stopCb = stopCb;
   };
-  onRunning = (runningCb) => {
+
+  onRunning = (runningCb: VoidCallback): void => {
     this.runningCb = runningCb;
   };
 
-  setExecConfig = (exe, config) => {
+  setExecConfig = (exe: string, config: string): void => {
     this.exe = exe;
     this.config = config;
   };
-  onProcessExit = (e, code) => {
-    this.onProcessOutput(e, `Child exited with code ${code}`);
+
+  private detachListeners = (): void => {
+    for (const cleanup of this.cleanups) {
+      cleanup();
+    }
+    this.cleanups = [];
   };
-  start = () => {
+
+  start = (): void => {
+    if (!window.ducksApi) {
+      this.onProcessOutput("Electron bridge (ducksApi) is unavailable");
+      return;
+    }
+
+    this.detachListeners();
     this.startCb();
 
-    ipcRenderer.removeListener("spawnProcess.stdout", this.onProcessOutput);
-    ipcRenderer.removeListener("spawnProcess.stderr", this.onProcessOutput);
-    ipcRenderer.removeListener("spawnProcess.exit", this.onProcessExit);
+    this.cleanups.push(
+      window.ducksApi.process.onStdout(this.onProcessOutput),
+      window.ducksApi.process.onStderr(this.onProcessOutput),
+      window.ducksApi.process.onExit(this.onProcessExit)
+    );
 
-    ipcRenderer.on("spawnProcess.stdout", this.onProcessOutput);
-    ipcRenderer.on("spawnProcess.stderr", this.onProcessOutput);
-    ipcRenderer.on("spawnProcess.exit", this.onProcessExit);
-
-    ipcRenderer.send("spawProcess", [
-      { exe: this.exe, args: ["--config=" + this.config] },
-    ]);
+    const args = this.config ? [`--config=${this.config}`] : [];
+    window.ducksApi.process.start(this.exe, args);
   };
-  restart = () => {
+
+  restart = (): void => {
     this.stop();
     this.start();
   };
-  stop = () => {
+
+  stop = (): void => {
+    this.detachListeners();
     this.stopCb();
-    ipcRenderer.send("spawProcess.kill");
+    window.ducksApi?.process.kill();
   };
 }
 

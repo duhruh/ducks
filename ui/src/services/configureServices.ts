@@ -1,3 +1,4 @@
+import type { KeyBinding } from "../types/models";
 import AudioService from "./AudioService";
 import AuthService from "./AuthService";
 import GraphService from "./GraphService";
@@ -5,7 +6,7 @@ import NativeKeybindService from "./NativeKeybindService";
 import ProcessRunner from "./ProcessRunner";
 import WindowService from "./WindowService";
 
-interface Services {
+export interface Services {
   audio: AudioService;
   processRunner: ProcessRunner;
   window: WindowService;
@@ -14,39 +15,24 @@ interface Services {
   keybinding: NativeKeybindService;
 }
 
-interface EndpointOptions {
+export interface EndpointOptions {
   endpoint: string;
   token: string;
 }
-interface AuthEndpointOpts extends EndpointOptions {}
-interface GraphEndpointOpts extends EndpointOptions {}
 
-interface ServiceOptions {
-  auth: AuthEndpointOpts;
-  graph: GraphEndpointOpts;
-  keybindings: any;
+export interface ServiceOptions {
+  auth: EndpointOptions;
+  graph: EndpointOptions;
+  keybindings: Record<string, KeyBinding>;
 }
-const configureServices = (opts: ServiceOptions): Services => {
-  return {
-    auth: new AuthService(opts.auth.endpoint, opts.auth.token),
-    graph: new GraphService(opts.graph.endpoint, opts.graph.token),
-    keybinding: new NativeKeybindService(opts.keybindings),
-    audio: new AudioService(),
-    processRunner: new ProcessRunner(),
-    window: new WindowService(),
-  };
-};
 
-// let initialized = false;
-// const configureServicesSingleton = (opts, reInitialize = false) => {
-//   if (initialized && !reInitialize) {
-//     return services;
-//   }
-//   initialized = true;
-//   Object.assign(services, configureServices(opts));
-//   return services;
-// };
-
-// export { services };
+export const configureServices = (opts: ServiceOptions): Services => ({
+  auth: new AuthService(opts.auth.endpoint, opts.auth.token),
+  graph: new GraphService(opts.graph.endpoint, opts.graph.token),
+  keybinding: new NativeKeybindService(opts.keybindings),
+  audio: new AudioService(),
+  processRunner: new ProcessRunner(),
+  window: new WindowService(),
+});
 
 export default configureServices;

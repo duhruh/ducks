@@ -4,21 +4,22 @@ import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import SaveIcon from "@mui/icons-material/Save";
 import ShareIcon from "@mui/icons-material/Share";
 import {
+  Box,
   ButtonGroup,
   FormControlLabel,
   FormGroup,
   Switch,
   TextField,
 } from "@mui/material";
-import { alpha, Box, styled } from "@mui/system";
-import { Component } from "react";
+import { alpha, styled } from "@mui/material/styles";
 import ButtonGroupIconButton from "./ButtonGroupIconButton";
 
-const StyledGraphToolbar = styled(Box)((theme) => ({
+const StyledGraphToolbar = styled(Box)({
   display: "flex",
   flexFlow: "row",
   gap: "50px",
-}));
+  alignItems: "center",
+});
 
 const GreenSwitch = styled(Switch)(({ theme }) => ({
   "& .MuiSwitch-switchBase.Mui-checked": {
@@ -35,16 +36,17 @@ const GreenSwitch = styled(Switch)(({ theme }) => ({
   },
 }));
 
-interface GraphToolbarProps {
+export interface GraphToolbarProps {
   name: string;
-  onNameChange: Function;
-  newGraph: Function;
-  onDelete: Function;
-  saveGraph: Function;
-  runGraph: Function;
+  onNameChange: (name: string) => void;
+  newGraph: () => void;
+  onDelete: () => void;
+  saveGraph: () => void;
+  runGraph: () => void;
   hasMidi: boolean;
-  addOrRemoveMidi: Function;
+  addOrRemoveMidi: () => void;
 }
+
 const GraphToolbar = ({
   name,
   onNameChange,
@@ -55,47 +57,47 @@ const GraphToolbar = ({
   hasMidi,
   addOrRemoveMidi,
 }: GraphToolbarProps) => {
-
   return (
     <StyledGraphToolbar>
       <TextField
         data-testid="graph-name"
-        id="outlined-basic"
+        id="graph-name-input"
         label="Name"
         variant="outlined"
         size="small"
         value={name}
-        onChange={(e) => {
-          onNameChange(e.target.value);
-        }}
+        onChange={(e) => onNameChange(e.target.value)}
         sx={{ flexGrow: 1, maxWidth: "300px" }}
       />
       <ButtonGroup variant="contained">
         <ButtonGroupIconButton
           onClick={newGraph}
           data-testid="new-graph-button"
+          title="New Graph"
         >
           <AddIcon />
         </ButtonGroupIconButton>
-
         <ButtonGroupIconButton
           onClick={onDelete}
           data-testid="delete-graph-button"
+          title="Delete Graph"
         >
           <DeleteIcon />
         </ButtonGroupIconButton>
         <ButtonGroupIconButton
           onClick={saveGraph}
           data-testid="save-graph-button"
+          title="Save Graph"
         >
           <SaveIcon />
         </ButtonGroupIconButton>
-        <ButtonGroupIconButton>
+        <ButtonGroupIconButton title="Share Graph">
           <ShareIcon />
         </ButtonGroupIconButton>
         <ButtonGroupIconButton
           onClick={runGraph}
           data-testid="run-graph-button"
+          title="Run Graph"
         >
           <PlayArrowIcon />
         </ButtonGroupIconButton>
@@ -115,6 +117,6 @@ const GraphToolbar = ({
       </FormGroup>
     </StyledGraphToolbar>
   );
-}
+};
 
 export default GraphToolbar;

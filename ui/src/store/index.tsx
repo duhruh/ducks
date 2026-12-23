@@ -1,97 +1,66 @@
-import { routerMiddleware } from "connected-react-router";
-import { createHashHistory } from "history";
-import defaults from "../store/defaults";
-import { configureStore as reduxConfigureStore } from '@reduxjs/toolkit'
-// import { applyMiddleware, compose } from "redux";
+import { configureStore as reduxConfigureStore } from "@reduxjs/toolkit";
 import { persistReducer, persistStore } from "redux-persist";
 import storage from "redux-persist/lib/storage";
-// import thunk from "redux-thunk";
-// import createElectronStorage from "redux-persist-electron-storage";
-import createRootReducer from "../reducers";
-import  configureServices  from "../services/configureServices";
-
-export const history = createHashHistory();
+import rootReducer from "../reducers";
+import configureServices, { type Services } from "../services/configureServices";
 
 const persistConfig = {
   key: "root",
   version: 1,
-  storage: storage,
+  storage,
+  blacklist: ["search"],
 };
 
-const rootReducer = createRootReducer(history);
+const persistedReducer = persistReducer(persistConfig, rootReducer);
 
-const persistedReducer = persistReducer(
-  persistConfig,
-  rootReducer
-);
-
-const storeRehydrationComplete = (store: any) => () => {
-  // console.log("storeRehydrationComplete");
-  // let services = configureServicesSingleton(
-  //   {
-  //     auth: {
-  //       token: store.getState().auth.token,
-  //       endpoint: store.getState().settings.ducks.endpoints.auth,
-  //     },
-  //     graph: {
-  //       token: store.getState().auth.token,
-  //       endpoint: store.getState().settings.ducks.endpoints.graph,
-  //     },
-  //     keybindings: store.getState().soundboard.keyMap,
-  //   },
-  //   true
-  // );
-  // services.graph.setAccessToken(store.getState().auth.token);
-};
-const services = configureServices({
+export const services: Services = configureServices({
   auth: {
     token: "",
-    endpoint: "",
+    endpoint: import.meta.env.VITE_AUTH_URL ?? "http://127.0.0.1:8080",
   },
   graph: {
     token: "",
-    endpoint: "",
+    endpoint: import.meta.env.VITE_GRAPH_URL ?? "http://127.0.0.1:8080",
   },
   keybindings: {},
 });
 
-const configureStore = (preloadedState: any) => {
-  // const composeEnhancer =
-  //   window.__REDUX_DEVTOOLS_EXTENSION_COMPOSE__ || compose;
+const syncServicesFromState = (
+  activeServices: Services,
+  state: ReturnType<typeof rootReducer>
+): void => {
+  activeServices.auth.setEndpoint(state.settings.ducks.endpoints.auth);
+  activeServices.auth.setAccessToken(state.auth.token);
+  activeServices.graph.setEndpoint(state.settings.ducks.endpoints.graph);
+  activeServices.graph.setAccessToken(state.auth.token);
 
-  // const middlewares = [routerMiddleware(history), thunk];
-  // const enhancers = [applyMiddleware(...middlewares)];
-  const store = reduxConfigureStore({
-    reducer: persistedReducer,
-    middleware: getDefaultMiddleware => 
-       getDefaultMiddleware({
-        serializableCheck: false,
-        thunk: {
-          extraArgument: { services }
-        }
-      }).concat(
-        routerMiddleware(history)
-      )
-
-    
-    ,
-    preloadedState,
-  });
-    // persistedReducer,
-    // preloadedState,
-    // composeEnhancer(...enhancers)
-  // );
-
-  let persistor = persistStore(store, null, storeRehydrationComplete(store));
-
-  return { store, persistor };
+  activeServices.keybinding.unregisterAllKeybindings();
+  for (const key of Object.keys(state.soundboard.keyMap)) {
+    activeServices.keybinding.registerKeybinding(state.soundboard.keyMap[key]);
+  }
 };
 
-const  { store, persistor } = configureStore(defaults);
+export function createAppStore(
+  preloadedState?: Partial<ReturnType<typeof rootReducer>>,
+  customServices: Services = services
+) {
+  const store = reduxConfigureStore({
+    reducer: persistedReducer,
+    middleware: (getDefaultMiddleware) =>
+      getDefaultMiddleware({
+        serializableCheck: false,
+        thunk: {
+          extraArgument: { services: customServices },
+        },
+      }),
+    preloadedState: preloadedState as never,
+  });
 
+  const persistor = persistStore(store, null, () => {
+    syncServicesFromState(customServices, store.getState());
+  });
 
+  return { store, persistor };
+}
 
-export { store, persistor };
-
-
-// export default configureStore;
+export const { store, persistor } = createAppStore();

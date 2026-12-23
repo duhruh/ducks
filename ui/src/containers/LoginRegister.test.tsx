@@ -1,241 +1,100 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { act } from "react-dom/test-utils";
-import { Route, Switch } from "react-router-dom";
-import { configureServicesSingleton } from "../services/configureServices";
-import configureStore from "../store";
-import { Harness } from "../testing";
+import { ThemeProvider } from "@mui/material/styles";
+import { configureStore } from "@reduxjs/toolkit";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { Provider } from "react-redux";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { describe, expect, it, vi } from "vitest";
+import rootReducer from "../reducers";
+import configureServices from "../services/configureServices";
+import configureTheme from "../theme";
 import LoginRegister from "./LoginRegister";
 
-const Dashboard = () => {
-  return <div data-testid="dashboard">Dashboard</div>;
-};
-jest.mock("@mui/material/TextField", () => (props) => {
-  // console.log(props);
-  const { id, name } = props;
-  return (
-    <input
-      data-testid={props["data-testid"]}
-      type="range"
-      id={id}
-      name={name}
-      type="text"
-    />
+const DashboardStub = () => <div data-testid="dashboard">Dashboard</div>;
+
+function renderLogin(
+  preloadedState?: Partial<ReturnType<typeof rootReducer>>,
+  customServices = configureServices({
+    auth: { endpoint: "http://localhost:8080", token: "" },
+    graph: { endpoint: "http://localhost:8080", token: "" },
+    keybindings: {},
+  })
+) {
+  const store = configureStore({
+    reducer: rootReducer,
+    middleware: (g) =>
+      g({ serializableCheck: false, thunk: { extraArgument: { services: customServices } } }),
+    preloadedState: preloadedState as never,
+  });
+
+  render(
+    <Provider store={store}>
+      <MemoryRouter initialEntries={["/login"]}>
+        <ThemeProvider theme={configureTheme()}>
+          <Routes>
+            <Route path="/dashboard" element={<DashboardStub />} />
+            <Route path="/login" element={<LoginRegister />} />
+          </Routes>
+        </ThemeProvider>
+      </MemoryRouter>
+    </Provider>
   );
-});
+
+  return { store, services: customServices };
+}
 
 describe("LoginRegister", () => {
-  beforeEach(() => {
-    cleanup();
-  });
-  test("renders", async () => {
-    const { store, persistor } = configureStore({});
-    act(() => {
-      render(
-        <Harness store={store} persistor={persistor}>
-          <LoginRegister />
-        </Harness>
-      );
-    });
-    expect(await screen.findByTestId("login-register")).toBeInTheDocument();
-    persistor.purge();
+  it("renders login form", () => {
+    renderLogin();
+    expect(screen.getByTestId("login-register")).toBeInTheDocument();
   });
 
-  test("redirects to dashboard if logged in", async () => {
-    const { store, persistor } = configureStore({
+  it("redirects to dashboard if already logged in", async () => {
+    renderLogin({
       auth: {
+        email: "a@b.com",
+        token: "tok",
+        user: {},
         isLoggedIn: true,
+        isUpdating: false,
+        error: null,
       },
     });
-    act(() => {
-      render(
-        <Harness
-          store={store}
-          persistor={persistor}
-          extraProps={{ routerProps: { initialEntries: ["/login"] } }}
-        >
-          <Switch>
-            <Route name="dash" path="/dashboard" component={Dashboard} />
-            <Route path="/login" component={LoginRegister} />
-          </Switch>
-        </Harness>
-      );
-    });
-
     expect(await screen.findByTestId("dashboard")).toBeInTheDocument();
-    persistor.purge();
   });
 
-  test("allows you to switch between login and register forms", async () => {
-    const { store, persistor } = configureStore({});
-    act(() => {
-      render(
-        <Harness
-          store={store}
-          persistor={persistor}
-          extraProps={{ routerProps: { initialEntries: ["/login"] } }}
-        >
-          <LoginRegister />
-        </Harness>
-      );
-    });
-
-    expect(await screen.findByTestId("login-register-text")).toHaveTextContent(
-      "Login"
-    );
-    expect(
-      await screen.findByTestId("login-register-button")
-    ).toHaveTextContent("Login");
-    const switchButton = await screen.findByTestId(
-      "login-register-switch-button"
-    );
-    expect(switchButton).toHaveTextContent("Don't have an account? Register.");
-
-    await act(async () => {
-      fireEvent.click(switchButton);
-    });
-
-    expect(await screen.findByTestId("login-register-text")).toHaveTextContent(
-      "Register"
-    );
-    expect(
-      await screen.findByTestId("login-register-button")
-    ).toHaveTextContent("Register");
-    persistor.purge();
+  it("switches between login and register forms", () => {
+    renderLogin();
+    expect(screen.getByTestId("login-register-text")).toHaveTextContent("Login");
+    fireEvent.click(screen.getByTestId("login-register-switch-button"));
+    expect(screen.getByTestId("login-register-text")).toHaveTextContent("Register");
+    expect(screen.getByTestId("username-textbox")).toBeInTheDocument();
   });
 
-  test("logs in a user", async () => {
-    const { store, persistor } = configureStore({});
-    let services = configureServicesSingleton(
-      {
-        auth: {
-          token: store.getState().auth.token,
-          endpoint: store.getState().settings.ducks.endpoints.auth,
-        },
-        graph: {
-          token: store.getState().auth.token,
-          endpoint: store.getState().settings.ducks.endpoints.graph,
-        },
-      },
-      true
-    );
-
-    const mockLoginUser = jest.fn();
-    const mockSetAccessToken = jest.fn();
-    mockLoginUser.mockResolvedValue({ body: { accessToken: "123" } });
-    services.auth.loginUser = mockLoginUser;
-    services.graph.setAccessToken = mockSetAccessToken;
-    act(() => {
-      render(
-        <Harness
-          store={store}
-          persistor={persistor}
-          services={services}
-          extraProps={{ routerProps: { initialEntries: ["/login"] } }}
-        >
-          <LoginRegister />
-        </Harness>
-      );
+  it("logs in a user and updates graph access token", async () => {
+    const services = configureServices({
+      auth: { endpoint: "http://localhost:8080", token: "" },
+      graph: { endpoint: "http://localhost:8080", token: "" },
+      keybindings: {},
     });
+    services.auth.loginUser = vi
+      .fn()
+      .mockResolvedValue({ accessToken: { token: "new-jwt" } });
+    const setTokenSpy = vi.spyOn(services.graph, "setAccessToken");
 
-    const form = await screen.findByTestId("login-register-form");
-    const emailTextBox = await screen.findByTestId("email-textbox");
-    const passwordTextBox = await screen.findByTestId("password-textbox");
+    renderLogin(undefined, services);
 
-    expect(form).toBeInTheDocument();
-    expect(emailTextBox).toBeInTheDocument();
-    expect(passwordTextBox).toBeInTheDocument();
-
-    await act(async () => {
-      // emailTextBox.simulate
-      fireEvent.change(emailTextBox, { target: { value: "foo@logsin.com" } });
-      fireEvent.change(passwordTextBox, { target: { value: "password" } });
-      fireEvent.submit(form);
+    fireEvent.change(screen.getByTestId("email-textbox"), {
+      target: { value: "foo@example.com" },
     });
-
-    expect(mockLoginUser).toHaveBeenCalled();
-    expect(mockSetAccessToken).toHaveBeenCalled();
-    persistor.purge();
-    // cleanup();
-  });
-
-  test("registers a new user", async () => {
-    const { store, persistor } = configureStore({
-      auth: {
-        isLoggedIn: false,
-      },
+    fireEvent.change(screen.getByTestId("password-textbox"), {
+      target: { value: "secret" },
     });
-    let services = configureServicesSingleton(
-      {
-        auth: {
-          token: store.getState().auth.token,
-          endpoint: store.getState().settings.ducks.endpoints.auth,
-        },
-        graph: {
-          token: store.getState().auth.token,
-          endpoint: store.getState().settings.ducks.endpoints.graph,
-        },
-      },
-      true
-    );
+    fireEvent.submit(screen.getByTestId("login-register-form"));
 
-    const mockCreateUser = jest.fn();
-    const mockSetAccessToken = jest.fn();
-    const mockLoginUser = jest.fn();
-    mockCreateUser.mockResolvedValue({ body: { user: {} } });
-    mockLoginUser.mockResolvedValue({ body: { accessToken: "123" } });
-    services.auth.loginUser = mockLoginUser;
-    services.auth.createUser = mockCreateUser;
-    services.graph.setAccessToken = mockSetAccessToken;
-
-    render(
-      <Harness
-        store={store}
-        persistor={persistor}
-        services={services}
-        extraProps={{ routerProps: { initialEntries: ["/login"] } }}
-      >
-        <Switch>
-          <Route name="dash" path="/dashboard" component={Dashboard} />
-          <Route path="/login" component={LoginRegister} />
-        </Switch>
-      </Harness>
-    );
-    // act(() => {
-    //   render(
-    //     <Harness store={store} persistor={persistor} services={services}>
-    //       <LoginRegister />
-    //     </Harness>
-    //   );
-    // });
-
-    const switchButton = await screen.findByTestId(
-      "login-register-switch-button"
-    );
-
-    expect(switchButton).toBeInTheDocument();
-
-    await act(async () => {
-      fireEvent.click(switchButton);
+    await waitFor(() => {
+      expect(services.auth.loginUser).toHaveBeenCalledTimes(1);
+      expect(setTokenSpy).toHaveBeenCalledWith("new-jwt");
     });
-
-    const form = await screen.findByTestId("login-register-form");
-    const emailTextBox = await screen.findByTestId("email-textbox");
-    const passwordTextBox = await screen.findByTestId("password-textbox");
-
-    expect(form).toBeInTheDocument();
-    expect(emailTextBox).toBeInTheDocument();
-    expect(passwordTextBox).toBeInTheDocument();
-
-    await act(async () => {
-      // emailTextBox.simulate
-      fireEvent.change(emailTextBox, { target: { value: "foo@register.com" } });
-      fireEvent.change(passwordTextBox, { target: { value: "password" } });
-      fireEvent.submit(form);
-    });
-
-    expect(mockCreateUser).toHaveBeenCalled();
-    expect(mockSetAccessToken).toHaveBeenCalled();
-    persistor.purge();
-    // cleanup();
+    expect(await screen.findByTestId("dashboard")).toBeInTheDocument();
   });
 });

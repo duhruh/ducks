@@ -15,10 +15,10 @@ js_library(
     visibility = ["//visibility:public"],
     deps = [
         ":logger",
+        "//audio/proto/v1/audio:audio_js_dep",
         "//ui:node_modules/@grpc/grpc-js",
         "//ui:node_modules/@grpc/proto-loader",
         "//ui:node_modules/electron",
-        "//audio/proto/v1/audio:audio_js_dep",
     ],
 )
 
@@ -28,7 +28,7 @@ js_library(
     visibility = ["//visibility:public"],
     deps = [
         ":logger",
-        "//third_party/javascript/com/github/wilix-team/iohook:iohook_js",
+        "//third_party/javascript/uiohook:uiohook_js",
         "//ui:node_modules/electron",
     ],
 )
@@ -39,6 +39,15 @@ js_library(
     visibility = ["//visibility:public"],
     deps = [
         "//ui:node_modules/winston",
+    ],
+)
+
+js_library(
+    name = "preload",
+    srcs = ["preload.js"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//ui:node_modules/electron",
     ],
 )
 
