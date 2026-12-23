@@ -127,8 +127,9 @@ jobs:
           common --disk_cache=$HOME/.cache/bazel-dc
           EOF
 
-      - name: Cache Bazel repository cache
-        uses: actions/cache@v4
+      - name: Restore Bazel repository cache
+        id: restore-rc
+        uses: actions/cache/restore@v4
         with:
           path: |
             ~/.cache/bazel-rc
@@ -136,16 +137,15 @@ jobs:
           key: bazel-rc-v3-ui-Linux-${{ hashFiles('MODULE.bazel', 'MODULE.bazel.lock', 'pnpm-lock.yaml', 'ui/package.json', '.bazelversion', '.bazelrc') }}
           restore-keys: |
             bazel-rc-v3-ui-Linux-
-          save-always: true
 
-      - name: Cache Bazel disk cache
-        uses: actions/cache@v4
+      - name: Restore Bazel disk cache
+        id: restore-dc
+        uses: actions/cache/restore@v4
         with:
           path: ~/.cache/bazel-dc
           key: bazel-dc-v3-ui-Linux-${{ github.sha }}
           restore-keys: |
             bazel-dc-v3-ui-Linux-
-          save-always: true
 
       - name: Run UI lint, typecheck, and tests
         shell: bash
@@ -155,11 +155,27 @@ jobs:
         shell: bash
         run: bazel build //ui:build
 
+      - name: Save Bazel repository cache
+        if: always() && steps.restore-rc.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cache/bazel-rc
+            ~/.cache/bazelisk
+          key: ${{ steps.restore-rc.outputs.cache-primary-key }}
+
+      - name: Save Bazel disk cache
+        if: always() && steps.restore-dc.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/bazel-dc
+          key: ${{ steps.restore-dc.outputs.cache-primary-key }}
+
   backend:
-    name: Test & Build Backend
+    name: Test & Build Backend (Linux)
     needs: changes
     if: needs.changes.outputs.backend_changed == 'true'
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -167,43 +183,34 @@ jobs:
       - name: Set up Bazelisk
         uses: bazelbuild/setup-bazelisk@v3
 
-      - name: Configure short Bazel root (avoid Windows MAX_PATH)
+      - name: Configure Bazel cache
         shell: bash
         run: |
-          if [ -d "/d" ]; then
-            BAZEL_ROOT="D:/b"
-          else
-            BAZEL_ROOT="C:/b"
-          fi
-          mkdir -p "$BAZEL_ROOT/rc" "$BAZEL_ROOT/dc"
+          mkdir -p "$HOME/.cache/bazel-rc" "$HOME/.cache/bazel-dc"
           cat > "$HOME/.bazelrc" <<EOF
-          startup --output_user_root=$BAZEL_ROOT
-          startup --output_base=$BAZEL_ROOT/o
-          common --repository_cache=$BAZEL_ROOT/rc
-          common --disk_cache=$BAZEL_ROOT/dc
+          common --repository_cache=$HOME/.cache/bazel-rc
+          common --disk_cache=$HOME/.cache/bazel-dc
           EOF
-          echo "BAZEL_ROOT=$BAZEL_ROOT" >> "$GITHUB_ENV"
-          cat "$HOME/.bazelrc"
 
-      - name: Cache Bazel repository cache
-        uses: actions/cache@v4
+      - name: Restore Bazel repository cache
+        id: restore-rc
+        uses: actions/cache/restore@v4
         with:
           path: |
-            ${{ env.BAZEL_ROOT }}/rc
+            ~/.cache/bazel-rc
             ~/.cache/bazelisk
-          key: bazel-rc-v3-backend-${{ runner.os }}-${{ hashFiles('MODULE.bazel', 'MODULE.bazel.lock', 'go.mod', 'go.sum', '.bazelversion', '.bazelrc') }}
+          key: bazel-rc-v3-backend-Linux-${{ hashFiles('MODULE.bazel', 'MODULE.bazel.lock', 'go.mod', 'go.sum', '.bazelversion', '.bazelrc') }}
           restore-keys: |
-            bazel-rc-v3-backend-${{ runner.os }}-
-          save-always: true
+            bazel-rc-v3-backend-Linux-
 
-      - name: Cache Bazel disk cache
-        uses: actions/cache@v4
+      - name: Restore Bazel disk cache
+        id: restore-dc
+        uses: actions/cache/restore@v4
         with:
-          path: ${{ env.BAZEL_ROOT }}/dc
-          key: bazel-dc-v3-backend-${{ runner.os }}-${{ github.sha }}
+          path: ~/.cache/bazel-dc
+          key: bazel-dc-v3-backend-Linux-${{ github.sha }}
           restore-keys: |
-            bazel-dc-v3-backend-${{ runner.os }}-
-          save-always: true
+            bazel-dc-v3-backend-Linux-
 
       - name: Test backend
         shell: bash
@@ -213,20 +220,21 @@ jobs:
         shell: bash
         run: bazel build //backend/cmd:main
 
-      - name: Stage backend release binary
-        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
-        shell: bash
-        run: |
-          mkdir -p backend-release
-          cp bazel-bin/backend/cmd/main_/main.exe backend-release/ducks-backend-win-x64.exe
-
-      - name: Upload backend binary
-        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
-        uses: actions/upload-artifact@v4
+      - name: Save Bazel repository cache
+        if: always() && steps.restore-rc.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
         with:
-          name: backend-win-x64
-          path: backend-release/ducks-backend-win-x64.exe
-          if-no-files-found: error
+          path: |
+            ~/.cache/bazel-rc
+            ~/.cache/bazelisk
+          key: ${{ steps.restore-rc.outputs.cache-primary-key }}
+
+      - name: Save Bazel disk cache
+        if: always() && steps.restore-dc.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/bazel-dc
+          key: ${{ steps.restore-dc.outputs.cache-primary-key }}
 
   desktop:
     name: Test, Build & Package Desktop (win)
@@ -258,8 +266,9 @@ jobs:
           echo "BAZEL_ROOT=$BAZEL_ROOT" >> "$GITHUB_ENV"
           cat "$HOME/.bazelrc"
 
-      - name: Cache Bazel repository cache
-        uses: actions/cache@v4
+      - name: Restore Bazel repository cache
+        id: restore-rc
+        uses: actions/cache/restore@v4
         with:
           path: |
             ${{ env.BAZEL_ROOT }}/rc
@@ -267,16 +276,15 @@ jobs:
           key: bazel-rc-v3-desktop-${{ runner.os }}-${{ hashFiles('MODULE.bazel', 'MODULE.bazel.lock', 'bazel/extensions.bzl', 'pnpm-lock.yaml', 'ui/package.json', '.bazelversion', '.bazelrc') }}
           restore-keys: |
             bazel-rc-v3-desktop-${{ runner.os }}-
-          save-always: true
 
-      - name: Cache Bazel disk cache
-        uses: actions/cache@v4
+      - name: Restore Bazel disk cache
+        id: restore-dc
+        uses: actions/cache/restore@v4
         with:
           path: ${{ env.BAZEL_ROOT }}/dc
           key: bazel-dc-v3-desktop-${{ runner.os }}-${{ github.sha }}
           restore-keys: |
             bazel-dc-v3-desktop-${{ runner.os }}-
-          save-always: true
 
       - name: Set up .NET 8 SDK (for Velopack CLI)
         if: github.event_name != 'pull_request'
@@ -295,11 +303,18 @@ jobs:
         shell: bash
         run: bazel test --build_tests_only --test_output=errors //audio/...
 
+      - name: Build audio engine and native addon (PR check)
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: bazel build //audio/ducks:main //third_party/javascript/uiohook:uiohook_js
+
       - name: Build audio engine, native addon, and desktop bundle
+        if: github.event_name != 'pull_request'
         shell: bash
         run: bazel build //audio/ducks:main //third_party/javascript/uiohook:uiohook_js //ui:build //ui:package
 
       - name: Verify bundled resources
+        if: github.event_name != 'pull_request'
         shell: bash
         run: |
           test -f bazel-bin/ui/dist/win-unpacked/Ducks.exe
@@ -360,6 +375,22 @@ jobs:
           name: velopack-win
           path: Releases/*
           if-no-files-found: error
+
+      - name: Save Bazel repository cache
+        if: always() && steps.restore-rc.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ${{ env.BAZEL_ROOT }}/rc
+            ~/.cache/bazelisk
+          key: ${{ steps.restore-rc.outputs.cache-primary-key }}
+
+      - name: Save Bazel disk cache
+        if: always() && steps.restore-dc.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.BAZEL_ROOT }}/dc
+          key: ${{ steps.restore-dc.outputs.cache-primary-key }}
 
   release:
     name: Create GitHub Release

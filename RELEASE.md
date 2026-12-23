@@ -41,8 +41,10 @@ $env:BAZEL_VC = "C:\Program Files\Microsoft Visual Studio\18\Community\VC"
   The landing page (`docs/index.html`) uses stable `/releases/latest/download/Ducks-win-Setup.exe` links and dynamically displays the latest release tag via the GitHub Releases API, while **Velopack** generates `releases.win.json` directly on each GitHub Release.
 - **`.github/workflows/release.yml`**
   GitHub Actions workflow triggered on `main` pushes, `pull_request` to `main`, `v*` release tags, and manual `workflow_dispatch`:
-  - Docs/Markdown-only changes skip heavy Bazel builds while keeping `CI Gate` green.
-  - On `v*` tags and `workflow_dispatch`, tests & builds the Go backend (`ducks-backend-win-x64.exe`), tests & builds the C++ audio engine + N-API `uiohook` addon + Electron UI, verifies all bundled resources inside `bazel-bin/ui/dist/win-unpacked/resources/`, downloads the previous release for binary delta generation (`continue-on-error: true`), packs the Velopack `win` channel (`Ducks-win-Setup.exe`, full/delta `.nupkg`, `releases.win.json`), and publishes everything atomically to GitHub Releases via `softprops/action-gh-release`.
+  - Docs/Markdown-only changes skip Bazel builds while keeping `CI Gate` green.
+  - `backend` and `ui-checks` run on fast `ubuntu-latest` runners (the Go sharing backend is not shipped as a Windows release binary).
+  - On routine PRs, `desktop` (`windows-latest`) tests and builds the C++ audio engine and native `uiohook` addon without running Electron/Velopack packaging.
+  - On `main` pushes, `v*` tags, and `workflow_dispatch`, `desktop` also builds `//ui:build //ui:package`, verifies all bundled resources inside `bazel-bin/ui/dist/win-unpacked/resources/`, downloads the previous release for binary delta generation (`continue-on-error: true`), packs the Velopack `win` channel (`Ducks-win-Setup.exe`, full/delta `.nupkg`, `releases.win.json`), and (on `v*` tags) publishes everything atomically to GitHub Releases via `softprops/action-gh-release`.
 
 ---
 
@@ -146,7 +148,7 @@ After the release PR is squash-merged into `main`:
    gh run list -R duhruh/ducks
    gh run watch -R duhruh/ducks <run-id>
    ```
-   Wait until `Test & Build Backend`, `Test, Build & Package Desktop (win)`, and `Create GitHub Release` all pass.
+   Wait until `UI Checks (lint, typecheck, test, build)`, `Test & Build Backend (Linux)`, `Test, Build & Package Desktop (win)`, and `Create GitHub Release` all pass.
 2. *(Only if `docs/` changed)* Confirm `pages-build-deployment` on `main` succeeded so `https://duhruh.me/ducks/` is up to date.
 3. Verify the published release assets:
    ```bash
@@ -157,7 +159,6 @@ After the release PR is squash-merged into `main`:
    - `Ducks-X.Y.Z-full.nupkg`
    - `Ducks-X.Y.Z-delta.nupkg` *(starting from the 2nd Velopack release)*
    - `releases.win.json`
-   - `ducks-backend-win-x64.exe`
 
 ### 6. Write & Publish Curated Release Notes
 
