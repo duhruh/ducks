@@ -1,7 +1,12 @@
 import { configureStore } from "@reduxjs/toolkit";
 import { describe, expect, it, vi } from "vitest";
 import rootReducer from "./index";
-import { logoutUser, setAuthIsUpdatingToken, setAuthUserToken } from "./auth";
+import {
+  continueOffline,
+  logoutUser,
+  setAuthIsUpdatingToken,
+  setAuthUserToken,
+} from "./auth";
 import { createAndEnable } from "./dashboard";
 import { dismissGraphMessage, addGraphMessage, updateOwnedGraph } from "./graph";
 import { updatePlugin } from "./plugins";
@@ -22,7 +27,28 @@ describe("Redux Toolkit reducers", () => {
 
     store.dispatch(logoutUser());
     expect(store.getState().auth.isLoggedIn).toBe(false);
+    expect(store.getState().auth.isOffline).toBe(false);
     expect(store.getState().auth.token).toBe("");
+  });
+
+  it("supports continueOffline and resets isOffline on login/logout", () => {
+    const store = configureStore({ reducer: rootReducer });
+    expect(store.getState().auth.isOffline).toBe(false);
+
+    store.dispatch(continueOffline());
+    expect(store.getState().auth.isOffline).toBe(true);
+    expect(store.getState().auth.isLoggedIn).toBe(true);
+    expect(store.getState().auth.token).toBe("");
+    expect(store.getState().auth.user.username).toBe("Local User");
+
+    store.dispatch(logoutUser());
+    expect(store.getState().auth.isOffline).toBe(false);
+    expect(store.getState().auth.isLoggedIn).toBe(false);
+
+    store.dispatch(continueOffline());
+    store.dispatch(setAuthUserToken("jwt-token"));
+    expect(store.getState().auth.isOffline).toBe(false);
+    expect(store.getState().auth.isLoggedIn).toBe(true);
   });
 
   it("runs createAndEnable sequentially (CreateGraph before EnableGraph)", async () => {
