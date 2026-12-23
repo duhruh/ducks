@@ -4,5 +4,5 @@ bazel-out
 bazel-testlogs
 node_modules
 ui/node_modules
-third_party/javascript/com/github/wilix-team/iohook/node_modules
-third_party/starlark/
+ui/dist
+ui/build

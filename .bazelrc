@@ -1,14 +1,19 @@
-# for platform-appropriate cxxopts
 common --enable_platform_specific_config
-
 common --enable_bzlmod
-
-# passes an argument `--skipLibCheck` to *every* spawn of the TypeScript compiler, tsc
-build --@aspect_rules_ts//ts:skipLibCheck=always
-fetch --@aspect_rules_ts//ts:skipLibCheck=always
-query --@aspect_rules_ts//ts:skipLibCheck=always
+common --noenable_workspace
 
 build --enable_runfiles
+build --define=protobuf_allow_msvc=true
 
-build:windows --cxxopt='/std:c++17'
-build:windows --host_cxxopt='/std:c++17'
+build:windows --cxxopt=/std:c++20
+build:windows --host_cxxopt=/std:c++20
+build:windows --cxxopt=/utf-8
+build:windows --host_cxxopt=/utf-8
+build:windows --copt=/wd4244
+build:windows --copt=/wd4141
+build:windows --copt=/wd4047
+build:windows --cxxopt=/wd4244
+build:windows --cxxopt=/wd4141
+build:windows --cxxopt=/wd5287
+
+try-import %workspace%/user.bazelrc

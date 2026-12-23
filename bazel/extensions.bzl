@@ -1,0 +1,66 @@
+load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+
+def _ducks_deps_impl(_ctx):
+    http_archive(
+        name = "juce",
+        build_file = "@//:third_party/cpp/com/github/juce-framework/JUCE/BUILD",
+        sha256 = "2e62c172517b7e22b1b1f20650a853223da418e197c4bfe27ade56e849abc3e2",
+        strip_prefix = "JUCE-8.0.18-security",
+        urls = [
+            "https://github.com/juce-framework/JUCE/archive/refs/tags/8.0.18-security.tar.gz",
+        ],
+    )
+
+    http_archive(
+        name = "asio",
+        build_file = "@//:third_party/cpp/net/steinberg/BUILD",
+        sha256 = "bc425d9b98701af74b43639798566c48bc005af7328a2251cff722c1885076b2",
+        strip_prefix = "asiosdk_2.3.3_2019-06-14",
+        urls = [
+            "https://download.steinberg.net/sdk_downloads/asiosdk_2.3.3_2019-06-14.zip",
+        ],
+    )
+
+    http_archive(
+        name = "toml11",
+        build_file = "@//:third_party/cpp/com/github/ToruNiina/toml11/BUILD",
+        sha256 = "815bfe6792aa11a13a133b86e7f0f45edc5d71eb78f5fb6686c49c7f792b9049",
+        strip_prefix = "toml11-4.4.0",
+        urls = [
+            "https://github.com/ToruNiina/toml11/archive/refs/tags/v4.4.0.tar.gz",
+        ],
+    )
+
+    http_archive(
+        name = "libuiohook",
+        build_file = "@//:third_party/cpp/com/github/kwhat/libuiohook/BUILD",
+        sha256 = "194a00477f9c6a31714119e1fe147168f1973bcf869eaa7be9608df80b5a1c35",
+        strip_prefix = "libuiohook-1.2.2",
+        urls = [
+            "https://github.com/kwhat/libuiohook/archive/refs/tags/1.2.2.tar.gz",
+        ],
+    )
+
+    http_archive(
+        name = "node_addon_api",
+        build_file = "@//:third_party/cpp/com/github/nodejs/node-addon-api/BUILD",
+        sha256 = "762e7b50e05b21017776add0811b8bca184276332a7716ad631fea6d3421e269",
+        strip_prefix = "node-addon-api-8.9.2",
+        urls = [
+            "https://github.com/nodejs/node-addon-api/archive/refs/tags/v8.9.2.tar.gz",
+        ],
+    )
+
+    http_archive(
+        name = "node_api_headers",
+        build_file = "@//:third_party/cpp/com/github/nodejs/node-api-headers/BUILD",
+        sha256 = "071f773bd10479f865f6828b86fe8232d63e255290d9bbb7a0ec487c57310231",
+        strip_prefix = "node-api-headers-1.9.0",
+        urls = [
+            "https://github.com/nodejs/node-api-headers/archive/refs/tags/v1.9.0.tar.gz",
+        ],
+    )
+
+ducks_deps = module_extension(
+    implementation = _ducks_deps_impl,
+)

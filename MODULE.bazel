@@ -1,14 +1,58 @@
-module(name = "ducks")
+module(
+    name = "ducks",
+    version = "0.1.0",
+)
 
-bazel_dep(name = "gazelle", version = "0.34.0")
-bazel_dep(name = "rules_go", version = "0.42.0", repo_name = "io_bazel_rules_go")
+# Core Bazel & C++ dependencies
+bazel_dep(name = "bazel_skylib", version = "1.9.2")
+bazel_dep(name = "platforms", version = "1.1.0")
+bazel_dep(name = "rules_cc", version = "0.2.31")
+bazel_dep(name = "rules_python", version = "2.5.2")
+bazel_dep(name = "rules_proto", version = "7.1.0")
+bazel_dep(name = "protobuf", version = "33.5", repo_name = "com_google_protobuf")
+bazel_dep(name = "grpc", version = "1.78.0", repo_name = "com_github_grpc_grpc")
+bazel_dep(name = "googletest", version = "1.18.0.bcr.1")
+bazel_dep(name = "spdlog", version = "1.17.0")
 
+# Go & proto/gRPC codegen
+bazel_dep(name = "rules_go", version = "0.66.0", repo_name = "io_bazel_rules_go")
+bazel_dep(name = "gazelle", version = "0.55.0")
+bazel_dep(name = "rules_proto_grpc", version = "5.8.0")
+bazel_dep(name = "rules_proto_grpc_go", version = "5.8.0")
+bazel_dep(name = "rules_proto_grpc_grpc_gateway", version = "5.8.0")
+
+# JavaScript / TypeScript / Node.js
+bazel_dep(name = "aspect_rules_js", version = "2.9.2")
+bazel_dep(name = "aspect_rules_ts", version = "3.8.5")
+bazel_dep(name = "rules_nodejs", version = "6.7.7")
+
+# Non-BCR external archives (JUCE 8, ASIO, toml11, libuiohook, N-API)
+ducks_deps = use_extension("//:bazel/extensions.bzl", "ducks_deps")
+use_repo(
+    ducks_deps,
+    "asio",
+    "juce",
+    "libuiohook",
+    "node_addon_api",
+    "node_api_headers",
+    "toml11",
+)
+
+# Local vendored VST2 legacy headers (required for JUCE_PLUGINHOST_VST=1)
+new_local_repository = use_repo_rule("@bazel_tools//tools/build_defs/repo:local.bzl", "new_local_repository")
+
+new_local_repository(
+    name = "vst3_sdk",
+    build_file = "//:third_party/cpp/com/github/steinbergmedia/vst3sdk/BUILD",
+    path = "third_party/cpp/com/github/steinbergmedia/vst3sdk",
+)
+
+# Go dependencies (updated by Backend workstream via go.mod)
 go_deps = use_extension("@gazelle//:extensions.bzl", "go_deps")
 go_deps.from_file(go_mod = "//:go.mod")
 
 use_repo(
     go_deps,
-    "com_github_grpc_ecosystem_grpc_gateway_v2",
     "com_github_brianvoe_gofakeit_v6",
     "com_github_burntsushi_toml",
     "com_github_data_dog_go_sqlmock",
@@ -17,6 +61,17 @@ use_repo(
     "com_github_google_go_cmp",
     "com_github_google_uuid",
     "com_github_grpc_ecosystem_go_grpc_middleware",
+    "com_github_grpc_ecosystem_grpc_gateway_v2",
+    "com_github_jackc_chunkreader_v2",
+    "com_github_jackc_pgconn",
+    "com_github_jackc_pgio",
+    "com_github_jackc_pgpassfile",
+    "com_github_jackc_pgproto3_v2",
+    "com_github_jackc_pgservicefile",
+    "com_github_jackc_pgtype",
+    "com_github_jackc_pgx_v4",
+    "com_github_jinzhu_inflection",
+    "com_github_jinzhu_now",
     "com_github_lib_pq",
     "com_github_rs_cors",
     "com_github_sirupsen_logrus",
@@ -27,240 +82,14 @@ use_repo(
     "org_golang_google_grpc",
     "org_golang_google_protobuf",
     "org_golang_x_crypto",
-    "com_github_jackc_pgx_v4",
-    "com_github_jinzhu_inflection",
-    "com_github_jinzhu_now",
-    "com_github_jackc_pgtype",
-    "com_github_jackc_pgconn",
-    "com_github_jackc_pgio",
-    "com_github_jackc_pgproto3_v2",
-    "com_github_jackc_pgpassfile",
-    "com_github_jackc_chunkreader_v2",
-    "com_github_jackc_pgservicefile",
-    # "org_golang_google_genproto",
-)
-# rulegen_go_deps.module(
-#     path = "github.com/google/uuid",
-#     version = "v1.3.0",
-#     sum = "h1:t6JiXgmwXMjEs8VusXIJk2BXHsn+wx8BZdTaoZ5fu7I=",
-# )
-# use_repo(rulegen_go_deps, "com_github_google_uuid")
-# rulegen_go_deps.module(
-#     path = "google.golang.org/grpc",
-#     build_file_proto_mode = "disable",
-#     version = "v1.41.0",
-#     sum = "h1:f+PlOh7QV4iIJkPrx5NQ7qaNGFQ3OTse67yaDHfju4E=",
-# )
-# use_repo(rulegen_go_deps, "org_golang_google_grpc")
-# rulegen_go_deps.module(
-#     path = "github.com/golang-jwt/jwt",
-#     version = "v3.2.2+incompatible",
-#     sum = "h1:IfV12K8xAKAnZqdXVzCZ+TOjboZ2keLg81eXfW3O+oY=",
-# )
-# use_repo(rulegen_go_deps, "com_github_golang_jwt_jwt")
-
-# rulegen_go_deps.module(
-#     path = "github.com/sirupsen/logrus",
-#     version = "v1.8.1",
-#     sum = "h1:dJKuHgqk1NNQlqoA6BTlM1Wf9DOH3NBjQyu0h9+AZZE=",
-# )
-# use_repo(rulegen_go_deps, "com_github_sirupsen_logrus")
-
-# rulegen_go_deps.module(
-#     path = "github.com/BurntSushi/toml",
-#     version = "v0.3.1",
-#     sum = "h1:WXkYYl6Yr3qBf1K79EBnL4mak0OimBfB0XUf9Vl28OQ=",
-# )
-# use_repo(rulegen_go_deps, "com_github_burntsushi_toml")
-
-# rulegen_go_deps.module(
-#     path = "github.com/DATA-DOG/go-sqlmock",
-#     version = "v1.5.0",
-#     sum = "h1:Shsta01QNfFxHCfpW6YH2STWB0MudeXXEWMr20OEh60=",
-# )
-# use_repo(rulegen_go_deps, "com_github_data_dog_go_sqlmock")
-
-# rulegen_go_deps.module(
-#     path = "github.com/brianvoe/gofakeit/v6",
-#     version = "v6.11.0",
-#     sum = "h1:x2hIOLhySC+CLBorb7Uy9ITlNGYdXT9hugK+k9YyQLc=",
-# )
-# use_repo(rulegen_go_deps, "com_github_brianvoe_gofakeit_v6")
-
-# rulegen_go_deps.module(
-#     path = "github.com/golang/protobuf",
-#     version = "v1.5.2",
-#     sum = "h1:ROPKBNFfQgOUMifHyP+KYbvpjbdoFNs+aK7DXlji0Tw=",
-# )
-# use_repo(rulegen_go_deps, "com_github_golang_protobuf")
-
-# rulegen_go_deps.module(
-#     path = "github.com/google/go-cmp",
-#     version = "v0.5.6",
-#     sum = "h1:BKbKCqvP6I+rmFHt06ZmyQtvB8xAkWdhFyr0ZUNZcxQ=",
-# )
-# use_repo(rulegen_go_deps, "com_github_google_go_cmp")
-
-# rulegen_go_deps.module(
-#     path = "github.com/grpc-ecosystem/go-grpc-middleware",
-#     version = "v1.3.0",
-#     sum = "h1:+9834+KizmvFV7pXQGSXQTsaWhq2GjuNUt0aUU0YBYw=",
-# )
-# use_repo(rulegen_go_deps, "com_github_grpc_ecosystem_go_grpc_middleware")
-
-# # rulegen_go_deps.module(
-# #     path = "github.com/ghodss/yaml",
-# #     commit = "d8423dcdf3440d0a5baffc6f90a11e4128545620",
-# # )
-# # use_repo(rulegen_go_deps, "com_github_ghodss_yaml")
-# rulegen_go_deps.module(
-#     path = "github.com/grpc-ecosystem/grpc-gateway/v2",
-#     version = "v2.6.0",
-#     sum = "h1:rgxjzoDmDXw5q8HONgyHhBas4to0/XWRo/gPpJhsUNQ=",
-# )
-# use_repo(rulegen_go_deps, "com_github_grpc_ecosystem_grpc_gateway_v2")
-# rulegen_go_deps.module(
-#     path = "github.com/lib/pq",
-#     version = "v1.10.2",
-#     sum = "h1:AqzbZs4ZoCBp+GtejcpCpcxM3zlSMx29dXbUSeVtJb8=",
-# )
-# use_repo(rulegen_go_deps, "com_github_lib_pq")
-
-# rulegen_go_deps.module(
-#     path = "github.com/rs/cors",
-#     version = "v1.8.0",
-#     sum = "h1:P2KMzcFwrPoSjkF1WLRPsp3UMLyql8L4v9hQpVeK5so=",
-# )
-# use_repo(rulegen_go_deps, "com_github_rs_cors")
-
-# rulegen_go_deps.module(
-#     path = "golang.org/x/crypto",
-#     version = "v0.0.0-20210921155107-089bfa567519",
-#     sum = "h1:7I4JAnoQBe7ZtJcBaYHi5UtiO8tQHbUSXxL+pnGRANg=",
-# )
-# use_repo(rulegen_go_deps, "org_golang_x_crypto")
-
-# rulegen_go_deps.module(
-#     path = "google.golang.org/genproto",
-#     version = "v0.0.0-20210903162649-d08c68adba83",
-#     sum = "h1:3V2dxSZpz4zozWWUq36vUxXEKnSYitEH2LdsAx+RUmg=",
-# )
-# use_repo(rulegen_go_deps, "org_golang_google_genproto")
-
-# rulegen_go_deps.module(
-#     path = "google.golang.org/protobuf",
-#     version = "v1.27.1",
-#     sum = "h1:SnqbnDw1V7RiZcXPx5MEeqPv2s79L9i7BJUlG/+RurQ=",
-# )
-# use_repo(rulegen_go_deps, "org_golang_google_protobuf")
-
-# rulegen_go_deps.module(
-#     path = "gorm.io/driver/postgres",
-#     version = "v1.2.0",
-#     sum = "h1:2k0EYyqii7sfWVM7yomw6a82Jt5wjuQUpWmD6fI9fGI=",
-# )
-# use_repo(rulegen_go_deps, "io_gorm_driver_postgres")
-
-# rulegen_go_deps.module(
-#     path = "gorm.io/gorm",
-#     version = "v1.21.16",
-#     sum = "h1:YBIQLtP5PLfZQz59qfrq7xbrK7KWQ+JsXXCH/THlMqs=",
-# )
-# use_repo(rulegen_go_deps, "io_gorm_gorm")
-
-# rulegen_go_deps.module(
-#     path = "github.com/jinzhu/now",
-#     version = "v1.1.2",
-#     sum = "h1:eVKgfIdy9b6zbWBMgFpfDPoAMifwSZagU9HmEU6zgiI=",
-# )
-# use_repo(rulegen_go_deps, "com_github_jinzhu_now")
-
-# rulegen_go_deps.module(
-#     path = "github.com/jinzhu/inflection",
-#     version = "v1.0.0",
-#     sum = "h1:K317FqzuhWc8YvSVlFMCCUb36O/S9MCKRDI7QkRKD/E=",
-# )
-# use_repo(rulegen_go_deps, "com_github_jinzhu_inflection")
-
-# rulegen_go_deps.module(
-#     path = "github.com/jackc/pgx/v4",
-#     version = "v4.13.0",
-#     sum = "h1:JCjhT5vmhMAf/YwBHLvrBn4OGdIQBiFG6ym8Zmdx570=",
-# )
-# use_repo(rulegen_go_deps, "com_github_jackc_pgx_v4")
-
-# rulegen_go_deps.module(
-#     path = "github.com/jackc/pgtype",
-#     version = "v1.8.1",
-#     sum = "h1:9k0IXtdJXHJbyAWQgbWr1lU+MEhPXZz6RIXxfR5oxXs=",
-# )
-# use_repo(rulegen_go_deps, "com_github_jackc_pgtype")
-
-# rulegen_go_deps.module(
-#     path = "github.com/jackc/pgconn",
-#     version = "v1.10.0",
-#     sum = "h1:4EYhlDVEMsJ30nNj0mmgwIUXoq7e9sMJrVC2ED6QlCU=",
-# )
-# use_repo(rulegen_go_deps, "com_github_jackc_pgconn")
-
-# rulegen_go_deps.module(
-#     path = "github.com/jackc/pgproto3/v2",
-#     version = "v2.1.1",
-#     sum = "h1:7PQ/4gLoqnl87ZxL7xjO0DR5gYuviDCZxQJsUlFW1eI=",
-# )
-# use_repo(rulegen_go_deps, "com_github_jackc_pgproto3_v2")
-
-# rulegen_go_deps.module(
-#     path = "github.com/jackc/pgio",
-#     version = "v1.0.0",
-#     sum = "h1:g12B9UwVnzGhueNavwioyEEpAmqMe1E/BN9ES+8ovkE=",
-# )
-# use_repo(rulegen_go_deps, "com_github_jackc_pgio")
-
-# rulegen_go_deps.module(
-#     path = "github.com/jackc/chunkreader/v2",
-#     version = "v2.0.1",
-#     sum = "h1:i+RDz65UE+mmpjTfyz0MoVTnzeYxroil2G82ki7MGG8=",
-# )
-# use_repo(rulegen_go_deps, "com_github_jackc_chunkreader_v2")
-
-# rulegen_go_deps.module(
-#     path = "github.com/jackc/pgpassfile",
-#     version = "v1.0.0",
-#     sum = "h1:/6Hmqy13Ss2zCq62VdNG8tM1wchn8zjSGOBJ6icpsIM=",
-# )
-# use_repo(rulegen_go_deps, "com_github_jackc_pgpassfile")
-
-# rulegen_go_deps.module(
-#     path = "github.com/jackc/pgservicefile",
-#     version = "v0.0.0-20200714003250-2b9c44734f2b",
-#     sum = "h1:C8S2+VttkHFdOOCXJe+YGfa4vHYwlt4Zx+IVXQ97jYg=",
-# )
-# use_repo(rulegen_go_deps, "com_github_jackc_pgservicefile")
-
-# bazel_dep(name = "gazelle", version = "0.34.0")
-# bazel_dep(name = "rules_proto", version = "6.0.0-rc1")
-# bazel_dep(name = "grpc", version = "1.48.1")
-# bazel_dep(name = "bazel_skylib", version = "1.5.0")
-# bazel_dep(name = "aspect_rules_js", version = "1.34.1")
-# bazel_dep(name = "aspect_rules_ts", version = "2.1.0")
-# bazel_dep(name = "aspect_rules_swc", version = "1.1.0")
-# bazel_dep(name = "aspect_rules_jest", version = "0.19.6")
-bazel_dep(name = "rules_proto_grpc")
-bazel_dep(name = "rules_proto_grpc_grpc_gateway")
-bazel_dep(name = "rules_proto_grpc_go")
-
-local_path_override(
-    module_name = "rules_proto_grpc",
-    path = "third_party/starlark/com/github/rules-proto-grpc/rules_proto_grpc/modules/core",
 )
 
-local_path_override(
-    module_name = "rules_proto_grpc_grpc_gateway",
-    path = "third_party/starlark/com/github/rules-proto-grpc/rules_proto_grpc/modules/grpc_gateway",
+# npm lockfile translation (updated by UI workstream)
+npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
+npm.npm_translate_lock(
+    name = "npm",
+    npmrc = "//:.npmrc",
+    pnpm_lock = "//:pnpm-lock.yaml",
+    verify_node_modules_ignored = "//:.bazelignore",
 )
-
-local_path_override(
-    module_name = "rules_proto_grpc_go",
-    path = "third_party/starlark/com/github/rules-proto-grpc/rules_proto_grpc/modules/go",
-)
+use_repo(npm, "npm")
