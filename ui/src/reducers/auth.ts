@@ -16,6 +16,7 @@ export interface AuthState {
   token: string;
   user: UserInfo;
   isLoggedIn: boolean;
+  isOffline: boolean;
   isUpdating: boolean;
   error: string | null;
 }
@@ -25,6 +26,7 @@ const initialState: AuthState = {
   token: "",
   user: {},
   isLoggedIn: false,
+  isOffline: false,
   isUpdating: false,
   error: null,
 };
@@ -83,12 +85,23 @@ const authSlice = createSlice({
     setAuthUserToken: (state, action: PayloadAction<string>) => {
       state.token = action.payload;
       state.isLoggedIn = action.payload.length > 0;
+      state.isOffline = false;
+      state.error = null;
+    },
+    continueOffline: (state) => {
+      state.token = "";
+      state.email = "";
+      state.user = { username: "Local User" };
+      state.isOffline = true;
+      state.isLoggedIn = true;
+      state.isUpdating = false;
       state.error = null;
     },
     logoutUser: (state) => {
       state.token = "";
       state.email = "";
       state.isLoggedIn = false;
+      state.isOffline = false;
       state.user = {};
       state.error = null;
     },
@@ -110,6 +123,7 @@ const authSlice = createSlice({
         state.email = action.payload.email;
         state.token = action.payload.token;
         state.isLoggedIn = true;
+        state.isOffline = false;
       })
       .addCase(loginUser.rejected, (state, action) => {
         state.isUpdating = false;
@@ -125,6 +139,7 @@ const authSlice = createSlice({
         state.user = action.payload.user;
         state.token = action.payload.token;
         state.isLoggedIn = true;
+        state.isOffline = false;
       })
       .addCase(registerUser.rejected, (state, action) => {
         state.isUpdating = false;
@@ -137,6 +152,7 @@ export const {
   setEmail,
   setAuthUser,
   setAuthUserToken,
+  continueOffline,
   logoutUser,
   setAuthIsUpdatingToken,
   clearAuthError,

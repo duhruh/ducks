@@ -75,6 +75,18 @@ export interface UpdateOwnedGraphOptions {
   ownedGraph: OwnedGraph;
 }
 
+interface AuthSliceView {
+  auth?: {
+    isOffline?: boolean;
+    token?: string;
+  };
+}
+
+function shouldSkipBackendSync(getState: () => unknown): boolean {
+  const state = getState() as AuthSliceView;
+  return Boolean(state?.auth?.isOffline) || !state?.auth?.token;
+}
+
 export const updateOwnedGraph = createAsyncThunk<
   OwnedGraph,
   UpdateOwnedGraphOptions,
@@ -85,7 +97,7 @@ export const updateOwnedGraph = createAsyncThunk<
     ...ownedGraph,
     graph: graphProto,
   };
-  if (!ownedGraph.uuid) {
+  if (!ownedGraph.uuid || shouldSkipBackendSync(thunkAPI.getState)) {
     return nextOwned;
   }
   const response = await thunkAPI.extra.services.graph.updateGraph(
@@ -217,6 +229,12 @@ export const newGraph = createAsyncThunk<
   thunkAPI.dispatch(setEditGraph(editGraph));
 
   const graphProto = serializer.toProto(editGraph);
+  if (shouldSkipBackendSync(thunkAPI.getState)) {
+    return {
+      name: "",
+      graph: graphProto,
+    };
+  }
   try {
     const response = await thunkAPI.extra.services.graph.createGraph({
       graph: { graph: graphProto, name: "" },
@@ -238,7 +256,7 @@ export const deleteGraph = createAsyncThunk<
   thunkAPI.dispatch(deleteEditGraph());
   thunkAPI.dispatch(deleteOwnedGraph());
 
-  if (ownedGraph.uuid) {
+  if (ownedGraph.uuid && !shouldSkipBackendSync(thunkAPI.getState)) {
     await thunkAPI.extra.services.graph.deleteGraph(ownedGraph.uuid);
   }
 });

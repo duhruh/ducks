@@ -1,9 +1,23 @@
-import { Alert, Box, Button, Card, Container, TextField, Typography } from "@mui/material";
+import {
+  Alert,
+  Box,
+  Button,
+  Card,
+  Container,
+  Divider,
+  TextField,
+  Typography,
+} from "@mui/material";
 import { styled } from "@mui/material/styles";
 import { useState, type FormEvent } from "react";
 import { shallowEqual, useSelector } from "react-redux";
 import { Navigate } from "react-router-dom";
-import { clearAuthError, loginUser, registerUser } from "../reducers/auth";
+import {
+  clearAuthError,
+  continueOffline,
+  loginUser,
+  registerUser,
+} from "../reducers/auth";
 import { selectAuth, useAppDispatch } from "../store/hooks";
 
 const StyledLoginRegister = styled(Box)(({ theme }) => ({
@@ -147,6 +161,28 @@ const LoginRegister = () => {
                 ? "Have an account? Login."
                 : "Don't have an account? Register."}
             </Button>
+            <Divider sx={{ my: 2 }}>
+              <Typography variant="caption" color="text.secondary">
+                or
+              </Typography>
+            </Divider>
+            <Button
+              type="button"
+              fullWidth
+              variant="outlined"
+              onClick={() => dispatch(continueOffline())}
+              data-testid="continue-offline-button"
+            >
+              Continue Offline (Local Mode)
+            </Button>
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              sx={{ display: "block", mt: 1, textAlign: "center" }}
+            >
+              Plugin hosting, graph editing, and the soundboard work locally
+              without an account.
+            </Typography>
           </SideBySideBox>
         </LoginRegisterCard>
       </Container>

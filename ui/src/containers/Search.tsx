@@ -1,17 +1,43 @@
-import { Alert, Box, CircularProgress, Typography } from "@mui/material";
+import { Alert, Box, Button, CircularProgress, Typography } from "@mui/material";
 import { useEffect } from "react";
 import { shallowEqual, useSelector } from "react-redux";
 import GraphList from "../components/GraphList";
+import { logoutUser } from "../reducers/auth";
 import { favoriteSearchGraph, listSearchGraphs } from "../reducers/search";
-import { selectSearch, useAppDispatch } from "../store/hooks";
+import { selectAuth, selectSearch, useAppDispatch } from "../store/hooks";
 
 const Search = () => {
+  const auth = useSelector(selectAuth, shallowEqual);
   const search = useSelector(selectSearch, shallowEqual);
   const dispatch = useAppDispatch();
 
   useEffect(() => {
+    if (auth.isOffline) {
+      return;
+    }
     void dispatch(listSearchGraphs(0));
-  }, [dispatch]);
+  }, [auth.isOffline, dispatch]);
+
+  if (auth.isOffline) {
+    return (
+      <Box sx={{ p: 3 }} data-testid="search-offline">
+        <Alert
+          severity="info"
+          action={
+            <Button
+              color="inherit"
+              size="small"
+              onClick={() => dispatch(logoutUser())}
+            >
+              Sign In
+            </Button>
+          }
+        >
+          Offline mode: sign in to browse and share graphs online.
+        </Alert>
+      </Box>
+    );
+  }
 
   if (search.isLoading) {
     return (
