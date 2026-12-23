@@ -1,21 +1,24 @@
 import FileUploadIcon from "@mui/icons-material/FileUpload";
+import SearchIcon from "@mui/icons-material/Search";
 import StopIcon from "@mui/icons-material/Stop";
 import SyncIcon from "@mui/icons-material/Sync";
 import {
   Backdrop,
   Box,
   Button,
-  Container,
   FormControl,
   IconButton,
+  InputAdornment,
   InputLabel,
   MenuItem,
   Paper,
   Select,
+  TextField,
+  Tooltip,
   Typography,
 } from "@mui/material";
-import { styled } from "@mui/material/styles";
-import { useCallback, useRef, useState, type ChangeEvent, type DragEvent } from "react";
+import { alpha, styled } from "@mui/material/styles";
+import { useCallback, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import { shallowEqual, useSelector } from "react-redux";
 import HotKeyEdit from "../components/soundboard/HotKeyEdit";
 import SoundList from "../components/soundboard/SoundList";
@@ -34,6 +37,7 @@ import {
   setSoundVolume,
   unregisterSoundKeybinding,
 } from "../reducers/soundboard";
+import { soundboardEngine } from "../services/SoundboardEngine";
 import { selectSoundboard, useAppDispatch } from "../store/hooks";
 import type { KeyBinding, SoundItem } from "../types/models";
 
@@ -51,8 +55,10 @@ const Soundboard = () => {
   const soundboard = useSelector(selectSoundboard, shallowEqual);
   const dispatch = useAppDispatch();
   const [isDragActive, setIsDragActive] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const dragDepthRef = useRef(0);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const stopAllRef = useRef<() => void>(() => {});
+  const stopAllRef = useRef<() => void>(() => soundboardEngine.stopAll());
 
   const updateDeviceList = useCallback(async () => {
     if (!navigator.mediaDevices?.enumerateDevices) {
@@ -86,18 +92,30 @@ const Soundboard = () => {
     e.target.value = "";
   };
 
+  const handleDragEnter = (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    dragDepthRef.current += 1;
+    setIsDragActive(true);
+  };
+
   const handleDragOver = (e: DragEvent<HTMLDivElement>) => {
     e.preventDefault();
-    setIsDragActive(true);
+    if (!isDragActive) {
+      setIsDragActive(true);
+    }
   };
 
   const handleDragLeave = (e: DragEvent<HTMLDivElement>) => {
     e.preventDefault();
-    setIsDragActive(false);
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) {
+      setIsDragActive(false);
+    }
   };
 
   const handleDrop = (e: DragEvent<HTMLDivElement>) => {
     e.preventDefault();
+    dragDepthRef.current = 0;
     setIsDragActive(false);
     addFiles(e.dataTransfer.files);
   };
@@ -121,18 +139,33 @@ const Soundboard = () => {
     }
   };
 
+  const filteredSounds = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    if (!query) {
+      return soundboard.sounds;
+    }
+    return soundboard.sounds.filter((s) => {
+      const name = s.path.split(/[\\/]/).pop() ?? s.path;
+      return name.toLowerCase().includes(query) || s.path.toLowerCase().includes(query);
+    });
+  }, [soundboard.sounds, searchQuery]);
+
   const stopBinding = soundboard.keyMap[SOUND_STOP_ALL] ?? EMPTY_STOP_BINDING;
 
   return (
     <Box
+      onDragEnter={handleDragEnter}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
       sx={{
         display: "flex",
         flexDirection: "column",
-        paddingTop: "30px",
+        padding: "16px 20px",
+        gap: 2,
         height: "100%",
+        background: "#121b2e",
+        boxSizing: "border-box",
       }}
     >
       <input
@@ -144,19 +177,31 @@ const Soundboard = () => {
         onChange={handleFileChange}
         data-testid="drop-input"
       />
-      <Container>
-        <Paper
-          sx={{
-            p: "2px 4px",
-            display: "flex",
-            alignItems: "center",
-            width: 420,
-            gap: 1,
-          }}
-          elevation={0}
-        >
-          <FormControl sx={{ minWidth: "240px" }}>
-            <InputLabel id="output-device-label" data-testid="output-device-selector">
+
+      {/* Top studio bar */}
+      <Paper
+        elevation={0}
+        sx={{
+          p: "12px 16px",
+          display: "flex",
+          flexWrap: "wrap",
+          alignItems: "center",
+          gap: 1.5,
+          background: "#18233a",
+          border: "1px solid rgba(148, 163, 184, 0.14)",
+          borderRadius: "12px",
+          boxShadow: "0 6px 18px rgba(2, 6, 23, 0.35)",
+          backgroundImage: "none",
+        }}
+      >
+        {/* Output device selector + refresh */}
+        <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
+          <FormControl size="small" sx={{ minWidth: 220 }}>
+            <InputLabel
+              id="output-device-label"
+              data-testid="output-device-selector"
+              sx={{ color: "#94a3b8" }}
+            >
               Output Device
             </InputLabel>
             <Select
@@ -165,6 +210,20 @@ const Soundboard = () => {
               value={soundboard.playbackDevice}
               label="Output Device"
               onChange={(e) => dispatch(setPlaybackDevice(e.target.value))}
+              sx={{
+                bgcolor: "#0c1322",
+                color: "#f1f5f9",
+                borderRadius: "8px",
+                "& .MuiOutlinedInput-notchedOutline": {
+                  borderColor: "rgba(148, 163, 184, 0.16)",
+                },
+                "&:hover .MuiOutlinedInput-notchedOutline": {
+                  borderColor: "rgba(96, 165, 250, 0.45)",
+                },
+                "&.Mui-focused .MuiOutlinedInput-notchedOutline": {
+                  borderColor: "#2979ff",
+                },
+              }}
             >
               {soundboard.devices.map((d) => (
                 <CondensedMenuItem key={d.deviceId} value={d.deviceId}>
@@ -173,43 +232,132 @@ const Soundboard = () => {
               ))}
             </Select>
           </FormControl>
-          <IconButton onClick={() => void updateDeviceList()} size="large" aria-label="refresh devices">
-            <SyncIcon fontSize="inherit" />
-          </IconButton>
-        </Paper>
+          <Tooltip title="Refresh output devices">
+            <IconButton
+              onClick={() => void updateDeviceList()}
+              size="small"
+              aria-label="refresh devices"
+              sx={{
+                color: "#94a3b8",
+                bgcolor: "#0c1322",
+                border: "1px solid rgba(148, 163, 184, 0.16)",
+                borderRadius: "8px",
+                p: 1,
+                "&:hover": {
+                  color: "#ffd43b",
+                  borderColor: alpha("#ffd43b", 0.45),
+                },
+              }}
+            >
+              <SyncIcon sx={{ fontSize: 18 }} />
+            </IconButton>
+          </Tooltip>
+        </Box>
 
-        <Box sx={{ display: "flex", gap: 2, alignItems: "flex-start", mt: 4, mb: 2 }}>
+        {/* Clip search input */}
+        <TextField
+          size="small"
+          placeholder="Filter clips..."
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          InputProps={{
+            startAdornment: (
+              <InputAdornment position="start">
+                <SearchIcon sx={{ fontSize: 17, color: "#64748b" }} />
+              </InputAdornment>
+            ),
+          }}
+          sx={{
+            flexGrow: 1,
+            minWidth: 180,
+            maxWidth: 320,
+            "& .MuiOutlinedInput-root": {
+              bgcolor: "#0c1322",
+              color: "#f1f5f9",
+              borderRadius: "8px",
+              "& fieldset": {
+                borderColor: "rgba(148, 163, 184, 0.16)",
+              },
+              "&:hover fieldset": {
+                borderColor: "rgba(96, 165, 250, 0.45)",
+              },
+              "&.Mui-focused fieldset": {
+                borderColor: "#2979ff",
+              },
+            },
+          }}
+        />
+
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1.25, ml: "auto", flexWrap: "wrap" }}>
           <Button
             onClick={() => fileInputRef.current?.click()}
             variant="contained"
-            endIcon={<FileUploadIcon />}
+            startIcon={<FileUploadIcon />}
+            sx={{
+              bgcolor: "#2979ff",
+              color: "#f8fafc",
+              fontWeight: 700,
+              textTransform: "none",
+              borderRadius: "8px",
+              height: 36,
+              px: 2,
+              "&:hover": { bgcolor: "#1d4ed8" },
+            }}
           >
-            Upload
+            Add Sounds
           </Button>
-          <Button
-            onClick={() => stopAllRef.current()}
-            variant="contained"
-            color="error"
-            endIcon={<StopIcon />}
+
+          <Box
+            sx={{
+              display: "flex",
+              alignItems: "center",
+              gap: 1,
+              pl: 0.5,
+              pr: 0.75,
+              py: 0.4,
+              borderRadius: "10px",
+              bgcolor: alpha("#f43f5e", 0.08),
+              border: `1px solid ${alpha("#f43f5e", 0.25)}`,
+            }}
           >
-            Stop All
-          </Button>
-          <Box>
+            <Button
+              onClick={() => stopAllRef.current()}
+              variant="contained"
+              startIcon={<StopIcon />}
+              sx={{
+                bgcolor: "#f43f5e",
+                color: "#fff",
+                fontWeight: 700,
+                textTransform: "none",
+                borderRadius: "7px",
+                height: 30,
+                px: 1.75,
+                boxShadow: "0 0 14px rgba(244, 63, 94, 0.35)",
+                "&:hover": {
+                  bgcolor: "#e11d48",
+                },
+              }}
+            >
+              Stop All
+            </Button>
             <HotKeyEdit
+              compact
               name={SOUND_STOP_ALL}
               currentBinding={stopBinding}
               currentKeyMap={soundboard.keyMap}
               onAddKeyBinding={onAddKeyBinding}
               onRemoveKeyBinding={onRemoveKeyBinding}
-              helperText="Stop all sounds keybinding"
+              helperText="Stop all hotkey"
             />
           </Box>
         </Box>
-      </Container>
+      </Paper>
 
+      {/* Pad Grid */}
       <Box sx={{ flex: "1 1 auto", minHeight: 0 }}>
         <SoundList
-          sounds={soundboard.sounds}
+          sounds={filteredSounds}
+          allSounds={soundboard.sounds}
           onDeleteSound={onDeleteSound}
           onAddKeyBinding={onAddKeyBinding}
           onRemoveKeyBinding={onRemoveKeyBinding}
@@ -224,13 +372,35 @@ const Soundboard = () => {
         />
       </Box>
 
-      <Backdrop open={isDragActive} sx={{ zIndex: (theme) => theme.zIndex.modal + 1 }}>
-        <Paper sx={{ textAlign: "center", padding: "30px" }}>
-          <Container>
-            <FileUploadIcon sx={{ fontSize: "100px" }} />
-            <Typography variant="h4">Drop a sound file here</Typography>
-          </Container>
-        </Paper>
+      {/* Drag & drop overlay */}
+      <Backdrop
+        open={isDragActive}
+        sx={{
+          zIndex: (theme) => theme.zIndex.modal + 1,
+          bgcolor: "rgba(7, 11, 18, 0.82)",
+          backdropFilter: "blur(6px)",
+          pointerEvents: "none",
+        }}
+      >
+        <Box
+          sx={{
+            textAlign: "center",
+            px: 8,
+            py: 6,
+            borderRadius: "18px",
+            bgcolor: "#18233a",
+            border: "2px dashed #ffd43b",
+            boxShadow: "0 0 40px rgba(255, 212, 59, 0.25)",
+          }}
+        >
+          <FileUploadIcon sx={{ fontSize: 64, color: "#ffd43b", mb: 1.5 }} />
+          <Typography variant="h5" sx={{ color: "#f1f5f9", fontWeight: 700, mb: 0.5 }}>
+            Drop audio files here
+          </Typography>
+          <Typography variant="body2" sx={{ color: "#94a3b8" }}>
+            Release to add clips to the soundboard deck
+          </Typography>
+        </Box>
       </Backdrop>
     </Box>
   );

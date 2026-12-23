@@ -1,32 +1,26 @@
-import DeleteIcon from "@mui/icons-material/Delete";
+import ContentCopyIcon from "@mui/icons-material/ContentCopy";
+import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import ReplayIcon from "@mui/icons-material/Replay";
+import SaveIcon from "@mui/icons-material/Save";
+import SearchIcon from "@mui/icons-material/Search";
 import StopIcon from "@mui/icons-material/Stop";
+import VerticalAlignBottomIcon from "@mui/icons-material/VerticalAlignBottom";
 import {
   Box,
   Button,
-  ButtonGroup,
-  Card,
-  CardContent,
-  CardHeader,
-  Container,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableRow,
+  Chip,
+  IconButton,
+  InputAdornment,
+  Paper,
   TextField,
+  Tooltip,
   Typography,
 } from "@mui/material";
-import { styled } from "@mui/material/styles";
+import { alpha } from "@mui/material/styles";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { DucksState } from "../reducers/ducks";
 import type { SettingsState } from "../reducers/settings";
-import ButtonGroupIconButton from "./ButtonGroupIconButton";
-
-const StyledCard = styled(Card)({
-  border: 0,
-  boxShadow: "none",
-});
 
 export interface DuckSettingsProps {
   settings: SettingsState;
@@ -40,9 +34,56 @@ export interface DuckSettingsProps {
   onSetExe: (exe: string) => void;
   onSetConfigPath: (configPath: string) => void;
   onSetAudioEndpoint: (endpoint: string) => void;
-  onSetAuthEndpoint: (endpoint: string) => void;
-  onSetGraphEndpoint: (endpoint: string) => void;
+  onSetAuthEndpoint?: (endpoint: string) => void;
+  onSetGraphEndpoint?: (endpoint: string) => void;
 }
+
+const getLogLineColor = (line: string): string => {
+  const lower = line.toLowerCase();
+  if (
+    lower.includes("error") ||
+    lower.includes("[err") ||
+    lower.includes("panic") ||
+    lower.includes("fatal")
+  ) {
+    return "#fb7185";
+  }
+  if (lower.includes("warn")) {
+    return "#ffd43b";
+  }
+  if (lower.includes("server listening")) {
+    return "#4ade80";
+  }
+  if (lower.includes("info")) {
+    return "#60a5fa";
+  }
+  if (lower.includes("debug") || lower.includes("trace")) {
+    return "#64748b";
+  }
+  return "#cbd5e1";
+};
+
+const fieldSx = {
+  "& .MuiOutlinedInput-root": {
+    bgcolor: "#0c1322",
+    color: "#f1f5f9",
+    borderRadius: "8px",
+    fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+    fontSize: "0.84rem",
+    "& fieldset": {
+      borderColor: "rgba(148, 163, 184, 0.16)",
+    },
+    "&:hover fieldset": {
+      borderColor: "rgba(96, 165, 250, 0.45)",
+    },
+    "&.Mui-focused fieldset": {
+      borderColor: "#2979ff",
+    },
+  },
+  "& .MuiInputLabel-root": {
+    color: "#94a3b8",
+  },
+};
 
 const DuckSettings = ({
   settings,
@@ -56,9 +97,13 @@ const DuckSettings = ({
   onSetExe,
   onSetConfigPath,
   onSetAudioEndpoint,
-  onSetAuthEndpoint,
-  onSetGraphEndpoint,
 }: DuckSettingsProps) => {
+  const [savedFeedback, setSavedFeedback] = useState(false);
+  const [copiedFeedback, setCopiedFeedback] = useState(false);
+  const [logFilter, setLogFilter] = useState("");
+  const [autoScroll, setAutoScroll] = useState(true);
+  const consoleRef = useRef<HTMLDivElement | null>(null);
+
   const handleStart = () => {
     updateProcessConfig(settings.ducks.exe, settings.ducks.configPath);
     onStart();
@@ -69,161 +114,504 @@ const DuckSettings = ({
     if (ducks.isRunning) {
       initializeClient(settings.ducks.endpoints.audio);
     }
+    setSavedFeedback(true);
+    window.setTimeout(() => setSavedFeedback(false), 2000);
   };
 
+  const filteredLogs = useMemo(() => {
+    const query = logFilter.trim().toLowerCase();
+    if (!query) {
+      return settings.ducks.logs;
+    }
+    return settings.ducks.logs.filter((line) => line.toLowerCase().includes(query));
+  }, [settings.ducks.logs, logFilter]);
+
+  useEffect(() => {
+    if (autoScroll && consoleRef.current) {
+      consoleRef.current.scrollTop = consoleRef.current.scrollHeight;
+    }
+  }, [filteredLogs.length, autoScroll]);
+
+  const handleCopyLogs = () => {
+    const content = filteredLogs.join("\n");
+    if (!navigator.clipboard?.writeText) {
+      return;
+    }
+    void navigator.clipboard.writeText(content).then(() => {
+      setCopiedFeedback(true);
+      window.setTimeout(() => setCopiedFeedback(false), 1800);
+    });
+  };
+
+  const statusLabel = ducks.isRunning
+    ? "ENGINE RUNNING"
+    : ducks.isStarted
+    ? "STARTING..."
+    : "STOPPED";
+  const statusColor = ducks.isRunning
+    ? "#22c55e"
+    : ducks.isStarted
+    ? "#ffd43b"
+    : "#64748b";
+
   return (
-    <Box sx={{ overflowY: "auto", flexGrow: 1, height: "100%" }}>
-      <Container maxWidth="md" sx={{ paddingBottom: "40px" }}>
-        <Button
-          variant="outlined"
-          color="primary"
-          onClick={handleSave}
-          data-testid="save-ducks-config-button"
-          sx={{ mb: 2 }}
+    <Box
+      sx={{
+        display: "flex",
+        flexDirection: "column",
+        gap: 2.25,
+        height: "100%",
+        overflowY: "auto",
+        pr: 0.5,
+        pb: 4,
+      }}
+    >
+      {/* Status Hero Card */}
+      <Paper
+        elevation={0}
+        sx={{
+          p: 2.5,
+          borderRadius: "12px",
+          background: "linear-gradient(135deg, #18233a 0%, #121b2e 100%)",
+          border: `1px solid ${
+            ducks.isRunning ? alpha("#22c55e", 0.35) : "rgba(148, 163, 184, 0.14)"
+          }`,
+          display: "flex",
+          flexWrap: "wrap",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 2,
+          backgroundImage: "none",
+        }}
+      >
+        <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
+          <Box
+            sx={{
+              width: 14,
+              height: 14,
+              borderRadius: "50%",
+              bgcolor: statusColor,
+              boxShadow: ducks.isRunning || ducks.isStarted ? `0 0 14px ${statusColor}` : "none",
+              flexShrink: 0,
+            }}
+          />
+          <Box>
+            <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+              <Typography
+                variant="subtitle1"
+                sx={{ fontWeight: 800, letterSpacing: "0.06em", color: "#f1f5f9" }}
+              >
+                {statusLabel}
+              </Typography>
+              <Chip
+                size="small"
+                label={settings.ducks.endpoints.audio}
+                sx={{
+                  height: 20,
+                  fontSize: "0.68rem",
+                  fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+                  color: "#60a5fa",
+                  bgcolor: "#0c1322",
+                  border: "1px solid rgba(96, 165, 250, 0.25)",
+                }}
+              />
+            </Box>
+            <Typography variant="caption" sx={{ color: "#94a3b8" }}>
+              Ducks native audio engine process & gRPC bridge
+            </Typography>
+          </Box>
+        </Box>
+
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+          <Button
+            variant="contained"
+            startIcon={<PlayArrowIcon />}
+            onClick={handleStart}
+            disabled={ducks.isStarted}
+            data-testid="start-ducks-button"
+            sx={{
+              bgcolor: "#22c55e",
+              color: "#070b12",
+              fontWeight: 700,
+              textTransform: "none",
+              borderRadius: "8px",
+              "&:hover": { bgcolor: "#16a34a" },
+              "&.Mui-disabled": {
+                bgcolor: "rgba(34, 197, 94, 0.14)",
+                color: "rgba(148, 163, 184, 0.45)",
+              },
+            }}
+          >
+            Start
+          </Button>
+          <Button
+            variant="contained"
+            startIcon={<StopIcon />}
+            onClick={onStop}
+            disabled={!ducks.isStarted}
+            data-testid="stop-ducks-button"
+            sx={{
+              bgcolor: "#f43f5e",
+              color: "#fff",
+              fontWeight: 700,
+              textTransform: "none",
+              borderRadius: "8px",
+              "&:hover": { bgcolor: "#e11d48" },
+              "&.Mui-disabled": {
+                bgcolor: "rgba(244, 63, 94, 0.12)",
+                color: "rgba(148, 163, 184, 0.45)",
+              },
+            }}
+          >
+            Stop
+          </Button>
+          <Button
+            variant="outlined"
+            startIcon={<ReplayIcon />}
+            onClick={onRestart}
+            disabled={!ducks.isStarted}
+            data-testid="restart-ducks-button"
+            sx={{
+              borderColor: alpha("#ffd43b", 0.4),
+              color: "#ffd43b",
+              fontWeight: 700,
+              textTransform: "none",
+              borderRadius: "8px",
+              "&:hover": {
+                borderColor: "#ffd43b",
+                bgcolor: alpha("#ffd43b", 0.1),
+              },
+              "&.Mui-disabled": {
+                borderColor: "rgba(148, 163, 184, 0.14)",
+                color: "rgba(148, 163, 184, 0.35)",
+              },
+            }}
+          >
+            Restart
+          </Button>
+        </Box>
+      </Paper>
+
+      {/* Engine Configuration Card */}
+      <Paper
+        elevation={0}
+        sx={{
+          p: 2.5,
+          borderRadius: "12px",
+          bgcolor: "#18233a",
+          border: "1px solid rgba(148, 163, 184, 0.14)",
+          backgroundImage: "none",
+        }}
+      >
+        <Box
+          sx={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            mb: 2,
+          }}
         >
-          Save
-        </Button>
-
-        <StyledCard sx={{ minWidth: 275 }}>
-          <CardContent>
-            <Typography variant="h6">Server</Typography>
-            <Typography sx={{ mb: 1 }}>
-              Path to the Ducks audio engine executable.
+          <Box>
+            <Typography variant="subtitle1" sx={{ fontWeight: 700, color: "#f1f5f9" }}>
+              Engine Configuration
             </Typography>
-            <TextField
-              id="ducks-exe-path"
-              label="Ducks path"
-              placeholder="Path to Ducks executable"
-              data-testid="ducks-exe-path"
-              variant="outlined"
-              fullWidth
-              onChange={(e) => onSetExe(e.target.value)}
-              value={settings.ducks.exe}
-            />
-          </CardContent>
-        </StyledCard>
-
-        <StyledCard sx={{ minWidth: 275 }}>
-          <CardContent>
-            <Typography variant="h6">Config</Typography>
-            <Typography sx={{ mb: 1 }}>
-              Path to the Ducks TOML configuration file.
+            <Typography variant="caption" sx={{ color: "#94a3b8" }}>
+              Executable location, TOML configuration, and local gRPC endpoint.
             </Typography>
-            <TextField
-              id="ducks-exe-config-path"
-              data-testid="ducks-exe-config-path"
-              label="Config path"
-              variant="outlined"
-              fullWidth
-              onChange={(e) => onSetConfigPath(e.target.value)}
-              value={settings.ducks.configPath}
-            />
-          </CardContent>
-        </StyledCard>
+          </Box>
+          <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+            {savedFeedback && (
+              <Chip
+                label="Saved"
+                size="small"
+                sx={{
+                  bgcolor: alpha("#22c55e", 0.14),
+                  color: "#4ade80",
+                  border: `1px solid ${alpha("#22c55e", 0.35)}`,
+                  fontWeight: 700,
+                }}
+              />
+            )}
+            <Button
+              variant="contained"
+              startIcon={<SaveIcon />}
+              onClick={handleSave}
+              data-testid="save-ducks-config-button"
+              sx={{
+                bgcolor: "#2979ff",
+                color: "#f8fafc",
+                fontWeight: 700,
+                textTransform: "none",
+                borderRadius: "8px",
+                "&:hover": { bgcolor: "#1d4ed8" },
+              }}
+            >
+              Save
+            </Button>
+          </Box>
+        </Box>
 
-        <StyledCard sx={{ minWidth: 275 }}>
-          <CardContent>
-            <Typography variant="h6">Audio Engine Address</Typography>
-            <Typography sx={{ mb: 1 }}>
-              gRPC address the Ducks audio engine listens on.
-            </Typography>
+        <Box
+          sx={{
+            display: "grid",
+            gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" },
+            gap: 2,
+          }}
+        >
+          <TextField
+            id="ducks-exe-path"
+            label="Executable Path"
+            placeholder="Path to Ducks executable"
+            data-testid="ducks-exe-path"
+            variant="outlined"
+            size="small"
+            fullWidth
+            onChange={(e) => onSetExe(e.target.value)}
+            value={settings.ducks.exe}
+            sx={fieldSx}
+          />
+          <TextField
+            id="ducks-exe-config-path"
+            label="Config TOML Path"
+            placeholder="Path to config.toml"
+            data-testid="ducks-exe-config-path"
+            variant="outlined"
+            size="small"
+            fullWidth
+            onChange={(e) => onSetConfigPath(e.target.value)}
+            value={settings.ducks.configPath}
+            sx={fieldSx}
+          />
+          <Box sx={{ gridColumn: { xs: "1", md: "1 / -1" } }}>
             <TextField
               id="ducks-server-address"
+              label="Audio gRPC Endpoint"
+              placeholder="127.0.0.1:50051"
               data-testid="ducks-server-address"
-              label="Audio Endpoint"
               variant="outlined"
+              size="small"
               fullWidth
               onChange={(e) => onSetAudioEndpoint(e.target.value)}
               value={settings.ducks.endpoints.audio}
+              sx={fieldSx}
             />
-          </CardContent>
-        </StyledCard>
+          </Box>
+        </Box>
+      </Paper>
 
-        <StyledCard sx={{ minWidth: 275 }}>
-          <CardContent sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
-            <Typography variant="h6">Backend API Endpoints</Typography>
-            <TextField
-              id="auth-server-address"
-              label="Auth Service URL"
-              variant="outlined"
-              fullWidth
-              onChange={(e) => onSetAuthEndpoint(e.target.value)}
-              value={settings.ducks.endpoints.auth}
+      {/* Live Engine Console */}
+      <Paper
+        elevation={0}
+        sx={{
+          borderRadius: "12px",
+          bgcolor: "#070b12",
+          border: "1px solid rgba(148, 163, 184, 0.16)",
+          overflow: "hidden",
+          display: "flex",
+          flexDirection: "column",
+          flexGrow: 1,
+          minHeight: 280,
+          backgroundImage: "none",
+        }}
+      >
+        {/* Console toolbar */}
+        <Box
+          sx={{
+            px: 2,
+            py: 1.25,
+            bgcolor: "#0c1322",
+            borderBottom: "1px solid rgba(148, 163, 184, 0.14)",
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 1.25,
+          }}
+        >
+          <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+            <Typography
+              variant="caption"
+              sx={{
+                fontWeight: 800,
+                letterSpacing: "0.08em",
+                color: "#e2e8f0",
+                fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+              }}
+            >
+              LIVE ENGINE CONSOLE
+            </Typography>
+            <Chip
+              size="small"
+              label={`${filteredLogs.length} lines`}
+              sx={{
+                height: 18,
+                fontSize: "0.64rem",
+                fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+                color: "#94a3b8",
+                bgcolor: "#18233a",
+              }}
             />
-            <TextField
-              id="graph-server-address"
-              label="Graph Service URL"
-              variant="outlined"
-              fullWidth
-              onChange={(e) => onSetGraphEndpoint(e.target.value)}
-              value={settings.ducks.endpoints.graph}
-            />
-          </CardContent>
-        </StyledCard>
+          </Box>
 
-        <Card>
-          <CardHeader
-            title="Logs"
-            action={
-              <ButtonGroup variant="outlined" aria-label="Engine controls">
-                <ButtonGroupIconButton
-                  onClick={handleStart}
-                  color="success"
-                  disabled={ducks.isStarted}
-                  data-testid="start-ducks-button"
-                  title="Start"
+          <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
+            <TextField
+              size="small"
+              placeholder="Filter logs..."
+              value={logFilter}
+              onChange={(e) => setLogFilter(e.target.value)}
+              InputProps={{
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <SearchIcon sx={{ fontSize: 15, color: "#64748b" }} />
+                  </InputAdornment>
+                ),
+              }}
+              sx={{
+                width: 190,
+                "& .MuiOutlinedInput-root": {
+                  height: 30,
+                  bgcolor: "#070b12",
+                  color: "#e2e8f0",
+                  fontSize: "0.75rem",
+                  borderRadius: "6px",
+                  "& fieldset": { borderColor: "rgba(148, 163, 184, 0.16)" },
+                },
+              }}
+            />
+
+            <Tooltip title={autoScroll ? "Auto-scroll enabled" : "Auto-scroll paused"}>
+              <IconButton
+                size="small"
+                onClick={() => setAutoScroll((prev) => !prev)}
+                aria-label="toggle auto-scroll"
+                sx={{
+                  color: autoScroll ? "#ffd43b" : "#64748b",
+                  bgcolor: autoScroll ? alpha("#ffd43b", 0.12) : "transparent",
+                  border: `1px solid ${
+                    autoScroll ? alpha("#ffd43b", 0.35) : "rgba(148, 163, 184, 0.16)"
+                  }`,
+                  borderRadius: "6px",
+                  p: 0.6,
+                }}
+              >
+                <VerticalAlignBottomIcon sx={{ fontSize: 16 }} />
+              </IconButton>
+            </Tooltip>
+
+            <Tooltip title={copiedFeedback ? "Copied!" : "Copy logs"}>
+              <IconButton
+                size="small"
+                onClick={handleCopyLogs}
+                aria-label="copy logs"
+                sx={{
+                  color: copiedFeedback ? "#4ade80" : "#94a3b8",
+                  border: "1px solid rgba(148, 163, 184, 0.16)",
+                  borderRadius: "6px",
+                  p: 0.6,
+                  "&:hover": { color: "#f8fafc" },
+                }}
+              >
+                <ContentCopyIcon sx={{ fontSize: 15 }} />
+              </IconButton>
+            </Tooltip>
+
+            <Tooltip title="Clear logs">
+              <IconButton
+                size="small"
+                onClick={onClearDucksLogs}
+                data-testid="clear-ducks-log-button"
+                aria-label="Clear logs"
+                sx={{
+                  color: "#94a3b8",
+                  border: "1px solid rgba(148, 163, 184, 0.16)",
+                  borderRadius: "6px",
+                  p: 0.6,
+                  "&:hover": {
+                    color: "#fb7185",
+                    borderColor: alpha("#f43f5e", 0.4),
+                    bgcolor: alpha("#f43f5e", 0.12),
+                  },
+                }}
+              >
+                <DeleteOutlineIcon sx={{ fontSize: 16 }} />
+              </IconButton>
+            </Tooltip>
+          </Box>
+        </Box>
+
+        {/* Console output */}
+        <Box
+          ref={consoleRef}
+          aria-label="Ducks engine logs"
+          sx={{
+            flexGrow: 1,
+            maxHeight: 380,
+            overflowY: "auto",
+            p: 1.5,
+            fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+            fontSize: "0.76rem",
+            lineHeight: 1.6,
+            "&::-webkit-scrollbar": { width: 7 },
+            "&::-webkit-scrollbar-thumb": {
+              background: "rgba(148, 163, 184, 0.2)",
+              borderRadius: 4,
+            },
+          }}
+        >
+          {filteredLogs.length === 0 ? (
+            <Typography
+              sx={{
+                color: "#475569",
+                fontFamily: "inherit",
+                fontSize: "inherit",
+                py: 3,
+                textAlign: "center",
+              }}
+            >
+              {ducks.isStarted
+                ? "Waiting for log output..."
+                : "Server not running. Click Start to launch the Ducks audio engine."}
+            </Typography>
+          ) : (
+            filteredLogs.map((line, i) => (
+              <Box
+                key={`${i}-${line.slice(0, 12)}`}
+                sx={{
+                  display: "flex",
+                  gap: 1.5,
+                  px: 0.75,
+                  py: 0.15,
+                  borderRadius: "4px",
+                  "&:hover": { bgcolor: "rgba(148, 163, 184, 0.06)" },
+                }}
+              >
+                <Box
+                  component="span"
+                  sx={{
+                    color: "#334155",
+                    userSelect: "none",
+                    minWidth: 32,
+                    textAlign: "right",
+                    flexShrink: 0,
+                  }}
                 >
-                  <PlayArrowIcon />
-                </ButtonGroupIconButton>
-                <ButtonGroupIconButton
-                  onClick={onStop}
-                  color="error"
-                  data-testid="stop-ducks-button"
-                  disabled={!ducks.isStarted}
-                  title="Stop"
+                  {i + 1}
+                </Box>
+                <Box
+                  component="span"
+                  sx={{
+                    color: getLogLineColor(line),
+                    whiteSpace: "pre-wrap",
+                    wordBreak: "break-word",
+                  }}
                 >
-                  <StopIcon />
-                </ButtonGroupIconButton>
-                <ButtonGroupIconButton
-                  onClick={onRestart}
-                  color="warning"
-                  data-testid="restart-ducks-button"
-                  disabled={!ducks.isStarted}
-                  title="Restart"
-                >
-                  <ReplayIcon />
-                </ButtonGroupIconButton>
-                <ButtonGroupIconButton
-                  onClick={onClearDucksLogs}
-                  data-testid="clear-ducks-log-button"
-                  title="Clear logs"
-                >
-                  <DeleteIcon />
-                </ButtonGroupIconButton>
-              </ButtonGroup>
-            }
-          />
-          <CardContent>
-            {!ducks.isStarted && settings.ducks.logs.length === 0 ? (
-              <Typography>Server not running...</Typography>
-            ) : (
-              <TableContainer sx={{ maxHeight: 400, overflowY: "auto" }}>
-                <Table size="small" aria-label="Ducks engine logs">
-                  <TableBody>
-                    {settings.ducks.logs.map((line, i) => (
-                      <TableRow key={i}>
-                        <TableCell sx={{ fontFamily: "monospace", fontSize: 12 }}>
-                          {line}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </TableContainer>
-            )}
-          </CardContent>
-        </Card>
-      </Container>
+                  {line}
+                </Box>
+              </Box>
+            ))
+          )}
+        </Box>
+      </Paper>
     </Box>
   );
 };

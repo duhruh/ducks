@@ -1,189 +1,210 @@
-import { Box, ButtonGroup, Paper, Switch, Tooltip, Typography, type TooltipProps } from "@mui/material";
-import { alpha, styled, type Theme } from "@mui/material/styles";
+import LockIcon from "@mui/icons-material/Lock";
+import LockOpenIcon from "@mui/icons-material/LockOpen";
+import { Box, Chip, IconButton, Paper, Tooltip, Typography } from "@mui/material";
+import { alpha, styled } from "@mui/material/styles";
 import { Handle } from "@xyflow/react";
 import { memo, type ReactNode } from "react";
 import type { GraphNodeData } from "../../types/models";
 
-const boxShadow = (color: string | undefined, theme: Theme, active?: boolean): string => {
-  if (!active) {
-    return "";
-  }
-  let co: string;
-  switch (color) {
-    case "green":
-      co = theme.palette.success.light;
-      break;
-    case "yellow":
-      co = theme.palette.warning.light;
-      break;
-    default:
-      co = theme.palette.primary.light;
-  }
-  return `0px 0px 17px 4px ${alpha(co, 0.9)}`;
+const ACCENT_COLORS = {
+  blue: "#2979ff",
+  yellow: "#ffd43b",
+  green: "#22c55e",
+} as const;
+
+const ACCENT_GLOWS = {
+  blue: "#60a5fa",
+  yellow: "#ffd43b",
+  green: "#22c55e",
+} as const;
+
+const resolveAccent = (color?: string): string => {
+  if (color === "green") return ACCENT_COLORS.green;
+  if (color === "yellow") return ACCENT_COLORS.yellow;
+  return ACCENT_COLORS.blue;
 };
 
-const backgroundColor = (color: string | undefined, theme: Theme): string => {
-  switch (color) {
-    case "green":
-      return theme.palette.success.dark;
-    case "yellow":
-      return theme.palette.warning.dark;
-    default:
-      return theme.palette.primary.dark;
-  }
+const resolveGlow = (color?: string): string => {
+  if (color === "green") return ACCENT_GLOWS.green;
+  if (color === "yellow") return ACCENT_GLOWS.yellow;
+  return ACCENT_GLOWS.blue;
 };
 
-const StyledPaper = styled(Paper, {
-  shouldForwardProp: (prop) => prop !== "active" && prop !== "nodeColor",
-})<{ active?: boolean; nodeColor?: string }>(({ theme, active, nodeColor }) => ({
-  minWidth: "250px",
-  background: backgroundColor(nodeColor, theme),
-  color: theme.palette.common.white,
-  boxShadow: boxShadow(nodeColor, theme, active),
-}));
+const Chassis = styled(Paper, {
+  shouldForwardProp: (prop) =>
+    prop !== "active" && prop !== "nodeColor" && prop !== "running",
+})<{ active?: boolean; nodeColor?: string; running?: boolean }>(
+  ({ active, nodeColor, running }) => {
+    const accent = resolveAccent(nodeColor);
+    const glow = resolveGlow(nodeColor);
+    const borderColor = active
+      ? alpha(glow, 0.9)
+      : running
+      ? alpha(accent, 0.55)
+      : "rgba(148, 163, 184, 0.18)";
+    const shadow = active
+      ? `0 0 0 1px ${alpha(glow, 0.4)}, 0 0 22px 2px ${alpha(glow, 0.35)}, 0 12px 28px rgba(2, 6, 23, 0.65)`
+      : running
+      ? `0 0 18px 0 ${alpha(accent, 0.25)}, 0 10px 24px rgba(2, 6, 23, 0.6)`
+      : "0 10px 24px rgba(2, 6, 23, 0.5)";
 
-const ConnectionsBox = styled(Box, {
-  shouldForwardProp: (prop) => prop !== "justifyAlign",
-})<{ justifyAlign?: string }>(({ theme, justifyAlign }) => ({
-  background: theme.palette.common.white,
-  display: "flex",
-  color: theme.palette.common.black,
-  alignItems: "center",
-  flexDirection: "row",
-  justifyContent: justifyAlign === "right" ? "flex-end" : "flex-start",
-  padding: "10px 0",
-}));
-
-const audioDeviceColor = (color: string | undefined, theme: Theme): string => {
-  switch (color) {
-    case "green":
-      return theme.palette.success.light;
-    case "yellow":
-      return theme.palette.warning.light;
-    default:
-      return theme.palette.primary.light;
+    return {
+      minWidth: "248px",
+      background: "#18233a",
+      color: "#f1f5f9",
+      borderRadius: "10px",
+      border: `1px solid ${borderColor}`,
+      boxShadow: shadow,
+      overflow: "hidden",
+      transition: "box-shadow 180ms ease, border-color 180ms ease",
+      backgroundImage: "none",
+    };
   }
-};
+);
 
-const AudioDeviceText = styled(Typography, {
+const AccentStripe = styled("div", {
   shouldForwardProp: (prop) => prop !== "nodeColor",
-})<{ nodeColor?: string }>(({ theme, nodeColor }) => ({
-  color: audioDeviceColor(nodeColor, theme),
-  fontWeight: theme.typography.fontWeightMedium,
-  fontSize: "1rem",
+})<{ nodeColor?: string }>(({ nodeColor }) => ({
+  height: "3px",
+  width: "100%",
+  background: resolveAccent(nodeColor),
 }));
 
-const Port = styled(Handle)(({ theme }) => ({
+const HeaderBox = styled(Box)({
+  display: "flex",
+  flexDirection: "column",
+  padding: "10px 12px 9px",
+  gap: "6px",
+  borderBottom: "1px solid rgba(148, 163, 184, 0.14)",
+  background: "linear-gradient(180deg, rgba(255,255,255,0.03) 0%, rgba(255,255,255,0) 100%)",
+});
+
+const Patchbay = styled(Box, {
+  shouldForwardProp: (prop) => prop !== "justifyAlign",
+})<{ justifyAlign?: string }>(({ justifyAlign }) => ({
+  background: "#0f172a",
+  display: "flex",
+  color: "#cbd5e1",
+  alignItems: "flex-start",
+  flexDirection: "row",
+  justifyContent:
+    justifyAlign === "right"
+      ? "flex-end"
+      : justifyAlign === "space-between"
+      ? "space-between"
+      : "flex-start",
+  padding: "10px 0",
+  minHeight: "48px",
+  gap: "8px",
+}));
+
+const PortHandleBase = styled(Handle)({
   border: 0,
   borderRadius: 0,
-  background: theme.palette.grey[700],
-  height: "30px",
-  width: "30px",
+  background: "#1e293b",
+  height: "28px",
+  width: "28px",
   position: "static",
   display: "flex",
   justifyContent: "center",
-  flexFlow: "row",
   alignItems: "center",
-  right: "0px",
   transform: "none",
-}));
-
-export const RightSidePort = styled(Port)({
-  borderTopLeftRadius: "100%",
-  borderBottomLeftRadius: "100%",
+  flexShrink: 0,
+  transition: "background 140ms ease, box-shadow 140ms ease",
+  "&:hover": {
+    background: "#334155",
+  },
+  "&:hover > div": {
+    boxShadow: "0 0 10px 1px rgba(255, 212, 59, 0.65)",
+    borderColor: "#ffd43b",
+  },
+  "&.react-flow__handle-connecting > div": {
+    boxShadow: "0 0 12px 2px rgba(255, 212, 59, 0.85)",
+    background: "#ffd43b",
+    borderColor: "#ffea70",
+  },
 });
 
-export const LeftSidePort = styled(Port)({
-  borderTopRightRadius: "100%",
-  borderBottomRightRadius: "100%",
+export const RightSidePort = styled(PortHandleBase)({
+  borderTopLeftRadius: "999px",
+  borderBottomLeftRadius: "999px",
+  paddingLeft: "3px",
+});
+
+export const LeftSidePort = styled(PortHandleBase)({
+  borderTopRightRadius: "999px",
+  borderBottomRightRadius: "999px",
+  paddingRight: "3px",
 });
 
 const PortJack = styled("div", {
   shouldForwardProp: (prop) => prop !== "active",
-})<{ active?: boolean }>(({ theme, active }) => ({
-  height: "20px",
-  width: "20px",
+})<{ active?: boolean }>(({ active }) => ({
+  height: "16px",
+  width: "16px",
   borderRadius: "100%",
-  border: "5px solid",
+  border: "3px solid",
   pointerEvents: "none",
-  background: active ? theme.palette.warning.light : "",
+  boxSizing: "border-box",
+  background: active ? "#ffd43b" : "#070b12",
+  transition: "background 140ms ease, box-shadow 140ms ease, border-color 140ms ease",
 }));
-
-const portBoxShadow = (active: boolean | undefined, color: string, theme: Theme): string => {
-  if (!active) {
-    return "";
-  }
-  let co: string;
-  switch (color) {
-    case "green":
-      co = theme.palette.success.light;
-      break;
-    case "red":
-      co = theme.palette.error.main;
-      break;
-    default:
-      co = theme.palette.common.white;
-  }
-  return `0px 0px 20px 0px ${alpha(co, 0.5)}`;
-};
 
 export const MidiPort = styled(PortJack, {
   shouldForwardProp: (prop) => prop !== "active",
-})<{ active?: boolean }>(({ theme, active }) => ({
-  borderColor: theme.palette.success.light,
-  boxShadow: portBoxShadow(active, "green", theme),
+})<{ active?: boolean }>(({ active }) => ({
+  borderColor: "#22c55e",
+  boxShadow: active
+    ? "0 0 12px 1px rgba(255, 212, 59, 0.6), inset 0 0 4px rgba(34, 197, 94, 0.6)"
+    : "inset 0 0 4px rgba(34, 197, 94, 0.35)",
 }));
 
 export const LeftPort = styled(PortJack, {
   shouldForwardProp: (prop) => prop !== "active",
-})<{ active?: boolean }>(({ theme, active }) => ({
-  borderColor: theme.palette.error.light,
-  boxShadow: portBoxShadow(active, "red", theme),
+})<{ active?: boolean }>(({ active }) => ({
+  borderColor: "#fb7185",
+  boxShadow: active
+    ? "0 0 12px 1px rgba(255, 212, 59, 0.6), inset 0 0 4px rgba(251, 113, 133, 0.6)"
+    : "inset 0 0 4px rgba(251, 113, 133, 0.3)",
 }));
 
 export const RightPort = styled(PortJack, {
   shouldForwardProp: (prop) => prop !== "active",
-})<{ active?: boolean }>(({ theme, active }) => ({
-  borderColor: theme.palette.common.white,
-  boxShadow: portBoxShadow(active, "white", theme),
+})<{ active?: boolean }>(({ active }) => ({
+  borderColor: "#60a5fa",
+  boxShadow: active
+    ? "0 0 12px 1px rgba(255, 212, 59, 0.6), inset 0 0 4px rgba(96, 165, 250, 0.6)"
+    : "inset 0 0 4px rgba(96, 165, 250, 0.3)",
 }));
 
-export const Jacks = styled(Box)(({ theme }) => ({
+export const Jacks = styled(Box)({
   display: "flex",
   flexDirection: "column",
-  gap: "5px",
-  "& > div.react-flow__handle-connecting > div": {
-    boxShadow: portBoxShadow(true, "white", theme),
-    background: theme.palette.warning.light,
+  gap: "6px",
+  "& .react-flow__handle": {
+    cursor: "crosshair",
   },
-  "& > div.react-flow__handle": {
-    cursor: "pointer",
-  },
-}));
+});
 
-const TopBox = styled(Box)(({ theme }) => ({
+export const PortRow = styled(Box, {
+  shouldForwardProp: (prop) => prop !== "align",
+})<{ align?: "left" | "right" }>(({ align }) => ({
   display: "flex",
-  flexDirection: "column",
-  padding: "10px",
-  gap: "5px",
-  borderBottom: `1px solid ${theme.palette.common.black}`,
+  alignItems: "center",
+  gap: "7px",
+  flexDirection: align === "right" ? "row-reverse" : "row",
+  justifyContent: "flex-start",
 }));
 
-function ButtonGroupTooltip(
-  props: TooltipProps & { disableElevation?: boolean; fullWidth?: boolean; variant?: string }
-) {
-  const { disableElevation: _d, fullWidth: _f, variant: _v, ...tooltipProps } = props;
-  void _d;
-  void _f;
-  void _v;
-  return <Tooltip {...tooltipProps} />;
-}
-
-const StyledSwitch = styled(Switch)(({ theme }) => ({
-  "& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track": {
-    backgroundColor: theme.palette.common.white,
-  },
-}));
+export const PortLabel = styled(Typography)({
+  fontSize: "0.66rem",
+  fontWeight: 700,
+  letterSpacing: "0.08em",
+  color: "#94a3b8",
+  fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+  userSelect: "none",
+  lineHeight: 1,
+});
 
 export interface GenericNodeProps {
   id: string;
@@ -191,8 +212,9 @@ export interface GenericNodeProps {
   selected?: boolean;
   title: string;
   subtitle?: string;
+  badge?: string;
   extraButtons?: ReactNode;
-  justifyConnection?: "left" | "right" | "flex-start";
+  justifyConnection?: "left" | "right" | "flex-start" | "space-between";
   leftPortsComponent?: ReactNode;
   rightPortsComponent?: ReactNode;
   connectionTextComponent?: ReactNode;
@@ -207,6 +229,7 @@ const GenericNode = memo(
     selected,
     title,
     subtitle,
+    badge,
     extraButtons,
     justifyConnection,
     leftPortsComponent,
@@ -216,47 +239,127 @@ const GenericNode = memo(
     color,
   }: GenericNodeProps) => {
     const isDraggable = Boolean(data.draggable);
+    const isRunning = data.isCurrentGraphRunning?.() ?? false;
+    const accent = resolveAccent(color);
+
     return (
-      <StyledPaper
+      <Chassis
         nodeColor={color}
         active={selected}
+        running={isRunning}
+        elevation={0}
         data-testid={`draggable-node-${id}`}
       >
-        <TopBox>
-          <Box sx={{ display: "flex", flexDirection: "row" }}>
-            <Box sx={{ flexGrow: 1 }}>
-              <Typography variant="h6">{title}</Typography>
-              <AudioDeviceText nodeColor={color}>{subtitle}</AudioDeviceText>
-            </Box>
-            <Box>
-              <ButtonGroup>
-                {extraButtons}
-                <ButtonGroupTooltip
-                  title={isDraggable ? "Lock Node" : "Unlock Node"}
-                >
-                  <StyledSwitch
-                    checked={!isDraggable}
-                    onChange={() => {
-                      data.onNodeLocked?.(id, data);
-                    }}
+        <AccentStripe nodeColor={color} />
+        <HeaderBox>
+          <Box
+            sx={{
+              display: "flex",
+              flexDirection: "row",
+              alignItems: "flex-start",
+              gap: 1,
+            }}
+          >
+            <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+              <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, mb: 0.25 }}>
+                <Box
+                  sx={{
+                    width: 6,
+                    height: 6,
+                    borderRadius: "50%",
+                    background: isRunning ? "#22c55e" : alpha(accent, 0.75),
+                    boxShadow: isRunning ? "0 0 8px #22c55e" : "none",
+                    flexShrink: 0,
+                  }}
+                />
+                {badge && (
+                  <Chip
+                    label={badge}
                     size="small"
-                    color="default"
-                    data-testid={`lock-node-${id}`}
+                    sx={{
+                      height: 16,
+                      fontSize: "0.6rem",
+                      fontWeight: 700,
+                      letterSpacing: "0.06em",
+                      color: accent,
+                      bgcolor: alpha(accent, 0.14),
+                      border: `1px solid ${alpha(accent, 0.3)}`,
+                      "& .MuiChip-label": { px: 0.75 },
+                    }}
                   />
-                </ButtonGroupTooltip>
-              </ButtonGroup>
+                )}
+              </Box>
+              <Typography
+                variant="subtitle2"
+                noWrap
+                sx={{
+                  fontWeight: 700,
+                  fontSize: "0.9rem",
+                  color: "#f1f5f9",
+                  lineHeight: 1.25,
+                }}
+              >
+                {title}
+              </Typography>
+              {subtitle && (
+                <Typography
+                  variant="caption"
+                  noWrap
+                  sx={{
+                    display: "block",
+                    color: "#94a3b8",
+                    fontSize: "0.7rem",
+                    lineHeight: 1.2,
+                    mt: 0.25,
+                  }}
+                >
+                  {subtitle}
+                </Typography>
+              )}
+            </Box>
+            <Box sx={{ display: "flex", alignItems: "center", gap: 0.25, flexShrink: 0 }}>
+              {extraButtons}
+              <Tooltip title={isDraggable ? "Lock node position" : "Unlock node position"}>
+                <IconButton
+                  size="small"
+                  onClick={() => {
+                    data.onNodeLocked?.(id, data);
+                  }}
+                  data-testid={`lock-node-${id}`}
+                  aria-label={isDraggable ? "Lock Node" : "Unlock Node"}
+                  sx={{
+                    color: isDraggable ? "#94a3b8" : accent,
+                    bgcolor: isDraggable ? "transparent" : alpha(accent, 0.12),
+                    border: "1px solid rgba(148, 163, 184, 0.14)",
+                    borderRadius: "6px",
+                    p: 0.5,
+                    "&:hover": {
+                      bgcolor: alpha(accent, 0.18),
+                      color: "#f8fafc",
+                    },
+                  }}
+                >
+                  {isDraggable ? (
+                    <LockOpenIcon sx={{ fontSize: 15 }} />
+                  ) : (
+                    <LockIcon sx={{ fontSize: 15 }} />
+                  )}
+                </IconButton>
+              </Tooltip>
             </Box>
           </Box>
-          <Box sx={{ display: "flex", justifyContent: "flex-end" }}>
-            {topBoxActions}
-          </Box>
-        </TopBox>
-        <ConnectionsBox justifyAlign={justifyConnection}>
+          {topBoxActions && (
+            <Box sx={{ display: "flex", justifyContent: "flex-end", gap: 0.5 }}>
+              {topBoxActions}
+            </Box>
+          )}
+        </HeaderBox>
+        <Patchbay justifyAlign={justifyConnection}>
           {leftPortsComponent}
           {connectionTextComponent}
           {rightPortsComponent}
-        </ConnectionsBox>
-      </StyledPaper>
+        </Patchbay>
+      </Chassis>
     );
   }
 );

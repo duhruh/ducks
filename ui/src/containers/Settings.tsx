@@ -1,9 +1,10 @@
-import Box from "@mui/material/Box";
-import Container from "@mui/material/Container";
-import { styled } from "@mui/material/styles";
-import Tab from "@mui/material/Tab";
-import Tabs from "@mui/material/Tabs";
-import { useEffect } from "react";
+import DnsIcon from "@mui/icons-material/Dns";
+import LogoutIcon from "@mui/icons-material/Logout";
+import MemoryIcon from "@mui/icons-material/Memory";
+import SpeakerIcon from "@mui/icons-material/Speaker";
+import { Box, Button, Paper, Tab, Tabs, TextField, Typography } from "@mui/material";
+import { alpha, styled } from "@mui/material/styles";
+import { useEffect, useRef } from "react";
 import { shallowEqual, useSelector } from "react-redux";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import AudioSettings from "../components/AudioSettings";
@@ -33,22 +34,84 @@ import {
 } from "../store/hooks";
 import type { AudioDevice } from "../types/models";
 
-const StyleContainer = styled(Container)({
-  height: "100%",
-  paddingTop: "20px",
-  paddingBottom: "20px",
-});
-
-const StyleBox = styled(Box)({
+const SettingsShell = styled(Box)({
   flexGrow: 1,
-  display: "flex",
   height: "100%",
+  padding: "20px 24px",
+  background: "#121b2e",
+  display: "flex",
+  gap: "20px",
+  boxSizing: "border-box",
+  overflow: "hidden",
 });
 
-const StyleTabs = styled(Tabs)(({ theme }) => ({
-  borderRight: `1px solid ${theme.palette.divider}`,
-  minWidth: "120px",
-}));
+const NavPanel = styled(Paper)({
+  width: 232,
+  flexShrink: 0,
+  display: "flex",
+  flexDirection: "column",
+  background: "#18233a",
+  border: "1px solid rgba(148, 163, 184, 0.14)",
+  borderRadius: "12px",
+  padding: "12px",
+  backgroundImage: "none",
+});
+
+const StudioTabs = styled(Tabs)({
+  "& .MuiTabs-indicator": {
+    left: 0,
+    width: 3,
+    borderRadius: "0 3px 3px 0",
+    backgroundColor: "#ffd43b",
+  },
+  "& .MuiTab-root": {
+    justifyContent: "flex-start",
+    textTransform: "none",
+    fontWeight: 600,
+    fontSize: "0.86rem",
+    minHeight: 42,
+    borderRadius: "8px",
+    color: "#94a3b8",
+    marginBottom: 4,
+    paddingLeft: 14,
+    "&.Mui-selected": {
+      color: "#f1f5f9",
+      backgroundColor: "rgba(41, 121, 255, 0.14)",
+    },
+    "&:hover": {
+      color: "#e2e8f0",
+      backgroundColor: "rgba(148, 163, 184, 0.08)",
+    },
+  },
+});
+
+const fieldSx = {
+  "& .MuiOutlinedInput-root": {
+    bgcolor: "#0c1322",
+    color: "#f1f5f9",
+    borderRadius: "8px",
+    fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+    fontSize: "0.84rem",
+    "& fieldset": {
+      borderColor: "rgba(148, 163, 184, 0.16)",
+    },
+    "&:hover fieldset": {
+      borderColor: "rgba(96, 165, 250, 0.45)",
+    },
+    "&.Mui-focused fieldset": {
+      borderColor: "#2979ff",
+    },
+  },
+  "& .MuiInputLabel-root": {
+    color: "#94a3b8",
+  },
+};
+
+const VALID_TABS = new Set([
+  "/settings/ducks",
+  "/settings/audio",
+  "/settings/network",
+]);
 
 const Settings = () => {
   const settings = useSelector(selectSettings, shallowEqual);
@@ -57,6 +120,17 @@ const Settings = () => {
   const dispatch = useAppDispatch();
   const location = useLocation();
   const navigate = useNavigate();
+
+  // Hold latest state in refs so IPC listeners are registered only once on mount.
+  const settingsRef = useRef(settings);
+  const ducksRef = useRef(ducks);
+  const dashboardRef = useRef(dashboard);
+
+  useEffect(() => {
+    settingsRef.current = settings;
+    ducksRef.current = ducks;
+    dashboardRef.current = dashboard;
+  }, [settings, ducks, dashboard]);
 
   useEffect(() => {
     services.processRunner.onLogs((line) => {
@@ -73,8 +147,12 @@ const Settings = () => {
       dispatch(toggleDucksIsRunning(true));
       void (async () => {
         try {
-          await services.audio.initialize(settings.ducks.endpoints.audio);
-          const current = ducks.currentAudioDevice;
+          const latestSettings = settingsRef.current;
+          const latestDucks = ducksRef.current;
+          const latestDashboard = dashboardRef.current;
+
+          await services.audio.initialize(latestSettings.ducks.endpoints.audio);
+          const current = latestDucks.currentAudioDevice;
           if (current.name && current.type) {
             await services.audio.SetAudioDevice({
               input: current,
@@ -85,9 +163,9 @@ const Settings = () => {
               dispatch(setAudioDevice(res.device));
             }
           }
-          if (dashboard.currentlyRunning) {
-            const active = dashboard.graphs.find(
-              (g) => g.id === dashboard.currentlyRunning
+          if (latestDashboard.currentlyRunning) {
+            const active = latestDashboard.graphs.find(
+              (g) => g.id === latestDashboard.currentlyRunning
             );
             if (active) {
               await services.audio.CreateGraph({ graph: active });
@@ -99,26 +177,19 @@ const Settings = () => {
         }
       })();
     });
-  }, [
-    dispatch,
-    settings.ducks.endpoints.audio,
-    ducks.currentAudioDevice,
-    dashboard.currentlyRunning,
-    dashboard.graphs,
-  ]);
+  }, [dispatch]);
 
-  const tabValue =
-    location.pathname === "/settings/audio" || location.pathname === "/settings/ducks"
-      ? location.pathname
-      : "/settings/ducks";
+  const tabValue = VALID_TABS.has(location.pathname)
+    ? location.pathname
+    : "/settings/ducks";
 
   const onTabChange = (_event: React.SyntheticEvent, newValue: string) => {
-    if (newValue === "/login") {
-      dispatch(logoutUser());
-      navigate("/login");
-      return;
-    }
     navigate(newValue);
+  };
+
+  const onLogout = () => {
+    dispatch(logoutUser());
+    navigate("/login");
   };
 
   const onListDevices = async () => {
@@ -137,78 +208,178 @@ const Settings = () => {
   };
 
   return (
-    <StyleContainer>
-      <StyleBox>
-        <StyleTabs
+    <SettingsShell>
+      <NavPanel elevation={0}>
+        <Typography
+          variant="caption"
+          sx={{
+            fontWeight: 800,
+            letterSpacing: "0.1em",
+            color: "#64748b",
+            px: 1.5,
+            pt: 0.75,
+            pb: 1.25,
+          }}
+        >
+          PREFERENCES
+        </Typography>
+
+        <StudioTabs
           orientation="vertical"
-          variant="scrollable"
           value={tabValue}
           onChange={onTabChange}
           aria-label="Settings navigation"
+          sx={{ flexGrow: 1 }}
         >
           <Tab
-            label="Audio"
-            data-testid="audio-settings"
-            value="/settings/audio"
-          />
-          <Tab
-            label="Ducks"
+            icon={<MemoryIcon sx={{ fontSize: 18 }} />}
+            iconPosition="start"
+            label="Engine & Logs"
             data-testid="ducks-settings"
             value="/settings/ducks"
           />
           <Tab
-            label="Logout"
-            data-testid="logout-settings"
-            value="/login"
+            icon={<SpeakerIcon sx={{ fontSize: 18 }} />}
+            iconPosition="start"
+            label="Audio Hardware"
+            data-testid="audio-settings"
+            value="/settings/audio"
           />
-        </StyleTabs>
+          <Tab
+            icon={<DnsIcon sx={{ fontSize: 18 }} />}
+            iconPosition="start"
+            label="Backend & Network"
+            data-testid="network-settings"
+            value="/settings/network"
+          />
+        </StudioTabs>
 
-        <Box sx={{ flexGrow: 1, pl: 2, minWidth: 0, height: "100%" }}>
-          <Routes>
-            <Route
-              path="audio"
-              element={
-                <AudioSettings
-                  onListDevices={() => void onListDevices()}
-                  audioDevices={ducks.audioDevices}
-                  currentAudioDevice={ducks.currentAudioDevice}
-                  onSetAudioDevice={(d) => void onSetAudioDevice(d)}
-                />
-              }
-            />
-            <Route
-              path="ducks"
-              element={
-                <DuckSettings
-                  settings={settings}
-                  ducks={ducks}
-                  onClearDucksLogs={() => dispatch(clearDucksLogs())}
-                  onStart={services.processRunner.start}
-                  onStop={services.processRunner.stop}
-                  onRestart={services.processRunner.restart}
-                  updateProcessConfig={services.processRunner.setExecConfig}
-                  initializeClient={(endpoint) => {
-                    void services.audio.initialize(endpoint);
+        <Button
+          onClick={onLogout}
+          data-testid="logout-settings"
+          startIcon={<LogoutIcon />}
+          fullWidth
+          sx={{
+            justifyContent: "flex-start",
+            pl: 1.75,
+            py: 1,
+            mt: 1,
+            borderRadius: "8px",
+            textTransform: "none",
+            fontWeight: 600,
+            color: "#fb7185",
+            bgcolor: alpha("#f43f5e", 0.08),
+            border: `1px solid ${alpha("#f43f5e", 0.2)}`,
+            "&:hover": {
+              bgcolor: alpha("#f43f5e", 0.16),
+              borderColor: alpha("#f43f5e", 0.4),
+            },
+          }}
+        >
+          Logout
+        </Button>
+      </NavPanel>
+
+      <Box sx={{ flexGrow: 1, minWidth: 0, height: "100%", maxWidth: 980 }}>
+        <Routes>
+          <Route
+            path="audio"
+            element={
+              <AudioSettings
+                onListDevices={() => void onListDevices()}
+                audioDevices={ducks.audioDevices}
+                currentAudioDevice={ducks.currentAudioDevice}
+                onSetAudioDevice={(d) => void onSetAudioDevice(d)}
+              />
+            }
+          />
+          <Route
+            path="ducks"
+            element={
+              <DuckSettings
+                settings={settings}
+                ducks={ducks}
+                onClearDucksLogs={() => dispatch(clearDucksLogs())}
+                onStart={services.processRunner.start}
+                onStop={services.processRunner.stop}
+                onRestart={services.processRunner.restart}
+                updateProcessConfig={services.processRunner.setExecConfig}
+                initializeClient={(endpoint) => {
+                  void services.audio.initialize(endpoint);
+                }}
+                onSetExe={(exe) => dispatch(setExePath(exe))}
+                onSetConfigPath={(cfg) => dispatch(setConfigPath(cfg))}
+                onSetAudioEndpoint={(ep) => dispatch(setAudioEndpoint(ep))}
+                onSetAuthEndpoint={(ep) => {
+                  dispatch(setAuthEndpoint(ep));
+                  services.auth.setEndpoint(ep);
+                }}
+                onSetGraphEndpoint={(ep) => {
+                  dispatch(setGraphEndpoint(ep));
+                  services.graph.setEndpoint(ep);
+                }}
+              />
+            }
+          />
+          <Route
+            path="network"
+            element={
+              <Box sx={{ display: "flex", flexDirection: "column", gap: 2.25 }}>
+                <Paper
+                  elevation={0}
+                  sx={{
+                    p: 2.5,
+                    borderRadius: "12px",
+                    bgcolor: "#18233a",
+                    border: "1px solid rgba(148, 163, 184, 0.14)",
+                    backgroundImage: "none",
                   }}
-                  onSetExe={(exe) => dispatch(setExePath(exe))}
-                  onSetConfigPath={(cfg) => dispatch(setConfigPath(cfg))}
-                  onSetAudioEndpoint={(ep) => dispatch(setAudioEndpoint(ep))}
-                  onSetAuthEndpoint={(ep) => {
-                    dispatch(setAuthEndpoint(ep));
-                    services.auth.setEndpoint(ep);
-                  }}
-                  onSetGraphEndpoint={(ep) => {
-                    dispatch(setGraphEndpoint(ep));
-                    services.graph.setEndpoint(ep);
-                  }}
-                />
-              }
-            />
-            <Route path="*" element={<Navigate replace to="ducks" />} />
-          </Routes>
-        </Box>
-      </StyleBox>
-    </StyleContainer>
+                >
+                  <Typography variant="subtitle1" sx={{ fontWeight: 800, color: "#f1f5f9", mb: 0.5 }}>
+                    Backend & Network
+                  </Typography>
+                  <Typography variant="caption" sx={{ color: "#94a3b8", display: "block", mb: 2.5 }}>
+                    Configure REST API base URLs for authentication and cloud graph storage.
+                  </Typography>
+
+                  <Box sx={{ display: "flex", flexDirection: "column", gap: 2.25 }}>
+                    <TextField
+                      id="auth-server-address"
+                      label="Auth Service URL"
+                      placeholder="http://127.0.0.1:8081"
+                      variant="outlined"
+                      size="small"
+                      fullWidth
+                      onChange={(e) => {
+                        dispatch(setAuthEndpoint(e.target.value));
+                        services.auth.setEndpoint(e.target.value);
+                      }}
+                      value={settings.ducks.endpoints.auth}
+                      sx={fieldSx}
+                    />
+                    <TextField
+                      id="graph-server-address"
+                      label="Graph Service URL"
+                      placeholder="http://127.0.0.1:8081"
+                      variant="outlined"
+                      size="small"
+                      fullWidth
+                      onChange={(e) => {
+                        dispatch(setGraphEndpoint(e.target.value));
+                        services.graph.setEndpoint(e.target.value);
+                      }}
+                      value={settings.ducks.endpoints.graph}
+                      sx={fieldSx}
+                    />
+                  </Box>
+                </Paper>
+              </Box>
+            }
+          />
+          <Route path="*" element={<Navigate replace to="ducks" />} />
+        </Routes>
+      </Box>
+    </SettingsShell>
   );
 };
 
