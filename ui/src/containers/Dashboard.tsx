@@ -347,7 +347,7 @@ const Dashboard = () => {
                       display: "flex",
                       flexDirection: "column",
                       gap: 1.1,
-                      backgroundColor: running ? "#1b2842" : DECK_COLORS.panel,
+                      backgroundColor: running ? "#244c88" : DECK_COLORS.panel,
                       border: running
                         ? "1px solid rgba(34, 197, 94, 0.5)"
                         : `1px solid ${DECK_COLORS.border}`,
@@ -545,10 +545,10 @@ const Dashboard = () => {
         {/* Master Gain Vertical Fader Strip */}
         <Paper
           sx={{
-            width: "96px",
+            width: "100px",
             flexShrink: 0,
             borderRadius: "14px",
-            backgroundColor: "#0e1729",
+            backgroundColor: "#122a4d",
             border: `1px solid ${DECK_COLORS.border}`,
             p: 1.5,
             display: "flex",
@@ -564,7 +564,7 @@ const Dashboard = () => {
               fontSize: "0.66rem",
               fontWeight: 800,
               letterSpacing: "0.14em",
-              color: "#94a3b8",
+              color: "#b6cbe6",
             }}
           >
             MASTER
@@ -577,7 +577,7 @@ const Dashboard = () => {
               borderRadius: "6px",
               textAlign: "center",
               backgroundColor: DECK_COLORS.oled,
-              border: "1px solid rgba(148, 163, 184, 0.14)",
+              border: "1px solid rgba(147, 197, 253, 0.18)",
             }}
           >
             <Typography
@@ -598,12 +598,13 @@ const Dashboard = () => {
 
           <Box
             sx={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
+              display: "grid",
+              gridTemplateColumns: "1fr auto 1fr",
+              alignItems: "stretch",
+              justifyItems: "center",
+              columnGap: "12px",
               flexGrow: 1,
-              py: 1.25,
-              gap: 0.75,
+              py: 1.5,
               width: "100%",
             }}
           >
@@ -612,6 +613,7 @@ const Dashboard = () => {
                 display: "flex",
                 flexDirection: "column",
                 justifyContent: "space-between",
+                justifySelf: "end",
                 height: "100%",
                 minHeight: "120px",
                 textAlign: "right",
@@ -623,7 +625,7 @@ const Dashboard = () => {
                   className="font-mono"
                   sx={{
                     fontSize: "0.58rem",
-                    color: "#64748b",
+                    color: "#94b3d6",
                     lineHeight: 1,
                   }}
                 >
@@ -641,13 +643,14 @@ const Dashboard = () => {
               onChangeCommitted={onGainChanged}
               disabled={!isGainEnabled}
               sx={{
+                padding: "0 !important",
                 height: "100%",
                 minHeight: "120px",
                 "& .MuiSlider-rail": {
                   width: 6,
                   opacity: 1,
                   backgroundColor: DECK_COLORS.oled,
-                  border: "1px solid rgba(148, 163, 184, 0.18)",
+                  border: "1px solid rgba(147, 197, 253, 0.22)",
                 },
                 "& .MuiSlider-track": {
                   width: 6,
@@ -659,14 +662,16 @@ const Dashboard = () => {
                   height: 10,
                   borderRadius: "3px",
                   backgroundColor: muted ? DECK_COLORS.red : DECK_COLORS.yellow,
-                  border: "1px solid rgba(12, 19, 34, 0.85)",
-                  boxShadow: "0 2px 8px rgba(0, 0, 0, 0.55)",
+                  border: "1px solid rgba(16, 37, 68, 0.9)",
+                  boxShadow: "0 2px 8px rgba(4, 14, 30, 0.55)",
                   "&:hover, &.Mui-focusVisible": {
-                    boxShadow: "0 0 0 5px rgba(255, 212, 59, 0.22)",
+                    boxShadow: "0 0 0 5px rgba(255, 212, 59, 0.25)",
                   },
                 },
               }}
             />
+
+            <Box />
           </Box>
 
           <Tooltip title={muted ? "Unmute Master" : "Mute Master"}>

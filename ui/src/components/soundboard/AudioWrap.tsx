@@ -55,7 +55,7 @@ const AudioWrap = ({
   }, [sound.volume]);
 
   const soundKey = generateSoundKey(sound.uuid);
-  const fullName = sound.path.split(/[\\/]/).pop() ?? sound.path;
+  const fullName = sound.name || sound.path.split(/[\\/]/).pop() || sound.path;
   const extMatch = fullName.match(/\.([a-zA-Z0-9]+)$/);
   const ext = extMatch ? extMatch[1].toUpperCase() : "AUDIO";
   const displayName = extMatch ? fullName.slice(0, -extMatch[0].length) : fullName;
@@ -71,14 +71,14 @@ const AudioWrap = ({
         flexDirection: "column",
         borderRadius: "12px",
         background: isPlaying
-          ? "linear-gradient(160deg, #1d2c4a 0%, #16223a 100%)"
-          : "#18233a",
+          ? "linear-gradient(160deg, #244c88 0%, #193765 100%)"
+          : "#1d3f73",
         border: `1px solid ${
-          isPlaying ? "rgba(255, 212, 59, 0.8)" : "rgba(148, 163, 184, 0.14)"
+          isPlaying ? "rgba(255, 212, 59, 0.85)" : "rgba(147, 197, 253, 0.18)"
         }`,
         boxShadow: isPlaying
-          ? "0 0 0 1px rgba(255, 212, 59, 0.35), 0 0 22px rgba(41, 121, 255, 0.32), 0 12px 24px rgba(2, 6, 23, 0.5)"
-          : "0 6px 16px rgba(2, 6, 23, 0.35)",
+          ? "0 0 0 1px rgba(255, 212, 59, 0.35), 0 0 22px rgba(41, 121, 255, 0.38), 0 12px 24px rgba(4, 14, 30, 0.45)"
+          : "0 6px 16px rgba(4, 14, 30, 0.32)",
         transition: "border-color 150ms ease, box-shadow 150ms ease, transform 120ms ease",
         "&:hover": {
           borderColor: isPlaying
@@ -124,9 +124,9 @@ const AudioWrap = ({
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
-            bgcolor: isPlaying ? alpha("#ffd43b", 0.18) : "#0c1322",
+            bgcolor: isPlaying ? alpha("#ffd43b", 0.18) : "#102544",
             border: `1px solid ${
-              isPlaying ? alpha("#ffd43b", 0.55) : "rgba(148, 163, 184, 0.16)"
+              isPlaying ? alpha("#ffd43b", 0.55) : "rgba(147, 197, 253, 0.2)"
             }`,
             transition: "all 140ms ease",
           }}
@@ -160,10 +160,10 @@ const AudioWrap = ({
                 px: 0.65,
                 py: 0.15,
                 borderRadius: "4px",
-                color: isPlaying ? "#ffd43b" : "#94a3b8",
-                bgcolor: isPlaying ? alpha("#ffd43b", 0.14) : "#0c1322",
+                color: isPlaying ? "#ffd43b" : "#b6cbe6",
+                bgcolor: isPlaying ? alpha("#ffd43b", 0.14) : "#102544",
                 border: `1px solid ${
-                  isPlaying ? alpha("#ffd43b", 0.35) : "rgba(148, 163, 184, 0.14)"
+                  isPlaying ? alpha("#ffd43b", 0.35) : "rgba(147, 197, 253, 0.18)"
                 }`,
               }}
             >
@@ -225,7 +225,7 @@ const AudioWrap = ({
               },
             },
             "& .MuiSlider-rail": {
-              bgcolor: "#0c1322",
+              bgcolor: "#102544",
               opacity: 1,
             },
           }}
@@ -254,8 +254,8 @@ const AudioWrap = ({
           alignItems: "center",
           justifyContent: "space-between",
           gap: 1,
-          bgcolor: "rgba(12, 19, 34, 0.55)",
-          borderTop: "1px solid rgba(148, 163, 184, 0.1)",
+          bgcolor: "rgba(16, 37, 68, 0.6)",
+          borderTop: "1px solid rgba(147, 197, 253, 0.14)",
         }}
       >
         <HotKeyEdit
@@ -275,16 +275,16 @@ const AudioWrap = ({
               data-testid="play-sound-button"
               aria-label="Play"
               sx={{
-                color: isPlaying ? "#070b12" : "#cbd5e1",
-                bgcolor: isPlaying ? "#ffd43b" : "#18233a",
+                color: isPlaying ? "#071122" : "#cbd5e1",
+                bgcolor: isPlaying ? "#ffd43b" : "#1d3f73",
                 border: `1px solid ${
-                  isPlaying ? "#ffd43b" : "rgba(148, 163, 184, 0.16)"
+                  isPlaying ? "#ffd43b" : "rgba(147, 197, 253, 0.2)"
                 }`,
                 borderRadius: "7px",
                 p: 0.55,
                 "&:hover": {
-                  bgcolor: isPlaying ? "#ffea70" : alpha("#2979ff", 0.25),
-                  color: isPlaying ? "#070b12" : "#f8fafc",
+                  bgcolor: isPlaying ? "#ffea70" : alpha("#2979ff", 0.28),
+                  color: isPlaying ? "#071122" : "#f8fafc",
                 },
               }}
             >
@@ -299,8 +299,8 @@ const AudioWrap = ({
               aria-label="Stop"
               sx={{
                 color: "#cbd5e1",
-                bgcolor: "#18233a",
-                border: "1px solid rgba(148, 163, 184, 0.16)",
+                bgcolor: "#1d3f73",
+                border: "1px solid rgba(147, 197, 253, 0.2)",
                 borderRadius: "7px",
                 p: 0.55,
                 "&:hover": {
@@ -320,9 +320,9 @@ const AudioWrap = ({
               data-testid="delete-sound-button"
               aria-label="Delete"
               sx={{
-                color: "#94a3b8",
-                bgcolor: "#18233a",
-                border: "1px solid rgba(148, 163, 184, 0.16)",
+                color: "#b6cbe6",
+                bgcolor: "#1d3f73",
+                border: "1px solid rgba(147, 197, 253, 0.2)",
                 borderRadius: "7px",
                 p: 0.55,
                 "&:hover": {
@@ -344,7 +344,7 @@ const AudioWrap = ({
         value={isPlaying ? Math.round(progress * 100) : 0}
         sx={{
           height: 3,
-          bgcolor: "rgba(15, 23, 42, 0.85)",
+          bgcolor: "rgba(16, 37, 68, 0.85)",
           "& .MuiLinearProgress-bar": {
             bgcolor: "#ffd43b",
             transition: "transform 120ms linear",

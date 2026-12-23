@@ -38,7 +38,7 @@ const SettingsShell = styled(Box)({
   flexGrow: 1,
   height: "100%",
   padding: "20px 24px",
-  background: "#121b2e",
+  background: "#16325b",
   display: "flex",
   gap: "20px",
   boxSizing: "border-box",
@@ -50,8 +50,8 @@ const NavPanel = styled(Paper)({
   flexShrink: 0,
   display: "flex",
   flexDirection: "column",
-  background: "#18233a",
-  border: "1px solid rgba(148, 163, 184, 0.14)",
+  background: "#1d3f73",
+  border: "1px solid rgba(147, 197, 253, 0.18)",
   borderRadius: "12px",
   padding: "12px",
   backgroundImage: "none",
@@ -87,23 +87,30 @@ const StudioTabs = styled(Tabs)({
 
 const fieldSx = {
   "& .MuiOutlinedInput-root": {
-    bgcolor: "#0c1322",
-    color: "#f1f5f9",
+    bgcolor: "#102544",
+    color: "#f8fafc",
     borderRadius: "8px",
     fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
     fontSize: "0.84rem",
     "& fieldset": {
-      borderColor: "rgba(148, 163, 184, 0.16)",
+      borderColor: "rgba(147, 197, 253, 0.2)",
     },
     "&:hover fieldset": {
-      borderColor: "rgba(96, 165, 250, 0.45)",
+      borderColor: "rgba(96, 165, 250, 0.5)",
     },
     "&.Mui-focused fieldset": {
       borderColor: "#2979ff",
     },
   },
   "& .MuiInputLabel-root": {
-    color: "#94a3b8",
+    color: "#b6cbe6",
+  },
+  "& .MuiInputLabel-root.MuiInputLabel-shrink": {
+    backgroundColor: "#1d3f73",
+    padding: "0 6px",
+    marginLeft: "-4px",
+    borderRadius: "4px",
+    lineHeight: 1.2,
   },
 };
 
@@ -330,8 +337,8 @@ const Settings = () => {
                   sx={{
                     p: 2.5,
                     borderRadius: "12px",
-                    bgcolor: "#18233a",
-                    border: "1px solid rgba(148, 163, 184, 0.14)",
+                    bgcolor: "#1d3f73",
+                    border: "1px solid rgba(147, 197, 253, 0.18)",
                     backgroundImage: "none",
                   }}
                 >
@@ -350,6 +357,7 @@ const Settings = () => {
                       variant="outlined"
                       size="small"
                       fullWidth
+                      InputLabelProps={{ shrink: true }}
                       onChange={(e) => {
                         dispatch(setAuthEndpoint(e.target.value));
                         services.auth.setEndpoint(e.target.value);
@@ -364,6 +372,7 @@ const Settings = () => {
                       variant="outlined"
                       size="small"
                       fullWidth
+                      InputLabelProps={{ shrink: true }}
                       onChange={(e) => {
                         dispatch(setGraphEndpoint(e.target.value));
                         services.graph.setEndpoint(e.target.value);

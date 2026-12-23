@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/DATA-DOG/go-sqlmock"
+	"github.com/duhruh/ducks/backend/pkg/models"
 )
 
 func expectTables(mock sqlmock.Sqlmock) {
@@ -77,5 +78,36 @@ func TestConnection(t *testing.T) {
 				t.Error("Connection() = nil, want a valid connection")
 			}
 		})
+	}
+}
+
+func TestOpenSQLite(t *testing.T) {
+	conn, err := OpenSQLite(":memory:")
+	if err != nil {
+		t.Fatalf("OpenSQLite() failed: %v", err)
+	}
+
+	user := models.NewUser("dev_duck", "dev@ducks.audio", nil, models.UserRole)
+	if err := conn.Create(user).Error; err != nil {
+		t.Fatalf("failed to insert user into sqlite: %v", err)
+	}
+
+	graph := models.NewGraph("Test Chain", user.UUID, nil)
+	graph.Published = true
+	if err := conn.Create(graph).Error; err != nil {
+		t.Fatalf("failed to insert graph into sqlite: %v", err)
+	}
+
+	fav := &models.Favorite{UserUUID: user.UUID, GraphUUID: graph.UUID}
+	if err := conn.Create(fav).Error; err != nil {
+		t.Fatalf("failed to insert favorite into sqlite: %v", err)
+	}
+
+	var count int64
+	if err := conn.Model(&models.Graph{}).Where("owner = ? AND published = ?", user.UUID, true).Count(&count).Error; err != nil {
+		t.Fatalf("failed to query graphs: %v", err)
+	}
+	if count != 1 {
+		t.Fatalf("expected 1 graph, got %d", count)
 	}
 }

@@ -10,6 +10,7 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//backend/pkg/models:models",
+        "@com_github_glebarez_sqlite//:go_default_library",
         "@io_gorm_driver_postgres//:go_default_library",
         "@io_gorm_gorm//:go_default_library",
     ],
@@ -19,5 +20,8 @@ go_test(
     name = "db_test",
     srcs = ["db_test.go"],
     embed = [":db"],
-    deps = ["@com_github_data_dog_go_sqlmock//:go_default_library"],
+    deps = [
+        "//backend/pkg/models:models",
+        "@com_github_data_dog_go_sqlmock//:go_default_library",
+    ],
 )

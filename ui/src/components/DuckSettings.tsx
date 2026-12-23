@@ -65,26 +65,26 @@ const getLogLineColor = (line: string): string => {
 
 const fieldSx = {
   "& .MuiOutlinedInput-root": {
-    bgcolor: "#0c1322",
-    color: "#f1f5f9",
+    bgcolor: "#102544",
+    color: "#f8fafc",
     borderRadius: "8px",
     fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
     fontSize: "0.84rem",
     "& fieldset": {
-      borderColor: "rgba(148, 163, 184, 0.16)",
+      borderColor: "rgba(147, 197, 253, 0.2)",
     },
     "&:hover fieldset": {
-      borderColor: "rgba(96, 165, 250, 0.45)",
+      borderColor: "rgba(96, 165, 250, 0.5)",
     },
     "&.Mui-focused fieldset": {
       borderColor: "#2979ff",
     },
   },
   "& .MuiInputLabel-root": {
-    color: "#94a3b8",
+    color: "#b6cbe6",
   },
   "& .MuiInputLabel-root.MuiInputLabel-shrink": {
-    backgroundColor: "#18233a",
+    backgroundColor: "#1d3f73",
     padding: "0 6px",
     marginLeft: "-4px",
     borderRadius: "4px",
@@ -179,9 +179,9 @@ const DuckSettings = ({
         sx={{
           p: 2.5,
           borderRadius: "12px",
-          background: "linear-gradient(135deg, #18233a 0%, #121b2e 100%)",
+          background: "linear-gradient(135deg, #1d3f73 0%, #16325b 100%)",
           border: `1px solid ${
-            ducks.isRunning ? alpha("#22c55e", 0.35) : "rgba(148, 163, 184, 0.14)"
+            ducks.isRunning ? alpha("#22c55e", 0.4) : "rgba(147, 197, 253, 0.18)"
           }`,
           display: "flex",
           flexWrap: "wrap",
@@ -218,8 +218,8 @@ const DuckSettings = ({
                   fontSize: "0.68rem",
                   fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
                   color: "#60a5fa",
-                  bgcolor: "#0c1322",
-                  border: "1px solid rgba(96, 165, 250, 0.25)",
+                  bgcolor: "#102544",
+                  border: "1px solid rgba(96, 165, 250, 0.28)",
                 }}
               />
             </Box>
@@ -238,7 +238,7 @@ const DuckSettings = ({
             data-testid="start-ducks-button"
             sx={{
               bgcolor: "#22c55e",
-              color: "#070b12",
+              color: "#071122",
               fontWeight: 700,
               textTransform: "none",
               borderRadius: "8px",
@@ -305,8 +305,8 @@ const DuckSettings = ({
         sx={{
           p: 2.5,
           borderRadius: "12px",
-          bgcolor: "#18233a",
-          border: "1px solid rgba(148, 163, 184, 0.14)",
+          bgcolor: "#1d3f73",
+          border: "1px solid rgba(147, 197, 253, 0.18)",
           backgroundImage: "none",
         }}
       >
@@ -415,8 +415,8 @@ const DuckSettings = ({
         elevation={0}
         sx={{
           borderRadius: "12px",
-          bgcolor: "#070b12",
-          border: "1px solid rgba(148, 163, 184, 0.16)",
+          bgcolor: "#071122",
+          border: "1px solid rgba(147, 197, 253, 0.2)",
           overflow: "hidden",
           display: "flex",
           flexDirection: "column",
@@ -430,8 +430,8 @@ const DuckSettings = ({
           sx={{
             px: 2,
             py: 1.25,
-            bgcolor: "#0c1322",
-            borderBottom: "1px solid rgba(148, 163, 184, 0.14)",
+            bgcolor: "#102544",
+            borderBottom: "1px solid rgba(147, 197, 253, 0.16)",
             display: "flex",
             flexWrap: "wrap",
             alignItems: "center",
@@ -458,8 +458,8 @@ const DuckSettings = ({
                 height: 18,
                 fontSize: "0.64rem",
                 fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
-                color: "#94a3b8",
-                bgcolor: "#18233a",
+                color: "#b6cbe6",
+                bgcolor: "#1d3f73",
               }}
             />
           </Box>
@@ -481,8 +481,8 @@ const DuckSettings = ({
                 width: 190,
                 "& .MuiOutlinedInput-root": {
                   height: 30,
-                  bgcolor: "#070b12",
-                  color: "#e2e8f0",
+                  bgcolor: "#071122",
+                  color: "#f1f5f9",
                   fontSize: "0.75rem",
                   borderRadius: "6px",
                   "& fieldset": { borderColor: "rgba(148, 163, 184, 0.16)" },

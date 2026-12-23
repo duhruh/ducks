@@ -47,6 +47,9 @@ export interface DucksApi {
   platform: {
     getPlatform: () => string;
   };
+  files?: {
+    getPathForFile: (file: File) => string;
+  };
   window: {
     close: () => void;
     minimize: () => void;
