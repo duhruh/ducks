@@ -1,0 +1,242 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { SoundboardEngine } from "./SoundboardEngine";
+import { generateSoundKey, SOUND_STOP_ALL } from "../components/soundboard/utils";
+import type { KeyBinding, SoundItem } from "../types/models";
+
+interface MockAudioInstance {
+  src: string;
+  preload: string;
+  volume: number;
+  currentTime: number;
+  duration: number;
+  paused: boolean;
+  play: ReturnType<typeof vi.fn>;
+  pause: ReturnType<typeof vi.fn>;
+  setSinkId: ReturnType<typeof vi.fn>;
+  addEventListener: ReturnType<typeof vi.fn>;
+  removeEventListener: ReturnType<typeof vi.fn>;
+  emit: (event: string) => void;
+}
+
+function createMockAudioFactory() {
+  const created: MockAudioInstance[] = [];
+
+  const factory = (src: string) => {
+    const handlers = new Map<string, Set<() => void>>();
+    const instance: MockAudioInstance = {
+      src,
+      preload: "",
+      volume: 1,
+      currentTime: 0,
+      duration: 10,
+      paused: true,
+      play: vi.fn(() => {
+        instance.paused = false;
+        instance.emit("play");
+        return Promise.resolve();
+      }),
+      pause: vi.fn(() => {
+        instance.paused = true;
+        instance.emit("pause");
+      }),
+      setSinkId: vi.fn(() => Promise.resolve()),
+      addEventListener: vi.fn((name: string, fn: () => void) => {
+        if (!handlers.has(name)) {
+          handlers.set(name, new Set());
+        }
+        handlers.get(name)!.add(fn);
+      }),
+      removeEventListener: vi.fn((name: string, fn: () => void) => {
+        handlers.get(name)?.delete(fn);
+      }),
+      emit: (name: string) => {
+        handlers.get(name)?.forEach((fn) => fn());
+      },
+    };
+    created.push(instance);
+    return instance as unknown as HTMLAudioElement;
+  };
+
+  return { factory, created };
+}
+
+const sampleSound = (uuid: string, volume = 0.5): SoundItem => ({
+  uuid,
+  path: `C:\\audio\\${uuid}.wav`,
+  volume,
+});
+
+describe("SoundboardEngine", () => {
+  let mockFactory: ReturnType<typeof createMockAudioFactory>;
+  let engine: SoundboardEngine;
+
+  beforeEach(() => {
+    mockFactory = createMockAudioFactory();
+    engine = new SoundboardEngine(mockFactory.factory);
+  });
+
+  it("syncs sounds and cleans up removed items", () => {
+    const s1 = sampleSound("kick", 0.7);
+    const s2 = sampleSound("snare", 0.4);
+    engine.syncSounds([s1, s2]);
+    expect(mockFactory.created).toHaveLength(2);
+    expect(mockFactory.created[0].volume).toBe(0.7);
+    expect(mockFactory.created[1].volume).toBe(0.4);
+
+    engine.syncSounds([s2]);
+    expect(mockFactory.created[0].pause).toHaveBeenCalledTimes(1);
+    expect(mockFactory.created[0].removeEventListener).toHaveBeenCalled();
+  });
+
+  it("plays, tracks progress, and stops sounds with subscriber notifications", () => {
+    const s1 = sampleSound("airhorn", 0.8);
+    const listener = vi.fn();
+    const unsub = engine.subscribe(listener);
+
+    const initialSnap = engine.getSnapshot();
+    expect(engine.getSnapshot()).toBe(initialSnap);
+
+    engine.play(s1);
+    const audio = mockFactory.created[0];
+    expect(audio.currentTime).toBe(0);
+    expect(audio.volume).toBe(0.8);
+    expect(audio.play).toHaveBeenCalledTimes(1);
+    expect(engine.getSnapshot().playingIds.has("airhorn")).toBe(true);
+    expect(engine.getSnapshot()).not.toBe(initialSnap);
+    expect(listener).toHaveBeenCalled();
+
+    audio.currentTime = 2.5;
+    audio.duration = 10;
+    audio.emit("timeupdate");
+    expect(engine.getSnapshot().progressById.get("airhorn")).toBeCloseTo(0.25);
+
+    engine.stop("airhorn");
+    expect(audio.pause).toHaveBeenCalled();
+    expect(audio.currentTime).toBe(0);
+    expect(engine.getSnapshot().playingIds.has("airhorn")).toBe(false);
+    expect(engine.getSnapshot().progressById.has("airhorn")).toBe(false);
+
+    unsub();
+  });
+
+  it("clamps volume between 0 and 1", () => {
+    const s1 = sampleSound("hat", 0.5);
+    engine.syncSounds([s1]);
+    engine.setVolume("hat", 1.5);
+    expect(mockFactory.created[0].volume).toBe(1);
+    engine.setVolume("hat", -0.2);
+    expect(mockFactory.created[0].volume).toBe(0);
+  });
+
+  it("stops all playing sounds at once", () => {
+    const s1 = sampleSound("one");
+    const s2 = sampleSound("two");
+    engine.play(s1);
+    engine.play(s2);
+    expect(engine.getSnapshot().playingIds.size).toBe(2);
+
+    engine.stopAll();
+    expect(engine.getSnapshot().playingIds.size).toBe(0);
+    expect(mockFactory.created[0].pause).toHaveBeenCalled();
+    expect(mockFactory.created[1].pause).toHaveBeenCalled();
+  });
+
+  it("safely applies output device via setSinkId", () => {
+    const s1 = sampleSound("voice");
+    engine.syncSounds([s1]);
+    engine.setOutputDevice("device-123");
+    expect(mockFactory.created[0].setSinkId).toHaveBeenCalledWith("device-123");
+
+    const s2 = sampleSound("late");
+    engine.syncSounds([s1, s2]);
+    expect(mockFactory.created[1].setSinkId).toHaveBeenCalledWith("device-123");
+  });
+
+  it("clears playing state when audio ends naturally", () => {
+    const s1 = sampleSound("chime");
+    engine.play(s1);
+    expect(engine.getSnapshot().playingIds.has("chime")).toBe(true);
+
+    mockFactory.created[0].emit("ended");
+    expect(engine.getSnapshot().playingIds.has("chime")).toBe(false);
+    expect(engine.getSnapshot().progressById.has("chime")).toBe(false);
+  });
+
+  it("dispatches centralized keyboard hotkeys and ignores editable inputs", () => {
+    const s1 = sampleSound("boom");
+    const keyMap: Record<string, KeyBinding> = {
+      [generateSoundKey("boom")]: {
+        name: generateSoundKey("boom"),
+        sequence: "q",
+        events: [
+          {
+            key: "q",
+            code: "KeyQ",
+            altKey: false,
+            charCode: 0,
+            ctrlKey: false,
+            keyCode: 81,
+            metaKey: false,
+            shiftKey: false,
+            which: 81,
+          },
+        ],
+      },
+      [SOUND_STOP_ALL]: {
+        name: SOUND_STOP_ALL,
+        sequence: "s",
+        events: [
+          {
+            key: "s",
+            code: "KeyS",
+            altKey: false,
+            charCode: 0,
+            ctrlKey: false,
+            keyCode: 83,
+            metaKey: false,
+            shiftKey: false,
+            which: 83,
+          },
+        ],
+      },
+    };
+
+    const detach = engine.attachKeyListener(
+      () => keyMap,
+      () => [s1]
+    );
+
+    // Typing inside an input should not trigger playback.
+    const input = document.createElement("input");
+    document.body.appendChild(input);
+    input.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "q", code: "KeyQ", bubbles: true })
+    );
+    expect(mockFactory.created).toHaveLength(0);
+    input.remove();
+
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "q", code: "KeyQ", bubbles: true })
+    );
+    expect(engine.getSnapshot().playingIds.has("boom")).toBe(true);
+
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "s", code: "KeyS", bubbles: true })
+    );
+    expect(engine.getSnapshot().playingIds.size).toBe(0);
+
+    detach();
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "q", code: "KeyQ", bubbles: true })
+    );
+    expect(engine.getSnapshot().playingIds.size).toBe(0);
+  });
+
+  it("disposes cleanly", () => {
+    const s1 = sampleSound("bye");
+    engine.play(s1);
+    engine.dispose();
+    expect(engine.getSnapshot().playingIds.size).toBe(0);
+    expect(mockFactory.created[0].removeEventListener).toHaveBeenCalled();
+  });
+});

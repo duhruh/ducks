@@ -1,5 +1,4 @@
-#ifndef DUCK_GRPC_SPECTRUM_ANALYSER_STREAMER_H
-#define DUCK_GRPC_SPECTRUM_ANALYSER_STREAMER_H
+#pragma once
 
 #include <grpcpp/grpcpp.h>
 
@@ -8,7 +7,7 @@
 
 namespace ducks
 {
-    class GrpcSpectrumAnalyserStreamer : public GrpcAudioStreamer
+    class GrpcSpectrumAnalyserStreamer final : public GrpcAudioStreamer
     {
     private:
         grpc::ServerWriter<audio::proto::v1::audio::SpectrumAnalyserResponse> *writer;
@@ -20,5 +19,3 @@ namespace ducks
         void streamAudio(float *buffer) override;
     };
 } // namespace ducks
-
-#endif

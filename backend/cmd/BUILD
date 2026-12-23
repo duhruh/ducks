@@ -18,9 +18,3 @@ go_binary(
         "@com_github_sirupsen_logrus//:go_default_library",
     ],
 )
-
-# go_binary(
-#     name = "cmd",
-#     embed = [":cmd_lib"],
-#     visibility = ["//visibility:public"],
-# )

@@ -1,7 +1,5 @@
 #include "plugin_window.h"
 
-#include "spdlog/spdlog.h"
-
 namespace ducks
 {
     void EditSession::pushUpdate(audio::proto::v1::audio::EditPluginResponse response)

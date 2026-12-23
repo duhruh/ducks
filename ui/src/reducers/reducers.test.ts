@@ -3,11 +3,13 @@ import { describe, expect, it, vi } from "vitest";
 import rootReducer from "./index";
 import {
   continueOffline,
+  enterDemoMode,
   logoutUser,
   setAuthIsUpdatingToken,
   setAuthUserToken,
 } from "./auth";
-import { createAndEnable } from "./dashboard";
+import { createAndEnable, deleteSavedGraph } from "./dashboard";
+import { toggleFavoriteUuid } from "./search";
 import { dismissGraphMessage, addGraphMessage, updateOwnedGraph } from "./graph";
 import { updatePlugin } from "./plugins";
 import { addDucksLog, clearDucksLogs } from "./settings";
@@ -48,7 +50,51 @@ describe("Redux Toolkit reducers", () => {
     store.dispatch(continueOffline());
     store.dispatch(setAuthUserToken("jwt-token"));
     expect(store.getState().auth.isOffline).toBe(false);
+    expect(store.getState().auth.isDemo).toBe(false);
     expect(store.getState().auth.isLoggedIn).toBe(true);
+  });
+
+  it("supports enterDemoMode, hydrates dashboard and search, and resets on logout", () => {
+    const store = configureStore({ reducer: rootReducer });
+    expect(store.getState().auth.isDemo).toBe(false);
+
+    store.dispatch(enterDemoMode());
+    expect(store.getState().auth.isDemo).toBe(true);
+    expect(store.getState().auth.isOffline).toBe(true);
+    expect(store.getState().auth.isLoggedIn).toBe(true);
+    expect(store.getState().auth.user.username).toBe("DJ Quack");
+    expect(store.getState().dashboard.graphs).toHaveLength(4);
+    expect(store.getState().dashboard.currentlyRunning).toBe("Podcast Vocal Chain");
+    expect(store.getState().search.graphs).toHaveLength(6);
+    expect(store.getState().search.favoriteUuids.length).toBeGreaterThan(0);
+
+    // Deleting the running graph clears currentlyRunning
+    store.dispatch(deleteSavedGraph("Podcast Vocal Chain"));
+    expect(store.getState().dashboard.graphs).toHaveLength(3);
+    expect(store.getState().dashboard.currentlyRunning).toBe("");
+
+    // Toggling favorite updates favoriteUuids
+    const targetUuid = store.getState().search.graphs[1].uuid!;
+    store.dispatch(toggleFavoriteUuid(targetUuid));
+    expect(store.getState().search.favoriteUuids).toContain(targetUuid);
+    store.dispatch(toggleFavoriteUuid(targetUuid));
+    expect(store.getState().search.favoriteUuids).not.toContain(targetUuid);
+
+    // Switching to offline resets isDemo
+    store.dispatch(continueOffline());
+    expect(store.getState().auth.isDemo).toBe(false);
+    expect(store.getState().auth.isOffline).toBe(true);
+
+    // Logging out resets auth, dashboard, and search
+    store.dispatch(enterDemoMode());
+    store.dispatch(logoutUser());
+    expect(store.getState().auth.isDemo).toBe(false);
+    expect(store.getState().auth.isOffline).toBe(false);
+    expect(store.getState().auth.isLoggedIn).toBe(false);
+    expect(store.getState().dashboard.graphs).toHaveLength(0);
+    expect(store.getState().dashboard.currentlyRunning).toBe("");
+    expect(store.getState().search.graphs).toHaveLength(0);
+    expect(store.getState().search.favoriteUuids).toHaveLength(0);
   });
 
   it("runs createAndEnable sequentially (CreateGraph before EnableGraph)", async () => {

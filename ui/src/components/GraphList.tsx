@@ -1,79 +1,216 @@
-import DeviceHubIcon from "@mui/icons-material/DeviceHub";
-import StarBorderIcon from "@mui/icons-material/StarBorder";
-import WorkspacesIcon from "@mui/icons-material/Workspaces";
+import DeviceHubRoundedIcon from "@mui/icons-material/DeviceHubRounded";
+import OpenInNewRoundedIcon from "@mui/icons-material/OpenInNewRounded";
+import PersonRoundedIcon from "@mui/icons-material/PersonRounded";
+import StarBorderRoundedIcon from "@mui/icons-material/StarBorderRounded";
+import StarRoundedIcon from "@mui/icons-material/StarRounded";
+import WorkspacesRoundedIcon from "@mui/icons-material/WorkspacesRounded";
 import {
   Box,
-  ButtonGroup,
+  Button,
   Chip,
-  List,
-  ListItem,
+  IconButton,
   Paper,
   Tooltip,
   Typography,
 } from "@mui/material";
-import { styled } from "@mui/material/styles";
+import { DEMO_COMMUNITY_META } from "../data/demoData";
+import { DECK_COLORS } from "../theme";
 import type { OwnedGraph } from "../types/models";
-import ButtonGroupIconButton from "./ButtonGroupIconButton";
-
-const Subtitle = styled(Typography)(({ theme }) => ({
-  color: theme.palette.grey[500],
-}));
 
 export interface GraphListProps {
   graphs: OwnedGraph[];
+  favoriteUuids?: string[];
   onFavorite?: (graph: OwnedGraph) => void;
+  onLoadInEditor?: (graph: OwnedGraph) => void;
 }
 
-const GraphList = ({ graphs, onFavorite }: GraphListProps) => {
+const GraphList = ({
+  graphs,
+  favoriteUuids = [],
+  onFavorite,
+  onLoadInEditor,
+}: GraphListProps) => {
   return (
-    <List>
-      {graphs.map((graph, i) => (
-        <ListItem key={graph.uuid ?? i}>
+    <Box
+      sx={{
+        display: "grid",
+        gridTemplateColumns: {
+          xs: "1fr",
+          md: "repeat(2, minmax(0, 1fr))",
+        },
+        gap: 2,
+      }}
+    >
+      {graphs.map((graph, i) => {
+        const uuid = graph.uuid ?? "";
+        const isFav = uuid !== "" && favoriteUuids.includes(uuid);
+        const meta = uuid ? DEMO_COMMUNITY_META[uuid] : undefined;
+        const pluginNames = (graph.graph?.nodes ?? [])
+          .filter((n) => n.instance?.name)
+          .map((n) => n.instance!.name)
+          .slice(0, 3);
+
+        return (
           <Paper
+            key={graph.uuid ?? i}
             sx={{
-              padding: "10px",
+              p: 2.25,
+              borderRadius: "14px",
               display: "flex",
-              flexDirection: "row",
-              flexGrow: 1,
-              minHeight: "100px",
-              alignItems: "center",
+              flexDirection: "column",
+              gap: 1.25,
+              backgroundColor: DECK_COLORS.panel,
+              border: `1px solid ${DECK_COLORS.border}`,
+              transition: "border-color 0.2s ease, transform 0.15s ease",
+              "&:hover": {
+                borderColor: "rgba(96, 165, 250, 0.38)",
+              },
             }}
           >
-            <Box sx={{ flexGrow: 1 }}>
-              <Typography variant="h5">{graph.name || graph.graph?.id}</Typography>
-              {graph.owner && (
-                <Subtitle variant="subtitle2">by {graph.owner}</Subtitle>
-              )}
-              <Box sx={{ display: "flex", gap: 1, mt: 1 }}>
-                <Tooltip title="Nodes">
+            <Box
+              sx={{
+                display: "flex",
+                alignItems: "flex-start",
+                justifyContent: "space-between",
+                gap: 1,
+              }}
+            >
+              <Box sx={{ minWidth: 0 }}>
+                <Typography variant="h6" noWrap sx={{ color: "#f8fafc" }}>
+                  {graph.name || graph.graph?.id}
+                </Typography>
+                {graph.owner && (
                   <Chip
-                    avatar={<WorkspacesIcon />}
-                    label={graph.graph?.nodes?.length ?? 0}
-                    variant="outlined"
+                    size="small"
+                    icon={
+                      <PersonRoundedIcon sx={{ fontSize: "13px !important" }} />
+                    }
+                    label={`by ${graph.owner}`}
+                    sx={{
+                      mt: 0.6,
+                      height: "20px",
+                      fontSize: "0.66rem",
+                      backgroundColor: "rgba(148, 163, 184, 0.1)",
+                      color: "#94a3b8",
+                    }}
                   />
-                </Tooltip>
-                <Tooltip title="Connections">
-                  <Chip
-                    avatar={<DeviceHubIcon />}
-                    label={graph.graph?.connections?.length ?? 0}
-                    variant="outlined"
-                  />
-                </Tooltip>
+                )}
               </Box>
+              <Tooltip title={isFav ? "Remove Favorite" : "Favorite"}>
+                <IconButton
+                  aria-label="favorite"
+                  size="small"
+                  onClick={() => onFavorite?.(graph)}
+                  sx={{
+                    color: isFav ? DECK_COLORS.yellow : "#64748b",
+                    "&:hover": {
+                      color: DECK_COLORS.yellowLight,
+                      backgroundColor: "rgba(255, 212, 59, 0.12)",
+                    },
+                  }}
+                >
+                  {isFav ? <StarRoundedIcon /> : <StarBorderRoundedIcon />}
+                </IconButton>
+              </Tooltip>
             </Box>
-            <ButtonGroup>
-              <ButtonGroupIconButton
-                aria-label="favorite"
-                title="Favorite"
-                onClick={() => onFavorite?.(graph)}
+
+            {meta?.description && (
+              <Typography
+                variant="body2"
+                sx={{ color: "#94a3b8", lineHeight: 1.5 }}
               >
-                <StarBorderIcon />
-              </ButtonGroupIconButton>
-            </ButtonGroup>
+                {meta.description}
+              </Typography>
+            )}
+
+            <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.75 }}>
+              <Tooltip title="Nodes">
+                <Chip
+                  size="small"
+                  icon={
+                    <WorkspacesRoundedIcon sx={{ fontSize: "14px !important" }} />
+                  }
+                  label={graph.graph?.nodes?.length ?? 0}
+                  variant="outlined"
+                  sx={{ height: "23px", fontSize: "0.68rem" }}
+                />
+              </Tooltip>
+              <Tooltip title="Connections">
+                <Chip
+                  size="small"
+                  icon={
+                    <DeviceHubRoundedIcon sx={{ fontSize: "14px !important" }} />
+                  }
+                  label={graph.graph?.connections?.length ?? 0}
+                  variant="outlined"
+                  sx={{ height: "23px", fontSize: "0.68rem" }}
+                />
+              </Tooltip>
+              {meta?.tags.map((tag) => (
+                <Chip
+                  key={tag}
+                  size="small"
+                  label={tag}
+                  sx={{
+                    height: "23px",
+                    fontSize: "0.66rem",
+                    backgroundColor: "rgba(255, 212, 59, 0.1)",
+                    color: DECK_COLORS.yellowLight,
+                    border: "1px solid rgba(255, 212, 59, 0.25)",
+                  }}
+                />
+              ))}
+            </Box>
+
+            {pluginNames.length > 0 && (
+              <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.6 }}>
+                {pluginNames.map((name, idx) => (
+                  <Chip
+                    key={`${name}-${idx}`}
+                    size="small"
+                    label={name}
+                    sx={{
+                      height: "21px",
+                      fontSize: "0.65rem",
+                      backgroundColor: "rgba(41, 121, 255, 0.12)",
+                      color: "#93c5fd",
+                      border: "1px solid rgba(96, 165, 250, 0.2)",
+                    }}
+                  />
+                ))}
+              </Box>
+            )}
+
+            <Box
+              sx={{
+                mt: "auto",
+                pt: 1.25,
+                borderTop: `1px solid ${DECK_COLORS.border}`,
+                display: "flex",
+                justifyContent: "flex-end",
+              }}
+            >
+              <Button
+                size="small"
+                variant="outlined"
+                startIcon={<OpenInNewRoundedIcon sx={{ fontSize: 16 }} />}
+                onClick={() => onLoadInEditor?.(graph)}
+                sx={{
+                  borderColor: "rgba(96, 165, 250, 0.3)",
+                  color: "#bfdbfe",
+                  "&:hover": {
+                    borderColor: DECK_COLORS.blueLight,
+                    backgroundColor: "rgba(41, 121, 255, 0.14)",
+                  },
+                }}
+              >
+                Load in Editor
+              </Button>
+            </Box>
           </Paper>
-        </ListItem>
-      ))}
-    </List>
+        );
+      })}
+    </Box>
   );
 };
 

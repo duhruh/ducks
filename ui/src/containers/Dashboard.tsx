@@ -1,103 +1,122 @@
-import DeviceHubIcon from "@mui/icons-material/DeviceHub";
-import WorkspacesIcon from "@mui/icons-material/Workspaces";
+import AddRoundedIcon from "@mui/icons-material/AddRounded";
+import DeleteOutlineRoundedIcon from "@mui/icons-material/DeleteOutlineRounded";
+import DeviceHubRoundedIcon from "@mui/icons-material/DeviceHubRounded";
+import OpenInNewRoundedIcon from "@mui/icons-material/OpenInNewRounded";
+import RefreshRoundedIcon from "@mui/icons-material/RefreshRounded";
+import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
+import VolumeOffRoundedIcon from "@mui/icons-material/VolumeOffRounded";
+import VolumeUpRoundedIcon from "@mui/icons-material/VolumeUpRounded";
+import WorkspacesRoundedIcon from "@mui/icons-material/WorkspacesRounded";
 import {
   Box,
   Button,
-  ButtonGroup,
   Chip,
-  Container,
-  List,
-  ListItem,
+  IconButton,
+  InputAdornment,
   Paper,
   Slider,
   Switch,
+  TextField,
   Tooltip,
   Typography,
-  type TooltipProps,
 } from "@mui/material";
 import { alpha, styled } from "@mui/material/styles";
+import { useMemo, useState } from "react";
 import { shallowEqual, useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import { protoToGraph } from "../components/graph/types";
 import SpectrumAnalyzer from "../components/SpectrumAnalyzer";
 import {
   createAndEnable,
+  deleteSavedGraph,
   fetchGraphs,
+  setCurrentlyRunningGraph,
   stopGraph,
 } from "../reducers/dashboard";
 import { setMasterGain } from "../reducers/ducks";
-import { setEditGraph } from "../reducers/graph";
+import { newGraph, setEditGraph } from "../reducers/graph";
 import { services } from "../store";
 import {
+  selectAuth,
   selectDashboard,
   selectDucks,
   useAppDispatch,
 } from "../store/hooks";
+import { DECK_COLORS } from "../theme";
 import type { AudioGraphProto } from "../types/models";
 
-function ButtonGroupTooltip(
-  props: TooltipProps & { disableElevation?: boolean; fullWidth?: boolean; variant?: string }
-) {
-  const { disableElevation: _d, fullWidth: _f, variant: _v, ...tooltipProps } = props;
-  void _d;
-  void _f;
-  void _v;
-  return <Tooltip {...tooltipProps} />;
-}
-
-const StyledSwitch = styled(Switch)(({ theme }) => ({
+const StyledSwitch = styled(Switch)({
   "& .MuiSwitch-switchBase.Mui-checked": {
-    color: theme.palette.success.dark,
+    color: DECK_COLORS.ledGreen,
     "&:hover": {
-      backgroundColor: alpha(
-        theme.palette.success.dark,
-        theme.palette.action.hoverOpacity
-      ),
+      backgroundColor: alpha(DECK_COLORS.ledGreen, 0.14),
     },
   },
   "& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track": {
-    backgroundColor: theme.palette.success.dark,
+    backgroundColor: DECK_COLORS.green,
+    opacity: 0.75,
   },
-}));
-
-const StyledDashboard = styled(Container)({
-  display: "flex",
-  flexDirection: "column",
-  paddingTop: "16px",
-  paddingBottom: "16px",
-  height: "100%",
 });
 
-const StyledList = styled(List)({
-  flexGrow: 1,
-});
+const DB_TICKS = ["0 dB", "-6", "-12", "-24", "-inf"];
 
-const StyledBottom = styled(Box)({
-  display: "flex",
-  flexDirection: "row",
-  flexGrow: 1,
-  gap: "16px",
-  marginTop: "16px",
-});
+function sliderPercentToDbLabel(pct: number, muted: boolean): string {
+  if (muted || pct <= 0) return "-inf";
+  const db = 20 * Math.log10(pct / 100);
+  if (db >= -0.05) return "0.0 dB";
+  return `${db.toFixed(1)} dB`;
+}
 
 const Dashboard = () => {
+  const auth = useSelector(selectAuth, shallowEqual);
   const ducks = useSelector(selectDucks, shallowEqual);
   const dashboard = useSelector(selectDashboard, shallowEqual);
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
 
+  const [filterQuery, setFilterQuery] = useState("");
+  const [gainPercent, setGainPercent] = useState<number>(75);
+  const [muted, setMuted] = useState<boolean>(false);
+  const [lastGainBeforeMute, setLastGainBeforeMute] = useState<number>(75);
+
+  const canControlDecks = ducks.isRunning || auth.isDemo;
+  const isGainEnabled =
+    (ducks.isRunning && dashboard.currentlyRunning !== "") || auth.isDemo;
+
+  const filteredGraphs = useMemo(() => {
+    const q = filterQuery.trim().toLowerCase();
+    if (!q) return dashboard.graphs;
+    return dashboard.graphs.filter((graph) => {
+      if ((graph.id ?? "").toLowerCase().includes(q)) return true;
+      return (graph.nodes ?? []).some((n) =>
+        (n.instance?.name ?? "").toLowerCase().includes(q)
+      );
+    });
+  }, [dashboard.graphs, filterQuery]);
+
   const handleListGraphs = () => {
+    if (auth.isDemo && !ducks.isRunning) {
+      return;
+    }
     void dispatch(fetchGraphs());
   };
 
-  const isGraphRunning = (graph: AudioGraphProto) =>
-    graph.id === dashboard.currentlyRunning;
+  const handleNewGraph = () => {
+    void dispatch(newGraph());
+    navigate("/graph");
+  };
 
-  const isRunningAndGraphSelected = () =>
-    ducks.isRunning && dashboard.currentlyRunning !== "";
+  const isGraphRunning = (graph: AudioGraphProto) =>
+    graph.id === dashboard.currentlyRunning && graph.id !== "";
 
   const toggleRun = (graph: AudioGraphProto) => {
-    if (!ducks.isRunning) {
+    if (!canControlDecks) {
+      return;
+    }
+    if (auth.isDemo && !ducks.isRunning) {
+      dispatch(
+        setCurrentlyRunningGraph(isGraphRunning(graph) ? "" : graph.id)
+      );
       return;
     }
     if (isGraphRunning(graph)) {
@@ -112,96 +131,579 @@ const Dashboard = () => {
     navigate("/graph");
   };
 
-  const onGainChanged = (_e: unknown, value: number | number[]) => {
-    if (!isRunningAndGraphSelected()) {
-      return;
-    }
-    const numeric = Array.isArray(value) ? value[0] : value;
+  const commitGain = (numeric: number) => {
+    if (!isGainEnabled) return;
+    if (auth.isDemo && !ducks.isRunning) return;
     const floatVal = numeric === 0 ? 0 : numeric / 100;
     void dispatch(setMasterGain(floatVal));
   };
 
+  const onGainChange = (_e: unknown, value: number | number[]) => {
+    const numeric = Array.isArray(value) ? value[0] : value;
+    setGainPercent(numeric);
+    if (numeric > 0 && muted) {
+      setMuted(false);
+    }
+  };
+
+  const onGainChanged = (_e: unknown, value: number | number[]) => {
+    const numeric = Array.isArray(value) ? value[0] : value;
+    setGainPercent(numeric);
+    setMuted(numeric === 0);
+    commitGain(numeric);
+  };
+
+  const toggleMute = () => {
+    if (!isGainEnabled) return;
+    if (muted) {
+      const restore = lastGainBeforeMute > 0 ? lastGainBeforeMute : 75;
+      setMuted(false);
+      setGainPercent(restore);
+      commitGain(restore);
+    } else {
+      setLastGainBeforeMute(gainPercent > 0 ? gainPercent : 75);
+      setMuted(true);
+      setGainPercent(0);
+      commitGain(0);
+    }
+  };
+
+  const displayDb = sliderPercentToDbLabel(gainPercent, muted);
+
   return (
-    <StyledDashboard>
+    <Box
+      sx={{
+        display: "flex",
+        flexDirection: "column",
+        gap: 2,
+        px: { xs: 2, md: 3 },
+        py: { xs: 1.5, md: 2 },
+        minHeight: "100%",
+      }}
+    >
       <SpectrumAnalyzer
         audio={services.audio}
         isRunning={ducks.isRunning}
+        isDemo={auth.isDemo}
         currentAudioDevice={ducks.currentAudioDevice}
         debug={ducks.debug}
       />
-      <Box sx={{ mt: 2 }}>
-        <Button data-testid="list-graphs" onClick={handleListGraphs}>
-          List Graphs
-        </Button>
-      </Box>
-      <StyledBottom>
-        <StyledList>
-          {dashboard.graphs.map((graph, i) => (
-            <ListItem key={graph.id || i} disablePadding sx={{ mb: 1 }}>
-              <Paper
+
+      <Box
+        sx={{
+          display: "flex",
+          flexDirection: "row",
+          gap: 2,
+          alignItems: "stretch",
+          flexGrow: 1,
+          minHeight: 0,
+        }}
+      >
+        <Box
+          sx={{
+            flexGrow: 1,
+            minWidth: 0,
+            display: "flex",
+            flexDirection: "column",
+            gap: 1.5,
+          }}
+        >
+          <Box
+            sx={{
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 1.5,
+            }}
+          >
+            <Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
+              <Box>
+                <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                  <Typography variant="h5" sx={{ color: "#f8fafc" }}>
+                    Audio Decks
+                  </Typography>
+                  {auth.isDemo && (
+                    <Chip
+                      size="small"
+                      label="Demo Mode"
+                      sx={{
+                        height: "22px",
+                        fontSize: "0.68rem",
+                        fontWeight: 700,
+                        backgroundColor: "rgba(255, 212, 59, 0.14)",
+                        color: DECK_COLORS.yellowLight,
+                        border: "1px solid rgba(255, 212, 59, 0.35)",
+                      }}
+                    />
+                  )}
+                </Box>
+                <Typography variant="caption" color="text.secondary">
+                  {dashboard.graphs.length}{" "}
+                  {dashboard.graphs.length === 1 ? "chain" : "chains"} saved
+                </Typography>
+              </Box>
+            </Box>
+
+            <Box
+              sx={{
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                gap: 1,
+              }}
+            >
+              <TextField
+                size="small"
+                placeholder="Filter chains..."
+                value={filterQuery}
+                onChange={(e) => setFilterQuery(e.target.value)}
+                InputProps={{
+                  startAdornment: (
+                    <InputAdornment position="start">
+                      <SearchRoundedIcon sx={{ fontSize: 18, color: "#64748b" }} />
+                    </InputAdornment>
+                  ),
+                }}
+                sx={{ width: { xs: "100%", sm: "200px" } }}
+              />
+              <Button
+                data-testid="list-graphs"
+                variant="outlined"
+                size="small"
+                startIcon={<RefreshRoundedIcon />}
+                onClick={handleListGraphs}
+                sx={{ height: "38px" }}
+              >
+                List Graphs
+              </Button>
+              <Button
+                variant="contained"
+                size="small"
+                startIcon={<AddRoundedIcon />}
+                onClick={handleNewGraph}
+                sx={{ height: "38px" }}
+              >
+                New Graph
+              </Button>
+            </Box>
+          </Box>
+
+          {filteredGraphs.length === 0 ? (
+            <Paper
+              sx={{
+                p: 5,
+                textAlign: "center",
+                borderRadius: "14px",
+                border: `1px dashed ${DECK_COLORS.borderStrong}`,
+                backgroundColor: "rgba(24, 35, 58, 0.5)",
+              }}
+            >
+              <Typography variant="h6" sx={{ mb: 0.5, color: "#e2e8f0" }}>
+                {dashboard.graphs.length === 0
+                  ? "No audio chains yet"
+                  : "No matching chains"}
+              </Typography>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                {dashboard.graphs.length === 0
+                  ? "Create your first modular routing chain or refresh from the audio engine."
+                  : "Try clearing your search filter."}
+              </Typography>
+              {dashboard.graphs.length === 0 && (
+                <Button
+                  variant="contained"
+                  startIcon={<AddRoundedIcon />}
+                  onClick={handleNewGraph}
+                >
+                  Create New Graph
+                </Button>
+              )}
+            </Paper>
+          ) : (
+            <Box
+              sx={{
+                display: "grid",
+                gridTemplateColumns: {
+                  xs: "1fr",
+                  lg: "repeat(2, minmax(0, 1fr))",
+                },
+                gap: 2,
+              }}
+            >
+              {filteredGraphs.map((graph, i) => {
+                const running = isGraphRunning(graph);
+                const pluginNames = (graph.nodes ?? [])
+                  .filter((n) => n.instance?.name)
+                  .map((n) => n.instance!.name);
+                const visiblePlugins = pluginNames.slice(0, 3);
+                const extraCount = pluginNames.length - visiblePlugins.length;
+
+                return (
+                  <Paper
+                    key={graph.id || i}
+                    sx={{
+                      p: 1.75,
+                      borderRadius: "14px",
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: 1.1,
+                      backgroundColor: running ? "#1b2842" : DECK_COLORS.panel,
+                      border: running
+                        ? "1px solid rgba(34, 197, 94, 0.5)"
+                        : `1px solid ${DECK_COLORS.border}`,
+                      boxShadow: running
+                        ? "0 0 0 1px rgba(34, 197, 94, 0.18), 0 8px 24px rgba(0, 0, 0, 0.3)"
+                        : "none",
+                      transition:
+                        "border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease",
+                      "&:hover": {
+                        borderColor: running
+                          ? "rgba(34, 197, 94, 0.72)"
+                          : "rgba(96, 165, 250, 0.38)",
+                      },
+                    }}
+                  >
+                    <Box
+                      sx={{
+                        display: "flex",
+                        alignItems: "flex-start",
+                        justifyContent: "space-between",
+                        gap: 1,
+                      }}
+                    >
+                      <Box sx={{ minWidth: 0 }}>
+                        <Chip
+                          size="small"
+                          label={running ? "LIVE" : "READY"}
+                          icon={
+                            <Box
+                              sx={{
+                                width: "6px",
+                                height: "6px",
+                                borderRadius: "50%",
+                                ml: "8px !important",
+                                backgroundColor: running
+                                  ? DECK_COLORS.ledGreen
+                                  : "#64748b",
+                                boxShadow: running
+                                  ? "0 0 8px rgba(0, 230, 57, 0.9)"
+                                  : "none",
+                              }}
+                            />
+                          }
+                          sx={{
+                            height: "20px",
+                            mb: 0.75,
+                            fontSize: "0.62rem",
+                            fontWeight: 800,
+                            letterSpacing: "0.08em",
+                            backgroundColor: running
+                              ? "rgba(34, 197, 94, 0.14)"
+                              : "rgba(100, 116, 139, 0.14)",
+                            color: running ? DECK_COLORS.ledGreen : "#94a3b8",
+                            border: running
+                              ? "1px solid rgba(34, 197, 94, 0.35)"
+                              : "1px solid rgba(148, 163, 184, 0.18)",
+                          }}
+                        />
+                        <Typography
+                          variant="h6"
+                          noWrap
+                          sx={{ color: "#f8fafc", fontWeight: 700 }}
+                        >
+                          {graph.id}
+                        </Typography>
+                      </Box>
+
+                      <Tooltip title={running ? "Stop Chain" : "Activate Chain"}>
+                        <span>
+                          <StyledSwitch
+                            disabled={!canControlDecks}
+                            data-testid={`toggle-run-${i}`}
+                            checked={running}
+                            onChange={() => toggleRun(graph)}
+                            size="small"
+                            color="default"
+                          />
+                        </span>
+                      </Tooltip>
+                    </Box>
+
+                    <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.75 }}>
+                      <Tooltip title="Nodes">
+                        <Chip
+                          size="small"
+                          icon={
+                            <WorkspacesRoundedIcon
+                              sx={{ fontSize: "14px !important" }}
+                            />
+                          }
+                          label={`${graph.nodes?.length ?? 0} nodes`}
+                          variant="outlined"
+                          sx={{ fontSize: "0.7rem", height: "24px" }}
+                        />
+                      </Tooltip>
+                      <Tooltip title="Connections">
+                        <Chip
+                          size="small"
+                          icon={
+                            <DeviceHubRoundedIcon
+                              sx={{ fontSize: "14px !important" }}
+                            />
+                          }
+                          label={`${graph.connections?.length ?? 0} links`}
+                          variant="outlined"
+                          sx={{ fontSize: "0.7rem", height: "24px" }}
+                        />
+                      </Tooltip>
+                    </Box>
+
+                    {visiblePlugins.length > 0 && (
+                      <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.6 }}>
+                        {visiblePlugins.map((name, idx) => (
+                          <Chip
+                            key={`${name}-${idx}`}
+                            size="small"
+                            label={name}
+                            sx={{
+                              height: "21px",
+                              fontSize: "0.66rem",
+                              backgroundColor: "rgba(41, 121, 255, 0.12)",
+                              color: "#93c5fd",
+                              border: "1px solid rgba(96, 165, 250, 0.2)",
+                            }}
+                          />
+                        ))}
+                        {extraCount > 0 && (
+                          <Chip
+                            size="small"
+                            label={`+${extraCount}`}
+                            sx={{
+                              height: "21px",
+                              fontSize: "0.66rem",
+                              backgroundColor: "rgba(148, 163, 184, 0.12)",
+                              color: "#94a3b8",
+                            }}
+                          />
+                        )}
+                      </Box>
+                    )}
+
+                    <Box
+                      sx={{
+                        mt: "auto",
+                        pt: 0.75,
+                        borderTop: `1px solid ${DECK_COLORS.border}`,
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: 1,
+                      }}
+                    >
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        startIcon={<OpenInNewRoundedIcon sx={{ fontSize: 16 }} />}
+                        data-testid={`edit-graph-${i}`}
+                        onClick={() => editGraph(graph)}
+                        sx={{
+                          borderColor: "rgba(96, 165, 250, 0.3)",
+                          color: "#bfdbfe",
+                          "&:hover": {
+                            borderColor: DECK_COLORS.blueLight,
+                            backgroundColor: "rgba(41, 121, 255, 0.14)",
+                          },
+                        }}
+                      >
+                        Load in Editor
+                      </Button>
+
+                      <Tooltip title="Delete Chain">
+                        <IconButton
+                          size="small"
+                          aria-label={`Delete ${graph.id}`}
+                          onClick={() => dispatch(deleteSavedGraph(graph.id))}
+                          sx={{
+                            color: "#64748b",
+                            "&:hover": {
+                              color: DECK_COLORS.red,
+                              backgroundColor: "rgba(244, 63, 94, 0.12)",
+                            },
+                          }}
+                        >
+                          <DeleteOutlineRoundedIcon fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+                    </Box>
+                  </Paper>
+                );
+              })}
+            </Box>
+          )}
+        </Box>
+
+        {/* Master Gain Vertical Fader Strip */}
+        <Paper
+          sx={{
+            width: "96px",
+            flexShrink: 0,
+            borderRadius: "14px",
+            backgroundColor: "#0e1729",
+            border: `1px solid ${DECK_COLORS.border}`,
+            p: 1.5,
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            justifyContent: "space-between",
+            minHeight: "260px",
+          }}
+        >
+          <Typography
+            className="font-mono"
+            sx={{
+              fontSize: "0.66rem",
+              fontWeight: 800,
+              letterSpacing: "0.14em",
+              color: "#94a3b8",
+            }}
+          >
+            MASTER
+          </Typography>
+
+          <Box
+            sx={{
+              width: "100%",
+              py: 0.4,
+              borderRadius: "6px",
+              textAlign: "center",
+              backgroundColor: DECK_COLORS.oled,
+              border: "1px solid rgba(148, 163, 184, 0.14)",
+            }}
+          >
+            <Typography
+              className="font-mono"
+              sx={{
+                fontSize: "0.68rem",
+                fontWeight: 700,
+                color: muted
+                  ? DECK_COLORS.red
+                  : isGainEnabled
+                  ? DECK_COLORS.yellowLight
+                  : "#64748b",
+              }}
+            >
+              {displayDb}
+            </Typography>
+          </Box>
+
+          <Box
+            sx={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              flexGrow: 1,
+              py: 1.25,
+              gap: 0.75,
+              width: "100%",
+            }}
+          >
+            <Box
+              sx={{
+                display: "flex",
+                flexDirection: "column",
+                justifyContent: "space-between",
+                height: "100%",
+                minHeight: "120px",
+                textAlign: "right",
+              }}
+            >
+              {DB_TICKS.map((tick) => (
+                <Typography
+                  key={tick}
+                  className="font-mono"
+                  sx={{
+                    fontSize: "0.58rem",
+                    color: "#64748b",
+                    lineHeight: 1,
+                  }}
+                >
+                  {tick}
+                </Typography>
+              ))}
+            </Box>
+
+            <Slider
+              data-testid="volume-slider"
+              aria-label="Gain"
+              orientation="vertical"
+              value={muted ? 0 : gainPercent}
+              onChange={onGainChange}
+              onChangeCommitted={onGainChanged}
+              disabled={!isGainEnabled}
+              sx={{
+                height: "100%",
+                minHeight: "120px",
+                "& .MuiSlider-rail": {
+                  width: 6,
+                  opacity: 1,
+                  backgroundColor: DECK_COLORS.oled,
+                  border: "1px solid rgba(148, 163, 184, 0.18)",
+                },
+                "& .MuiSlider-track": {
+                  width: 6,
+                  border: "none",
+                  background: `linear-gradient(0deg, ${DECK_COLORS.blue} 0%, ${DECK_COLORS.blueLight} 100%)`,
+                },
+                "& .MuiSlider-thumb": {
+                  width: 24,
+                  height: 10,
+                  borderRadius: "3px",
+                  backgroundColor: muted ? DECK_COLORS.red : DECK_COLORS.yellow,
+                  border: "1px solid rgba(12, 19, 34, 0.85)",
+                  boxShadow: "0 2px 8px rgba(0, 0, 0, 0.55)",
+                  "&:hover, &.Mui-focusVisible": {
+                    boxShadow: "0 0 0 5px rgba(255, 212, 59, 0.22)",
+                  },
+                },
+              }}
+            />
+          </Box>
+
+          <Tooltip title={muted ? "Unmute Master" : "Mute Master"}>
+            <span>
+              <IconButton
+                size="small"
+                disabled={!isGainEnabled}
+                onClick={toggleMute}
+                aria-label={muted ? "Unmute" : "Mute"}
                 sx={{
-                  padding: "10px",
-                  display: "flex",
-                  flexDirection: "row",
-                  flexGrow: 1,
-                  alignItems: "center",
+                  width: "100%",
+                  borderRadius: "8px",
+                  border: `1px solid ${
+                    muted ? "rgba(244, 63, 94, 0.55)" : DECK_COLORS.borderStrong
+                  }`,
+                  backgroundColor: muted
+                    ? "rgba(244, 63, 94, 0.18)"
+                    : "rgba(148, 163, 184, 0.08)",
+                  color: muted ? DECK_COLORS.red : "#cbd5e1",
+                  "&:hover": {
+                    backgroundColor: muted
+                      ? "rgba(244, 63, 94, 0.28)"
+                      : "rgba(148, 163, 184, 0.16)",
+                  },
                 }}
               >
-                <Box sx={{ flexGrow: 1 }}>
-                  <Typography variant="h5">{graph.id}</Typography>
-                  <Box sx={{ display: "flex", gap: 1, mt: 1 }}>
-                    <Tooltip title="Nodes">
-                      <Chip
-                        avatar={<WorkspacesIcon />}
-                        label={graph.nodes?.length ?? 0}
-                        variant="outlined"
-                      />
-                    </Tooltip>
-                    <Tooltip title="Connections">
-                      <Chip
-                        avatar={<DeviceHubIcon />}
-                        label={graph.connections?.length ?? 0}
-                        variant="outlined"
-                      />
-                    </Tooltip>
-                  </Box>
-                </Box>
-                <ButtonGroup>
-                  <Button
-                    data-testid={`edit-graph-${i}`}
-                    onClick={() => editGraph(graph)}
-                  >
-                    Edit
-                  </Button>
-                  <ButtonGroupTooltip title={isGraphRunning(graph) ? "Stop" : "Start"}>
-                    <span>
-                      <StyledSwitch
-                        disabled={!ducks.isRunning}
-                        data-testid={`toggle-run-${i}`}
-                        checked={isGraphRunning(graph)}
-                        onChange={() => toggleRun(graph)}
-                        size="small"
-                        color="default"
-                      />
-                    </span>
-                  </ButtonGroupTooltip>
-                </ButtonGroup>
-              </Paper>
-            </ListItem>
-          ))}
-        </StyledList>
-        <Box sx={{ py: 2 }}>
-          <Slider
-            data-testid="volume-slider"
-            aria-label="Gain"
-            orientation="vertical"
-            defaultValue={50}
-            onChangeCommitted={onGainChanged}
-            disabled={!isRunningAndGraphSelected()}
-          />
-        </Box>
-      </StyledBottom>
-    </StyledDashboard>
+                {muted ? (
+                  <VolumeOffRoundedIcon fontSize="small" />
+                ) : (
+                  <VolumeUpRoundedIcon fontSize="small" />
+                )}
+              </IconButton>
+            </span>
+          </Tooltip>
+        </Paper>
+      </Box>
+    </Box>
   );
 };
 

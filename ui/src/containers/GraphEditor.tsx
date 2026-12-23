@@ -1,19 +1,25 @@
-import { Alert, Box, Paper, Snackbar } from "@mui/material";
+import AddIcon from "@mui/icons-material/Add";
+import CableIcon from "@mui/icons-material/Cable";
+import { Alert, Box, Button, Paper, Snackbar, Typography } from "@mui/material";
 import { styled } from "@mui/material/styles";
 import {
   Background,
   BackgroundVariant,
+  Controls,
+  MiniMap,
   ReactFlow,
   ReactFlowProvider,
+  type NodeChange,
   type ReactFlowInstance,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { useState, type DragEvent } from "react";
+import { useCallback, useEffect, useState, type DragEvent } from "react";
 import { shallowEqual, useSelector } from "react-redux";
 import ConnectionLine from "../components/graph/ConnectionLine";
 import {
   edgeTypeNames,
   edgeTypes,
+  graphToProto,
   idFromConnection,
   NodeEnums,
   nodeTypes,
@@ -21,7 +27,7 @@ import {
 import GraphToolbar from "../components/GraphToolbar";
 import PluginList from "../components/PluginList";
 import { deepCopy } from "../core/utils";
-import { runGraph } from "../reducers/dashboard";
+import { runGraph, stopGraph } from "../reducers/dashboard";
 import {
   addGraphConnection,
   addGraphMessage,
@@ -45,6 +51,7 @@ import {
   setPluginFilter,
 } from "../reducers/plugins";
 import {
+  selectAuth,
   selectDashboard,
   selectDucks,
   selectGraph,
@@ -61,11 +68,13 @@ import type {
 
 const StyledGraphEditor = styled(Box)({
   flexGrow: 1,
-  padding: "20px",
+  padding: "16px 20px",
   height: "100%",
   display: "flex",
   flexDirection: "column",
-  gap: "10px",
+  gap: "12px",
+  background: "#121b2e",
+  boxSizing: "border-box",
 });
 
 const GraphContent = styled(Box)({
@@ -73,22 +82,79 @@ const GraphContent = styled(Box)({
   minHeight: 0,
   display: "flex",
   flexDirection: "row",
-  gap: "25px",
+  gap: "14px",
 });
 
 const GraphArea = styled(Box)({
   display: "flex",
   flexGrow: 1,
   minWidth: 0,
+  position: "relative",
 });
 
 const GraphWrapper = styled(Paper)({
   flexGrow: 1,
   height: "100%",
   overflow: "hidden",
+  position: "relative",
+  background: "#0c1322",
+  border: "1px solid rgba(148, 163, 184, 0.14)",
+  borderRadius: "10px",
+  boxShadow: "inset 0 0 40px rgba(2, 6, 23, 0.45)",
+  backgroundImage: "none",
+  "@keyframes ducksCableFlow": {
+    from: { strokeDashoffset: 48 },
+    to: { strokeDashoffset: 0 },
+  },
+  "& .react-flow__controls": {
+    background: "#18233a",
+    border: "1px solid rgba(148, 163, 184, 0.18)",
+    borderRadius: "8px",
+    overflow: "hidden",
+    boxShadow: "0 6px 16px rgba(2, 6, 23, 0.5)",
+  },
+  "& .react-flow__controls-button": {
+    background: "#18233a",
+    color: "#cbd5e1",
+    borderBottom: "1px solid rgba(148, 163, 184, 0.12)",
+    fill: "#cbd5e1",
+  },
+  "& .react-flow__controls-button:hover": {
+    background: "#233252",
+    color: "#ffd43b",
+    fill: "#ffd43b",
+  },
+  "& .react-flow__controls-button:last-child": {
+    borderBottom: "none",
+  },
+  "& .react-flow__minimap": {
+    background: "#0c1322",
+    border: "1px solid rgba(148, 163, 184, 0.18)",
+    borderRadius: "8px",
+    overflow: "hidden",
+    boxShadow: "0 6px 16px rgba(2, 6, 23, 0.5)",
+  },
+  "& .react-flow__attribution": {
+    background: "rgba(7, 11, 18, 0.65)",
+    color: "#64748b",
+    borderRadius: "4px",
+  },
 });
 
+const getMiniMapNodeColor = (node: FlowGraphNode): string => {
+  switch (node.type) {
+    case NodeEnums.Plugin:
+      return "#ffd43b";
+    case NodeEnums.InputMidi:
+    case NodeEnums.OutputMidi:
+      return "#22c55e";
+    default:
+      return "#2979ff";
+  }
+};
+
 const GraphEditor = () => {
+  const auth = useSelector(selectAuth, shallowEqual);
   const ducks = useSelector(selectDucks, shallowEqual);
   const dashboard = useSelector(selectDashboard, shallowEqual);
   const graph = useSelector(selectGraph, shallowEqual);
@@ -97,6 +163,66 @@ const GraphEditor = () => {
   const [reactFlowInstance, setReactFlowInstance] = useState<
     ReactFlowInstance<FlowGraphNode, FlowGraphEdge> | null
   >(null);
+  const [nodeMeasured, setNodeMeasured] = useState<
+    Record<string, { width: number; height: number }>
+  >({});
+
+  const onNodesChange = useCallback(
+    (changes: NodeChange<FlowGraphNode>[]) => {
+      for (const change of changes) {
+        if (change.type === "position" && change.position) {
+          dispatch(
+            updateGraphNodePosition({
+              nodeId: change.id,
+              position: change.position,
+            })
+          );
+        }
+      }
+      const dimChanges = changes.filter(
+        (
+          change
+        ): change is NodeChange<FlowGraphNode> & {
+          type: "dimensions";
+          id: string;
+          dimensions: { width: number; height: number };
+        } => change.type === "dimensions" && Boolean(change.dimensions)
+      );
+      if (dimChanges.length === 0) {
+        return;
+      }
+      setNodeMeasured((prev) => {
+        let updated = false;
+        const next = { ...prev };
+        for (const change of dimChanges) {
+          const cur = next[change.id];
+          if (
+            !cur ||
+            Math.abs(cur.width - change.dimensions.width) > 0.5 ||
+            Math.abs(cur.height - change.dimensions.height) > 0.5
+          ) {
+            next[change.id] = {
+              width: change.dimensions.width,
+              height: change.dimensions.height,
+            };
+            updated = true;
+          }
+        }
+        return updated ? next : prev;
+      });
+    },
+    [dispatch]
+  );
+
+  useEffect(() => {
+    if (!reactFlowInstance || graph.editGraph.nodes.length === 0) {
+      return;
+    }
+    const rafId = window.requestAnimationFrame(() => {
+      void reactFlowInstance.fitView({ padding: 0.14, maxZoom: 1 });
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [reactFlowInstance, graph.editGraph.id, graph.editGraph.nodes.length]);
 
   const dismissAlert = (message: GraphMessage) => {
     dispatch(dismissGraphMessage(message.text));
@@ -113,6 +239,13 @@ const GraphEditor = () => {
     graph.editGraph.id === dashboard.currentlyRunning &&
     ducks.isRunning;
 
+  const isGraphVisuallyLive = () =>
+    graph.editGraph.id !== "" &&
+    graph.editGraph.id === dashboard.currentlyRunning &&
+    (ducks.isRunning || auth.isDemo);
+
+  const running = isGraphVisuallyLive();
+
   const onUpdateOwnedGraph = () => {
     void dispatch(
       updateOwnedGraph({
@@ -124,6 +257,57 @@ const GraphEditor = () => {
 
   const onRunGraph = () => {
     void dispatch(runGraph(graph.editGraph));
+  };
+
+  const onStopGraph = () => {
+    void dispatch(stopGraph());
+  };
+
+  const onShareGraph = () => {
+    try {
+      const payload = JSON.stringify(
+        {
+          name: graph.ownedGraph.name || "Untitled Patch",
+          graph: graphToProto(graph.editGraph),
+        },
+        null,
+        2
+      );
+      if (navigator.clipboard?.writeText) {
+        void navigator.clipboard.writeText(payload).then(
+          () => {
+            dispatch(
+              addGraphMessage({
+                severity: "success",
+                text: "Graph JSON copied to clipboard.",
+              })
+            );
+          },
+          () => {
+            dispatch(
+              addGraphMessage({
+                severity: "error",
+                text: "Failed to copy graph JSON to clipboard.",
+              })
+            );
+          }
+        );
+      } else {
+        dispatch(
+          addGraphMessage({
+            severity: "warning",
+            text: "Clipboard API is unavailable in this environment.",
+          })
+        );
+      }
+    } catch {
+      dispatch(
+        addGraphMessage({
+          severity: "error",
+          text: "Could not serialize graph JSON.",
+        })
+      );
+    }
   };
 
   const onNameChange = (name: string) => {
@@ -298,7 +482,15 @@ const GraphEditor = () => {
       nodeCopy.data.isConnectionValid = isConnectionValid;
       nodeCopy.data.onConnect = onConnect;
       nodeCopy.data.draggable = Boolean(nodeCopy.draggable);
-      nodeCopy.data.isCurrentGraphRunning = isCurrentGraphRunning;
+      nodeCopy.data.isCurrentGraphRunning = isGraphVisuallyLive;
+      const measured = nodeMeasured[nodeCopy.id];
+      const fallbackWidth = nodeCopy.type === NodeEnums.Plugin ? 260 : 248;
+      const fallbackHeight = nodeCopy.type === NodeEnums.Plugin ? 190 : 152;
+      nodeCopy.initialWidth = fallbackWidth;
+      nodeCopy.initialHeight = fallbackHeight;
+      if (measured) {
+        nodeCopy.measured = measured;
+      }
 
       if (nodeCopy.type === NodeEnums.Plugin) {
         const instance = plugins.plugins.find(
@@ -325,7 +517,16 @@ const GraphEditor = () => {
 
   const decoratedEdges: FlowGraphEdge[] = graph.editGraph.connections.map((c) => {
     const copy = deepCopy(c);
-    copy.data = { ...copy.data, onRemoveLine };
+    const sourceNode = graph.editGraph.nodes.find((n) => n.id === copy.source);
+    const sourcePort = sourceNode?.data.ports.find(
+      (p) => p.id === copy.sourceHandle
+    );
+    copy.data = {
+      ...copy.data,
+      onRemoveLine,
+      isRunning: running,
+      isMidi: Boolean(sourcePort?.isMidi),
+    };
     return copy;
   });
 
@@ -399,6 +600,9 @@ const GraphEditor = () => {
       <GraphToolbar
         name={graph.ownedGraph.name}
         runGraph={onRunGraph}
+        onStopGraph={onStopGraph}
+        onShareGraph={onShareGraph}
+        isRunning={running}
         onNameChange={onNameChange}
         saveGraph={onSaveGraph}
         hasMidi={hasMidi()}
@@ -409,7 +613,7 @@ const GraphEditor = () => {
       <ReactFlowProvider>
         <GraphContent>
           <GraphArea>
-            <GraphWrapper>
+            <GraphWrapper elevation={0}>
               <ReactFlow
                 data-testid="react-flow-drop"
                 nodes={decoratedNodes}
@@ -421,14 +625,104 @@ const GraphEditor = () => {
                 onDrop={onDrop}
                 onDragOver={onDragOver}
                 onInit={setReactFlowInstance}
+                onNodesChange={onNodesChange}
                 onNodeDragStop={onNodeDragStop}
-                defaultViewport={{ x: 0, y: 0, zoom: 0.7 }}
+                fitView
+                fitViewOptions={{ padding: 0.14, maxZoom: 1 }}
               >
-                <Background variant={BackgroundVariant.Dots} gap={30} size={1} />
+                <Background
+                  variant={BackgroundVariant.Dots}
+                  gap={28}
+                  size={1.2}
+                  color="rgba(148, 163, 184, 0.2)"
+                />
+                <Controls showInteractive={false} />
+                <MiniMap
+                  nodeColor={getMiniMapNodeColor}
+                  nodeStrokeColor="#0c1322"
+                  nodeStrokeWidth={2}
+                  maskColor="rgba(7, 11, 18, 0.72)"
+                  style={{ width: 196, height: 112 }}
+                  pannable
+                  zoomable
+                />
               </ReactFlow>
+
+              {graph.editGraph.nodes.length === 0 && (
+                <Box
+                  sx={{
+                    position: "absolute",
+                    inset: 0,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    pointerEvents: "none",
+                    zIndex: 4,
+                    p: 3,
+                  }}
+                >
+                  <Box
+                    sx={{
+                      pointerEvents: "auto",
+                      maxWidth: 400,
+                      textAlign: "center",
+                      p: 4,
+                      borderRadius: "14px",
+                      background: "rgba(24, 35, 58, 0.92)",
+                      border: "1px dashed rgba(96, 165, 250, 0.35)",
+                      boxShadow: "0 18px 40px rgba(2, 6, 23, 0.6)",
+                      backdropFilter: "blur(8px)",
+                    }}
+                  >
+                    <Box
+                      sx={{
+                        width: 48,
+                        height: 48,
+                        borderRadius: "12px",
+                        bgcolor: "rgba(41, 121, 255, 0.14)",
+                        border: "1px solid rgba(96, 165, 250, 0.3)",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        mb: 2,
+                      }}
+                    >
+                      <CableIcon sx={{ color: "#ffd43b", fontSize: 26 }} />
+                    </Box>
+                    <Typography
+                      variant="h6"
+                      sx={{ color: "#f1f5f9", fontWeight: 700, mb: 0.75 }}
+                    >
+                      Patchbay Ready
+                    </Typography>
+                    <Typography
+                      variant="body2"
+                      sx={{ color: "#94a3b8", mb: 2.5 }}
+                    >
+                      Create a new graph or drag a plugin from the rack
+                    </Typography>
+                    <Button
+                      variant="contained"
+                      startIcon={<AddIcon />}
+                      onClick={onNewGraph}
+                      sx={{
+                        bgcolor: "#2979ff",
+                        color: "#f8fafc",
+                        fontWeight: 700,
+                        textTransform: "none",
+                        borderRadius: "8px",
+                        px: 2.5,
+                        "&:hover": { bgcolor: "#1d4ed8" },
+                      }}
+                    >
+                      New Graph
+                    </Button>
+                  </Box>
+                </Box>
+              )}
             </GraphWrapper>
           </GraphArea>
-          <Box>
+          <Box sx={{ flexShrink: 0, height: "100%" }}>
             <PluginList
               plugins={plugins}
               onDragPlugin={onDragPlugin}

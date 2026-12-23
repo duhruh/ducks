@@ -1,35 +1,5 @@
 load("@io_bazel_rules_go//go:def.bzl", "go_library", "go_test")
 
-# load("@io_bazel_rules_go//go:def.bzl", "go_library")
-# load("@bazel_gazelle//:deps.bzl", "go_repository")
-
-# go_library(
-#     name = "auth",
-#     srcs = ["context.go"],
-#     importpath = "github.com/duhruh/ducks/pkg/auth",
-#     visibility = ["//visibility:public"],
-#     deps = [":com_github_google_uuid", ":org_golang_google_grpc"],
-# )
-
-# # go_test(
-#     name = "roll_test",
-#     srcs = ["roll_dice_test.go"],
-#     embed = [":roll"],
-# )
-
-# Download using "go mod download"
-# go_repository(
-#     name = "com_github_google_uuid",
-#     importpath = "github.com/google/uuid",
-#     version = "v1.3.0",
-# )
-
-# go_repository(
-#     name = "org_golang_google_grpc",
-#     importpath = "google.golang.org/grpc",
-#     version = "v1.41.0",
-# )
-
 go_library(
     name = "auth",
     srcs = [
@@ -37,7 +7,6 @@ go_library(
         "interceptor.go",
         "jwt.go",
         "repository.go",
-        "role_permissions.go",
         "server.go",
     ],
     importpath = "github.com/duhruh/ducks/backend/pkg/auth",

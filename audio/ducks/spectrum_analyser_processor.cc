@@ -48,7 +48,7 @@ namespace ducks
     void SpectrumAnalyserProcessor::getStateInformation(juce::MemoryBlock &) {}
     void SpectrumAnalyserProcessor::setStateInformation(const void *, int) {}
 
-    std::shared_ptr<SpectrumAnalyserSlicer> SpectrumAnalyserProcessor::getSlicer()
+    std::shared_ptr<SpectrumAnalyserSlicer> SpectrumAnalyserProcessor::getSlicer() const
     {
         return slicer;
     }

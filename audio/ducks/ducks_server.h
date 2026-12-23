@@ -1,8 +1,8 @@
-#ifndef DUCKS_SERVER_H
-#define DUCKS_SERVER_H
+#pragma once
 
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <grpcpp/grpcpp.h>
@@ -20,15 +20,15 @@ namespace ducks
     private:
         std::shared_ptr<Ducks> duck;
 
-        void populateDevice(const ducks::Device &device, audio::proto::v1::audio::Device *out, audio::proto::v1::audio::Device::IO io, const std::string &type);
-        void populatePlugin(audio::proto::v1::audio::Plugin *p, const juce::PluginDescription &pd);
-        bool shouldSkipType(const audio::proto::v1::audio::ListAudioDevicesRequest *request, const ducks::DeviceType &type);
+        void populateDevice(const ducks::Device &device, audio::proto::v1::audio::Device *out, audio::proto::v1::audio::Device::IO io, std::string_view type) const;
+        void populatePlugin(audio::proto::v1::audio::Plugin *p, const juce::PluginDescription &pd) const;
+        [[nodiscard]] bool shouldSkipType(const audio::proto::v1::audio::ListAudioDevicesRequest *request, const ducks::DeviceType &type) const;
         void generateAudioDeviceForType(const audio::proto::v1::audio::ListAudioDevicesRequest *request,
                                         audio::proto::v1::audio::ListAudioDevicesResponse *response,
                                         const std::vector<ducks::Device> &devices,
                                         audio::proto::v1::audio::Device::IO io,
-                                        const std::string &type);
-        static std::string resolveMidiDeviceId(const audio::proto::v1::audio::MidiDevice &device);
+                                        std::string_view type) const;
+        [[nodiscard]] static std::string resolveMidiDeviceId(const audio::proto::v1::audio::MidiDevice &device);
 
     public:
         DucksServiceImpl();
@@ -57,5 +57,3 @@ namespace ducks
         grpc::Status StopGraph(grpc::ServerContext *context, const audio::proto::v1::audio::StopGraphRequest *request, audio::proto::v1::audio::StopGraphResponse *response) override;
     };
 } // namespace ducks
-
-#endif
