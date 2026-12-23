@@ -24,3 +24,9 @@ config_setting(
     flag_values = {":node_arch": "electron"},
     visibility = ["//visibility:public"],
 )
+
+alias(
+    name = "dev",
+    actual = "//ui:stack_dev",
+    visibility = ["//visibility:public"],
+)

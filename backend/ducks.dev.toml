@@ -1,0 +1,64 @@
+[log]
+level = "debug"
+
+[jwt]
+secret = "ducks-local-dev-secret"
+expiry = "24h"
+
+[grpc]
+address = "127.0.0.1:8080"
+enable_tls = false
+
+[[grpc.services.auth]]
+method = "LoginUser"
+roles = ["all"]
+[[grpc.services.auth]]
+method = "CreateUser"
+roles = ["all"]
+[[grpc.services.auth]]
+method = "DeleteUser"
+roles = ["user"]
+[[grpc.services.auth]]
+method = "UpdateUser"
+roles = ["user"]
+[[grpc.services.auth]]
+method = "GetUser"
+roles = ["user"]
+
+[[grpc.services.graph]]
+method = "CreateGraph"
+roles = ["user"]
+[[grpc.services.graph]]
+method = "ReadGraph"
+roles = ["user"]
+[[grpc.services.graph]]
+method = "UpdateGraph"
+roles = ["user"]
+[[grpc.services.graph]]
+method = "DeleteGraph"
+roles = ["user"]
+[[grpc.services.graph]]
+method = "ListGraphs"
+roles = ["user"]
+[[grpc.services.graph]]
+method = "ListFavoriteGraphs"
+roles = ["user"]
+[[grpc.services.graph]]
+method = "FavoriteGraph"
+roles = ["user"]
+[[grpc.services.graph]]
+method = "UnFavoriteGraph"
+roles = ["user"]
+
+[[grpc.services.reflection]]
+method = "ServerReflectionInfo"
+roles = ["all"]
+
+[gateway]
+address = "127.0.0.1:8081"
+enable_tls = false
+backend_address = "127.0.0.1:8080"
+
+[database]
+engine = "sqlite"
+name = ".ducks-dev.db"

@@ -25,16 +25,16 @@ const ToolbarShell = styled(Box)({
   alignItems: "center",
   gap: "12px",
   padding: "10px 14px",
-  background: "#18233a",
-  border: "1px solid rgba(148, 163, 184, 0.14)",
+  background: "#1d3f73",
+  border: "1px solid rgba(147, 197, 253, 0.18)",
   borderRadius: "10px",
-  boxShadow: "0 6px 18px rgba(2, 6, 23, 0.35)",
+  boxShadow: "0 6px 18px rgba(4, 14, 30, 0.35)",
 });
 
 const ActionIconButton = styled(IconButton)({
   color: "#cbd5e1",
-  background: "rgba(15, 23, 42, 0.6)",
-  border: "1px solid rgba(148, 163, 184, 0.14)",
+  background: "rgba(16, 37, 68, 0.72)",
+  border: "1px solid rgba(147, 197, 253, 0.18)",
   borderRadius: "8px",
   width: 36,
   height: 36,
@@ -98,13 +98,13 @@ const GraphToolbar = ({
             flexGrow: 1,
             maxWidth: 320,
             "& .MuiOutlinedInput-root": {
-              bgcolor: "#0c1322",
-              color: "#f1f5f9",
+              bgcolor: "#102544",
+              color: "#f8fafc",
               fontWeight: 600,
               fontSize: "0.9rem",
               borderRadius: "8px",
               "& fieldset": {
-                borderColor: "rgba(148, 163, 184, 0.16)",
+                borderColor: "rgba(147, 197, 253, 0.2)",
               },
               "&:hover fieldset": {
                 borderColor: "rgba(96, 165, 250, 0.45)",
@@ -137,9 +137,9 @@ const GraphToolbar = ({
             letterSpacing: "0.08em",
             height: 26,
             color: isRunning ? "#4ade80" : "#94a3b8",
-            bgcolor: isRunning ? alpha("#22c55e", 0.12) : "rgba(15, 23, 42, 0.65)",
+            bgcolor: isRunning ? alpha("#22c55e", 0.12) : "rgba(16, 37, 68, 0.72)",
             border: `1px solid ${
-              isRunning ? alpha("#22c55e", 0.35) : "rgba(148, 163, 184, 0.16)"
+              isRunning ? alpha("#22c55e", 0.35) : "rgba(147, 197, 253, 0.2)"
             }`,
           }}
         />
@@ -159,7 +159,7 @@ const GraphToolbar = ({
           borderRadius: "8px",
           textTransform: "none",
           bgcolor: isRunning ? "#22c55e" : "#ffd43b",
-          color: "#070b12",
+          color: "#071122",
           boxShadow: isRunning
             ? "0 0 18px rgba(34, 197, 94, 0.45)"
             : "0 0 14px rgba(255, 212, 59, 0.3)",
@@ -242,9 +242,9 @@ const GraphToolbar = ({
           pr: 0.5,
           height: 36,
           borderRadius: "999px",
-          bgcolor: hasMidi ? alpha("#22c55e", 0.12) : "rgba(15, 23, 42, 0.65)",
+          bgcolor: hasMidi ? alpha("#22c55e", 0.12) : "rgba(16, 37, 68, 0.72)",
           border: `1px solid ${
-            hasMidi ? alpha("#22c55e", 0.4) : "rgba(148, 163, 184, 0.16)"
+            hasMidi ? alpha("#22c55e", 0.4) : "rgba(147, 197, 253, 0.2)"
           }`,
           transition: "all 150ms ease",
         }}

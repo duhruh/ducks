@@ -227,7 +227,7 @@ function createWindow({ showOnReady = true } = {}) {
     height: 800,
     frame: false,
     show: false,
-    backgroundColor: "#0c1322",
+    backgroundColor: "#102544",
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,

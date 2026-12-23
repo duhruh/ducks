@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require("electron");
+const { contextBridge, ipcRenderer, webUtils } = require("electron");
 
 function subscribe(channel, callback) {
   const listener = (_event, payload) => callback(payload);
@@ -11,6 +11,12 @@ function subscribe(channel, callback) {
 const ducksApi = {
   platform: {
     getPlatform: () => ipcRenderer.sendSync("process.platform"),
+  },
+  files: {
+    getPathForFile: (file) =>
+      webUtils && typeof webUtils.getPathForFile === "function"
+        ? webUtils.getPathForFile(file)
+        : "",
   },
   window: {
     close: () => ipcRenderer.send("closeWindow"),

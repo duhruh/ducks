@@ -147,7 +147,7 @@ const UpdateSplash = () => {
           height: "100%",
           borderRadius: "24px",
           background:
-            "linear-gradient(165deg, rgba(24, 35, 58, 0.97) 0%, rgba(10, 16, 29, 0.99) 100%)",
+            "linear-gradient(165deg, rgba(29, 63, 115, 0.97) 0%, rgba(16, 37, 68, 0.99) 100%)",
           border: `1px solid ${DECK_COLORS.borderStrong}`,
           boxShadow: "0 20px 50px rgba(0, 0, 0, 0.6)",
           display: "flex",

@@ -93,7 +93,7 @@ const UpdateDialog = ({
         sx: {
           borderRadius: "18px",
           background:
-            "linear-gradient(165deg, rgba(24, 35, 58, 0.98) 0%, rgba(12, 19, 34, 0.99) 100%)",
+            "linear-gradient(165deg, rgba(29, 63, 115, 0.98) 0%, rgba(16, 37, 68, 0.99) 100%)",
           border: `1px solid ${DECK_COLORS.borderStrong}`,
           boxShadow: "0 24px 60px rgba(0, 0, 0, 0.65)",
           backgroundImage: "none",

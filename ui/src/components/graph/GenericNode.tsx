@@ -50,8 +50,8 @@ const Chassis = styled(Paper, {
 
     return {
       minWidth: "248px",
-      background: "#18233a",
-      color: "#f1f5f9",
+      background: "#1d3f73",
+      color: "#f8fafc",
       borderRadius: "10px",
       border: `1px solid ${borderColor}`,
       boxShadow: shadow,
@@ -82,9 +82,9 @@ const HeaderBox = styled(Box)({
 const Patchbay = styled(Box, {
   shouldForwardProp: (prop) => prop !== "justifyAlign",
 })<{ justifyAlign?: string }>(({ justifyAlign }) => ({
-  background: "#0f172a",
+  background: "#122a4d",
   display: "flex",
-  color: "#cbd5e1",
+  color: "#dbeafe",
   alignItems: "flex-start",
   flexDirection: "row",
   justifyContent:
@@ -146,7 +146,7 @@ const PortJack = styled("div", {
   border: "3px solid",
   pointerEvents: "none",
   boxSizing: "border-box",
-  background: active ? "#ffd43b" : "#070b12",
+  background: active ? "#ffd43b" : "#071122",
   transition: "background 140ms ease, box-shadow 140ms ease, border-color 140ms ease",
 }));
 

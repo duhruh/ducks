@@ -28,17 +28,27 @@ type Config struct {
 }
 
 type DatabaseConfig struct {
-	Engine   string `toml:"engine"`
-	Host     string `toml:"host"`
-	User     string `toml:"user"`
-	Password string `toml:"password"`
-	Name     string `toml:"name"`
-	Port     int    `toml:"port"`
-	SSLMode  string `toml:"ssl_mode"`
-	Timezone string `toml:"timezone"`
+	Engine      string `toml:"engine"`
+	DSNOverride string `toml:"dsn"`
+	Host        string `toml:"host"`
+	User        string `toml:"user"`
+	Password    string `toml:"password"`
+	Name        string `toml:"name"`
+	Port        int    `toml:"port"`
+	SSLMode     string `toml:"ssl_mode"`
+	Timezone    string `toml:"timezone"`
 }
 
 func (d DatabaseConfig) DSN() string {
+	if d.DSNOverride != "" {
+		return d.DSNOverride
+	}
+	if d.Engine == "sqlite" {
+		if d.Name == "" {
+			return ".ducks-dev.db"
+		}
+		return d.Name
+	}
 	return fmt.Sprintf(
 		"host=%s user=%s password=%s dbname=%s port=%d sslmode=%s TimeZone=%s",
 		d.Host,

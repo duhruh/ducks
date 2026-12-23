@@ -40,7 +40,7 @@ const SettingsShell = styled(Box)({
   flexGrow: 1,
   height: "100%",
   padding: "20px 24px",
-  background: "#121b2e",
+  background: "#16325b",
   display: "flex",
   gap: "20px",
   boxSizing: "border-box",
@@ -52,8 +52,8 @@ const NavPanel = styled(Paper)({
   flexShrink: 0,
   display: "flex",
   flexDirection: "column",
-  background: "#18233a",
-  border: "1px solid rgba(148, 163, 184, 0.14)",
+  background: "#1d3f73",
+  border: "1px solid rgba(147, 197, 253, 0.18)",
   borderRadius: "12px",
   padding: "12px",
   backgroundImage: "none",
@@ -89,23 +89,30 @@ const StudioTabs = styled(Tabs)({
 
 const fieldSx = {
   "& .MuiOutlinedInput-root": {
-    bgcolor: "#0c1322",
-    color: "#f1f5f9",
+    bgcolor: "#102544",
+    color: "#f8fafc",
     borderRadius: "8px",
     fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
     fontSize: "0.84rem",
     "& fieldset": {
-      borderColor: "rgba(148, 163, 184, 0.16)",
+      borderColor: "rgba(147, 197, 253, 0.2)",
     },
     "&:hover fieldset": {
-      borderColor: "rgba(96, 165, 250, 0.45)",
+      borderColor: "rgba(96, 165, 250, 0.5)",
     },
     "&.Mui-focused fieldset": {
       borderColor: "#2979ff",
     },
   },
   "& .MuiInputLabel-root": {
-    color: "#94a3b8",
+    color: "#b6cbe6",
+  },
+  "& .MuiInputLabel-root.MuiInputLabel-shrink": {
+    backgroundColor: "#1d3f73",
+    padding: "0 6px",
+    marginLeft: "-4px",
+    borderRadius: "4px",
+    lineHeight: 1.2,
   },
 };
 
@@ -366,8 +373,8 @@ const Settings = ({
                   sx={{
                     p: 2.5,
                     borderRadius: "12px",
-                    bgcolor: "#18233a",
-                    border: "1px solid rgba(148, 163, 184, 0.14)",
+                    bgcolor: "#1d3f73",
+                    border: "1px solid rgba(147, 197, 253, 0.18)",
                     backgroundImage: "none",
                   }}
                 >
@@ -386,6 +393,7 @@ const Settings = ({
                       variant="outlined"
                       size="small"
                       fullWidth
+                      InputLabelProps={{ shrink: true }}
                       onChange={(e) => {
                         dispatch(setAuthEndpoint(e.target.value));
                         services.auth.setEndpoint(e.target.value);
@@ -400,6 +408,7 @@ const Settings = ({
                       variant="outlined"
                       size="small"
                       fullWidth
+                      InputLabelProps={{ shrink: true }}
                       onChange={(e) => {
                         dispatch(setGraphEndpoint(e.target.value));
                         services.graph.setEndpoint(e.target.value);
@@ -421,8 +430,8 @@ const Settings = ({
                   sx={{
                     p: 2.5,
                     borderRadius: "12px",
-                    bgcolor: "#18233a",
-                    border: "1px solid rgba(148, 163, 184, 0.14)",
+                    bgcolor: "#1d3f73",
+                    border: "1px solid rgba(147, 197, 253, 0.18)",
                     backgroundImage: "none",
                   }}
                 >
@@ -437,10 +446,10 @@ const Settings = ({
                     }}
                   >
                     <Box>
-                      <Typography variant="subtitle1" sx={{ fontWeight: 800, color: "#f1f5f9", mb: 0.4 }}>
+                      <Typography variant="subtitle1" sx={{ fontWeight: 800, color: "#f8fafc", mb: 0.4 }}>
                         Ducks Desktop Updates
                       </Typography>
-                      <Typography variant="caption" sx={{ color: "#94a3b8" }}>
+                      <Typography variant="caption" sx={{ color: "#b6cbe6" }}>
                         Atomic Velopack delta updates on the Windows (win) channel.
                       </Typography>
                     </Box>
@@ -449,7 +458,7 @@ const Settings = ({
                       className="font-mono"
                       size="small"
                       sx={{
-                        bgcolor: "#05080d",
+                        bgcolor: "#071122",
                         color: "#ffd43b",
                         border: "1px solid rgba(255, 212, 59, 0.35)",
                         fontWeight: 700,
@@ -469,14 +478,14 @@ const Settings = ({
                       sx={{
                         p: 1.5,
                         borderRadius: "10px",
-                        bgcolor: "#0c1322",
-                        border: "1px solid rgba(148, 163, 184, 0.12)",
+                        bgcolor: "#102544",
+                        border: "1px solid rgba(147, 197, 253, 0.18)",
                       }}
                     >
-                      <Typography variant="caption" sx={{ color: "#64748b", display: "block", mb: 0.5 }}>
+                      <Typography variant="caption" sx={{ color: "#b6cbe6", display: "block", mb: 0.5 }}>
                         UPDATE STATUS
                       </Typography>
-                      <Typography variant="body2" sx={{ color: "#f1f5f9", fontWeight: 600 }}>
+                      <Typography variant="body2" sx={{ color: "#f8fafc", fontWeight: 600 }}>
                         {updateStatus?.message || "Ready"}
                       </Typography>
                     </Box>
@@ -484,11 +493,11 @@ const Settings = ({
                       sx={{
                         p: 1.5,
                         borderRadius: "10px",
-                        bgcolor: "#0c1322",
-                        border: "1px solid rgba(148, 163, 184, 0.12)",
+                        bgcolor: "#102544",
+                        border: "1px solid rgba(147, 197, 253, 0.18)",
                       }}
                     >
-                      <Typography variant="caption" sx={{ color: "#64748b", display: "block", mb: 0.5 }}>
+                      <Typography variant="caption" sx={{ color: "#b6cbe6", display: "block", mb: 0.5 }}>
                         BUNDLED AUDIO ENGINE
                       </Typography>
                       <Typography
