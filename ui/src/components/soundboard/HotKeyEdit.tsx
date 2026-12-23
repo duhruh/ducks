@@ -1,7 +1,8 @@
-import CancelIcon from "@mui/icons-material/Cancel";
+import CloseIcon from "@mui/icons-material/Close";
 import FiberManualRecordIcon from "@mui/icons-material/FiberManualRecord";
 import KeyboardIcon from "@mui/icons-material/Keyboard";
-import { IconButton, InputBase, Paper, Typography } from "@mui/material";
+import { Box, IconButton, Tooltip, Typography } from "@mui/material";
+import { alpha } from "@mui/material/styles";
 import { useEffect, useState } from "react";
 import { cloneKeyboardEvent } from "../../core/utils";
 import type { KeyBinding, SerializedKeyEvent } from "../../types/models";
@@ -16,6 +17,7 @@ export interface HotKeyEditProps {
   onAddKeyBinding: (binding: KeyBinding) => void;
   onRemoveKeyBinding: (binding: KeyBinding) => void;
   helperText?: string;
+  compact?: boolean;
 }
 
 const HotKeyEdit = ({
@@ -25,6 +27,7 @@ const HotKeyEdit = ({
   onAddKeyBinding,
   onRemoveKeyBinding,
   helperText = "",
+  compact = false,
 }: HotKeyEditProps) => {
   const [isRecording, setIsRecording] = useState(false);
 
@@ -72,53 +75,104 @@ const HotKeyEdit = ({
     };
   }, [isRecording, currentKeyMap, name, onAddKeyBinding]);
 
+  const hasBinding = Boolean(currentBinding.sequence);
+
   return (
-    <>
-      <Paper
+    <Box sx={{ display: "inline-flex", flexDirection: "column", gap: 0.4 }}>
+      <Box
         sx={{
-          p: "2px 4px",
-          display: "flex",
+          display: "inline-flex",
           alignItems: "center",
-          minWidth: 200,
-          maxWidth: 200,
+          gap: 0.5,
+          px: compact ? 0.75 : 1,
+          height: compact ? 28 : 34,
+          borderRadius: "7px",
+          background: isRecording ? alpha("#f43f5e", 0.14) : "#0c1322",
+          border: `1px solid ${
+            isRecording
+              ? alpha("#f43f5e", 0.6)
+              : hasBinding
+              ? "rgba(96, 165, 250, 0.35)"
+              : "rgba(148, 163, 184, 0.18)"
+          }`,
+          boxShadow: isRecording
+            ? `0 0 12px ${alpha("#f43f5e", 0.25)}`
+            : "inset 0 -2px 0 rgba(2, 6, 23, 0.65)",
+          transition: "all 140ms ease",
         }}
       >
-        <InputBase
-          placeholder="Key"
-          sx={{ ml: 1, flex: 1 }}
-          disabled
-          value={isRecording ? "Press keys..." : currentBinding.sequence}
-        />
-        <IconButton
-          aria-label="edit-keybinding"
+        <Box
+          component="button"
+          type="button"
           onClick={() => setIsRecording((prev) => !prev)}
           data-testid="record-keybinding-button"
+          aria-label="edit-keybinding"
+          sx={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 0.6,
+            border: 0,
+            background: "transparent",
+            color: isRecording
+              ? "#fb7185"
+              : hasBinding
+              ? "#ffd43b"
+              : "#64748b",
+            cursor: "pointer",
+            padding: 0,
+            fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+            fontSize: compact ? "0.7rem" : "0.76rem",
+            fontWeight: 700,
+            letterSpacing: "0.04em",
+            whiteSpace: "nowrap",
+          }}
         >
           {isRecording ? (
-            <FiberManualRecordIcon color="error" />
+            <FiberManualRecordIcon sx={{ fontSize: 13, color: "#f43f5e" }} />
           ) : (
-            <KeyboardIcon />
+            <KeyboardIcon sx={{ fontSize: 14, color: hasBinding ? "#60a5fa" : "#64748b" }} />
           )}
-        </IconButton>
-        <IconButton
-          aria-label="delete-keybinding"
-          onClick={() => onRemoveKeyBinding(currentBinding)}
-          data-testid="delete-keybinding-button"
-        >
-          <CancelIcon />
-        </IconButton>
-      </Paper>
+          <span>
+            {isRecording
+              ? "Press key..."
+              : hasBinding
+              ? currentBinding.sequence.toUpperCase()
+              : "Set key"}
+          </span>
+        </Box>
+
+        <Tooltip title="Clear hotkey">
+          <IconButton
+            size="small"
+            aria-label="delete-keybinding"
+            onClick={() => onRemoveKeyBinding(currentBinding)}
+            data-testid="delete-keybinding-button"
+            disabled={!hasBinding && !isRecording}
+            sx={{
+              p: 0.2,
+              ml: 0.25,
+              color: hasBinding ? "#94a3b8" : "#334155",
+              "&:hover": {
+                color: "#fb7185",
+                bgcolor: alpha("#f43f5e", 0.14),
+              },
+            }}
+          >
+            <CloseIcon sx={{ fontSize: 13 }} />
+          </IconButton>
+        </Tooltip>
+      </Box>
+
       {helperText !== "" && (
         <Typography
           variant="caption"
-          display="block"
-          gutterBottom
           data-testid="keybinding-helper-text"
+          sx={{ color: "#64748b", fontSize: "0.66rem", lineHeight: 1 }}
         >
           {helperText}
         </Typography>
       )}
-    </>
+    </Box>
   );
 };
 
