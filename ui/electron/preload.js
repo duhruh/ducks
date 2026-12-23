@@ -52,6 +52,7 @@ const ducksApi = {
     start: (exe, args = []) => ipcRenderer.send("spawnProcess.start", { exe, args }),
     kill: () => ipcRenderer.send("spawnProcess.kill"),
     isRunning: () => ipcRenderer.sendSync("spawnProcess.isRunning"),
+    getDefaults: () => ipcRenderer.invoke("spawnProcess.getDefaults"),
     onStdout: (cb) => subscribe("spawnProcess.stdout", cb),
     onStderr: (cb) => subscribe("spawnProcess.stderr", cb),
     onExit: (cb) => subscribe("spawnProcess.exit", cb),
@@ -61,6 +62,17 @@ const ducksApi = {
     unregister: (key) => ipcRenderer.send("keybinding.unregister", { key }),
     unregisterAll: () => ipcRenderer.send("keybinding.unregisterAll"),
     onEvent: (cb) => subscribe("keybinding.event", cb),
+  },
+  updater: {
+    getVersion: () => ipcRenderer.invoke("updater.getVersion"),
+    getStatus: () => ipcRenderer.invoke("updater.getStatus"),
+    check: () => ipcRenderer.invoke("updater.check"),
+    download: () => ipcRenderer.invoke("updater.download"),
+    apply: () => ipcRenderer.invoke("updater.apply"),
+    install: () => ipcRenderer.invoke("updater.install"),
+    previewSplash: () => ipcRenderer.invoke("updater.previewSplash"),
+    onStatus: (cb) => subscribe("updater.status", cb),
+    onProgress: (cb) => subscribe("updater.progress", cb),
   },
 };
 

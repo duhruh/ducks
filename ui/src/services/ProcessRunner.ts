@@ -65,8 +65,10 @@ class ProcessRunner {
       window.ducksApi.process.onExit(this.onProcessExit)
     );
 
-    const args = this.config ? [`--config=${this.config}`] : [];
-    window.ducksApi.process.start(this.exe, args);
+    const trimmedExe = this.exe.trim();
+    const trimmedConfig = this.config.trim();
+    const args = trimmedConfig ? [`--config=${trimmedConfig}`] : [];
+    window.ducksApi.process.start(trimmedExe, args);
   };
 
   restart = (): void => {

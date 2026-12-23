@@ -1,0 +1,1462 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ducks — Wire Your Sound. Play It Live.</title>
+  <meta name="description" content="A desktop VST3/VST2 audio plugin host, visual DSP patchbay, live FFT spectrum rack, and global-hotkey soundboard for Windows.">
+  <meta property="og:title" content="Ducks — Wire Your Sound. Play It Live.">
+  <meta property="og:description" content="Desktop VST3/VST2 plugin host, visual DSP node graph, live LED spectrum analyzer, and global-hotkey soundboard.">
+  <meta property="og:image" content="https://duhruh.me/ducks/assets/dashboard.png">
+  <meta property="og:type" content="website">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-void: #05080f;
+      --bg-shell: #0a101d;
+      --bg-deck: #0f172a;
+      --bg-panel: #152038;
+      --bg-panel-hi: #1b2947;
+      --oled: #04070c;
+      --border: rgba(148, 163, 184, 0.14);
+      --border-hi: rgba(148, 163, 184, 0.28);
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --text-dim: #64748b;
+      --gold: #ffd43b;
+      --gold-hi: #ffea70;
+      --cobalt: #2979ff;
+      --cobalt-hi: #60a5fa;
+      --led-green: #00e639;
+      --led-lime: #a3e635;
+      --led-orange: #ff7b00;
+      --led-red: #ff1744;
+      --font-display: "Space Grotesk", sans-serif;
+      --font-body: "Plus Jakarta Sans", sans-serif;
+      --font-mono: "JetBrains Mono", monospace;
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; background: var(--bg-void); color: var(--text); }
+    body {
+      font-family: var(--font-body);
+      background: var(--bg-void);
+      color: var(--text);
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+      line-height: 1.5;
+    }
+
+    /* Subtle machined metal grain */
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 90;
+      opacity: 0.032;
+      background-image: radial-gradient(rgba(255,255,255,0.65) 0.6px, transparent 0.6px);
+      background-size: 3px 3px;
+    }
+
+    a { color: inherit; text-decoration: none; }
+    img { display: block; max-width: 100%; }
+
+    .container {
+      width: 100%;
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* Navigation */
+    .nav {
+      position: fixed;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: calc(100% - 32px);
+      max-width: 1160px;
+      height: 60px;
+      padding: 0 18px 0 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-radius: 999px;
+      background: rgba(10, 16, 29, 0.72);
+      backdrop-filter: blur(18px) saturate(140%);
+      -webkit-backdrop-filter: blur(18px) saturate(140%);
+      border: 1px solid var(--border-hi);
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+      z-index: 100;
+      transition: background 0.3s ease, border-color 0.3s ease;
+    }
+
+    .nav-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 0.96rem;
+      letter-spacing: 0.16em;
+    }
+
+    .nav-brand svg {
+      width: 26px;
+      height: 26px;
+      filter: drop-shadow(0 0 10px rgba(255, 212, 59, 0.65));
+      transition: transform 0.35s var(--ease-out);
+    }
+
+    .nav-brand:hover svg { transform: rotate(-6deg) scale(1.08); }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 28px;
+      font-size: 0.88rem;
+      font-weight: 500;
+      color: var(--text-muted);
+    }
+
+    .nav-links a {
+      position: relative;
+      transition: color 0.2s ease;
+    }
+
+    .nav-links a:hover { color: var(--text); }
+
+    .nav-links a::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: -4px;
+      height: 2px;
+      background: var(--gold);
+      transform: scaleX(0);
+      transform-origin: center;
+      transition: transform 0.25s var(--ease-out);
+    }
+
+    .nav-links a:hover::after { transform: scaleX(1); }
+
+    .nav-cta {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      height: 36px;
+      padding: 0 16px;
+      border-radius: 999px;
+      background: var(--gold);
+      color: var(--bg-void);
+      font-family: var(--font-display);
+      font-size: 0.82rem;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+      box-shadow: 0 0 20px rgba(255, 212, 59, 0.28);
+      transition: transform 0.2s var(--ease-out), box-shadow 0.2s ease, background 0.2s ease;
+    }
+
+    .nav-cta:hover {
+      background: var(--gold-hi);
+      transform: translateY(-1px);
+      box-shadow: 0 6px 26px rgba(255, 212, 59, 0.45);
+    }
+
+    /* Hero Stage */
+    .hero {
+      position: relative;
+      min-height: 100vh;
+      padding: 132px 0 88px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      background:
+        radial-gradient(ellipse 68% 48% at 50% 10%, rgba(41, 121, 255, 0.2) 0%, transparent 70%),
+        radial-gradient(ellipse 52% 42% at 80% 35%, rgba(255, 212, 59, 0.1) 0%, transparent 65%),
+        radial-gradient(ellipse 50% 38% at 15% 65%, rgba(0, 230, 57, 0.06) 0%, transparent 65%),
+        var(--bg-void);
+    }
+
+    #spectrum-bg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0.48;
+      pointer-events: none;
+    }
+
+    .hero-fade {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, rgba(5,8,15,0.2) 0%, rgba(5,8,15,0.05) 35%, rgba(5,8,15,0.88) 88%, var(--bg-void) 100%);
+      pointer-events: none;
+    }
+
+    .hero-inner {
+      position: relative;
+      z-index: 2;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .status-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid var(--border-hi);
+      backdrop-filter: blur(10px);
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 26px;
+      animation: fadeSlideUp 0.7s var(--ease-out) both;
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--led-green);
+      box-shadow: 0 0 10px var(--led-green);
+      animation: pulseLed 1.8s ease-in-out infinite;
+    }
+
+    .hero h1 {
+      font-family: var(--font-display);
+      font-size: clamp(3.1rem, 7.6vw, 6.4rem);
+      font-weight: 700;
+      line-height: 0.96;
+      letter-spacing: -0.045em;
+      max-width: 960px;
+      margin-bottom: 22px;
+      animation: fadeSlideUp 0.8s 0.08s var(--ease-out) both;
+    }
+
+    .hero h1 .accent {
+      background: linear-gradient(110deg, #ffea70 0%, #ffd43b 42%, #ff9d00 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .hero-sub {
+      font-size: clamp(1.02rem, 1.8vw, 1.25rem);
+      color: var(--text-muted);
+      max-width: 560px;
+      margin-bottom: 36px;
+      animation: fadeSlideUp 0.8s 0.16s var(--ease-out) both;
+    }
+
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      margin-bottom: 56px;
+      animation: fadeSlideUp 0.8s 0.24s var(--ease-out) both;
+    }
+
+    .btn-download {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      padding: 15px 28px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, #ffe066 0%, #ffd43b 60%, #f59e0b 100%);
+      color: #060911;
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 1rem;
+      box-shadow: 0 12px 34px rgba(255, 212, 59, 0.3), inset 0 1px 0 rgba(255,255,255,0.65);
+      transition: transform 0.25s var(--ease-out), box-shadow 0.25s ease;
+    }
+
+    .btn-download:hover {
+      transform: translateY(-2px) scale(1.015);
+      box-shadow: 0 18px 46px rgba(255, 212, 59, 0.48), inset 0 1px 0 rgba(255,255,255,0.8);
+    }
+
+    .btn-download .ver-tag {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: rgba(6, 9, 17, 0.14);
+      font-weight: 700;
+    }
+
+    .btn-ghost {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 15px 24px;
+      border-radius: 14px;
+      background: rgba(15, 23, 42, 0.7);
+      border: 1px solid var(--border-hi);
+      color: var(--text);
+      font-family: var(--font-display);
+      font-weight: 600;
+      font-size: 0.96rem;
+      backdrop-filter: blur(12px);
+      transition: transform 0.25s var(--ease-out), border-color 0.2s ease, background 0.2s ease;
+    }
+
+    .btn-ghost:hover {
+      transform: translateY(-2px);
+      border-color: var(--cobalt-hi);
+      background: rgba(41, 121, 255, 0.14);
+    }
+
+    /* Hardware Bezel Hero Stage */
+    .hero-stage {
+      width: 100%;
+      max-width: 1040px;
+      perspective: 1600px;
+      animation: fadeSlideUp 1s 0.32s var(--ease-out) both;
+    }
+
+    .hardware-frame {
+      position: relative;
+      border-radius: 20px;
+      padding: 10px;
+      background: linear-gradient(160deg, #243352 0%, #0e1729 45%, #070b14 100%);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow:
+        0 40px 100px rgba(0, 0, 0, 0.75),
+        0 0 80px rgba(41, 121, 255, 0.16),
+        inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      transform: rotateX(4deg);
+      transform-style: preserve-3d;
+      transition: transform 0.45s var(--ease-out), box-shadow 0.45s ease;
+    }
+
+    .hardware-frame:hover {
+      box-shadow:
+        0 48px 120px rgba(0, 0, 0, 0.8),
+        0 0 110px rgba(255, 212, 59, 0.16),
+        inset 0 1px 0 rgba(255, 255, 255, 0.2);
+    }
+
+    .hardware-bezel-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 10px 10px;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      letter-spacing: 0.12em;
+      color: var(--text-dim);
+      text-transform: uppercase;
+    }
+
+    .bezel-leds {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .bezel-led {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+    }
+
+    .hardware-screen {
+      border-radius: 12px;
+      overflow: hidden;
+      background: var(--oled);
+      border: 1px solid rgba(0, 0, 0, 0.8);
+    }
+
+    .hardware-screen img {
+      width: 100%;
+      height: auto;
+    }
+
+    /* Section Commons */
+    .section {
+      padding: 112px 0;
+      position: relative;
+    }
+
+    .section-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--gold);
+      margin-bottom: 14px;
+    }
+
+    .section-title {
+      font-family: var(--font-display);
+      font-size: clamp(2rem, 4.2vw, 3.4rem);
+      font-weight: 700;
+      letter-spacing: -0.035em;
+      line-height: 1.05;
+      margin-bottom: 14px;
+    }
+
+    .section-lead {
+      color: var(--text-muted);
+      font-size: 1.05rem;
+      max-width: 560px;
+    }
+
+    .reveal {
+      opacity: 0;
+      transform: translateY(28px);
+      transition: opacity 0.75s var(--ease-out), transform 0.75s var(--ease-out);
+    }
+
+    .reveal.in-view {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Interactive Deck Switcher */
+    .deck-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 24px;
+      margin-bottom: 36px;
+    }
+
+    .deck-tabs {
+      display: inline-flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 6px;
+      border-radius: 14px;
+      background: var(--bg-shell);
+      border: 1px solid var(--border);
+    }
+
+    .deck-tab {
+      position: relative;
+      border: 0;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: var(--font-display);
+      font-size: 0.86rem;
+      font-weight: 600;
+      padding: 10px 16px;
+      border-radius: 10px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      transition: color 0.2s ease, background 0.25s var(--ease-out);
+    }
+
+    .deck-tab .tab-led {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #334155;
+      transition: background 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .deck-tab:hover { color: var(--text); }
+
+    .deck-tab.active {
+      background: var(--bg-panel-hi);
+      color: var(--text);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.12), 0 6px 18px rgba(0,0,0,0.35);
+    }
+
+    .deck-tab.active .tab-led {
+      background: var(--gold);
+      box-shadow: 0 0 8px var(--gold);
+    }
+
+    .deck-stage {
+      position: relative;
+      border-radius: 22px;
+      padding: 14px;
+      background: linear-gradient(160deg, #1a2844 0%, #0a101d 100%);
+      border: 1px solid var(--border-hi);
+      box-shadow: 0 32px 90px rgba(0,0,0,0.65);
+    }
+
+    .deck-viewport {
+      position: relative;
+      aspect-ratio: 16 / 9.4;
+      border-radius: 14px;
+      overflow: hidden;
+      background: var(--oled);
+    }
+
+    .deck-slide {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      transform: scale(1.035) translateY(10px);
+      transition: opacity 0.48s var(--ease-out), transform 0.55s var(--ease-out);
+      pointer-events: none;
+    }
+
+    .deck-slide.active {
+      opacity: 1;
+      transform: scale(1) translateY(0);
+      pointer-events: auto;
+    }
+
+    .deck-slide img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: top center;
+    }
+
+    .deck-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 18px 10px 6px;
+    }
+
+    .deck-caption {
+      font-family: var(--font-display);
+      font-size: 1.05rem;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .deck-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .pill {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      padding: 5px 10px;
+      border-radius: 6px;
+      background: var(--oled);
+      border: 1px solid var(--border-hi);
+      color: var(--cobalt-hi);
+    }
+
+    /* Interactive Patchbay Section */
+    .patchbay-wrap {
+      margin-top: 40px;
+      border-radius: 22px;
+      padding: 32px 24px;
+      background:
+        radial-gradient(rgba(148,163,184,0.14) 1px, transparent 1px),
+        linear-gradient(180deg, #0b1220 0%, #070b14 100%);
+      background-size: 26px 26px, 100% 100%;
+      border: 1px solid var(--border-hi);
+      box-shadow: inset 0 0 60px rgba(0,0,0,0.6), 0 28px 80px rgba(0,0,0,0.5);
+      overflow: hidden;
+    }
+
+    .patchbay-svg {
+      width: 100%;
+      height: auto;
+      display: block;
+      min-height: 220px;
+    }
+
+    .pb-cable {
+      fill: none;
+      stroke: #334155;
+      stroke-width: 3;
+      transition: stroke 0.3s ease, filter 0.3s ease;
+    }
+
+    .pb-cable.live {
+      stroke: var(--gold);
+      filter: drop-shadow(0 0 6px rgba(255, 212, 59, 0.55));
+    }
+
+    .pb-pulse {
+      fill: none;
+      stroke: #fff7c2;
+      stroke-width: 3.5;
+      stroke-linecap: round;
+      stroke-dasharray: 18 140;
+      animation: signalFlow 1.8s linear infinite;
+      opacity: 0;
+      transition: opacity 0.3s ease;
+    }
+
+    .pb-pulse.live { opacity: 1; }
+
+    .pb-node {
+      cursor: pointer;
+      transition: transform 0.2s var(--ease-out);
+    }
+
+    .pb-node:hover rect.node-body {
+      stroke: var(--gold);
+    }
+
+    .pb-hint {
+      margin-top: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--text-dim);
+      letter-spacing: 0.06em;
+    }
+
+    /* Soundboard Pad Strip */
+    .pad-grid {
+      margin-top: 38px;
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 14px;
+    }
+
+    .pad-btn {
+      position: relative;
+      height: 128px;
+      padding: 16px;
+      border-radius: 16px;
+      border: 1px solid var(--border-hi);
+      background: linear-gradient(165deg, #18233a 0%, #0d1526 100%);
+      color: var(--text);
+      text-align: left;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      cursor: pointer;
+      overflow: hidden;
+      transition: transform 0.12s var(--ease-out), border-color 0.2s ease, box-shadow 0.2s ease;
+      box-shadow: 0 12px 28px rgba(0,0,0,0.42), inset 0 1px 0 rgba(255,255,255,0.08);
+    }
+
+    .pad-btn:hover {
+      border-color: var(--pad-color, var(--gold));
+      transform: translateY(-2px);
+    }
+
+    .pad-btn:active,
+    .pad-btn.hit {
+      transform: scale(0.95) translateY(2px);
+      border-color: var(--pad-color, var(--gold));
+      box-shadow:
+        0 0 36px color-mix(in srgb, var(--pad-color, var(--gold)) 55%, transparent),
+        inset 0 0 26px color-mix(in srgb, var(--pad-color, var(--gold)) 30%, transparent);
+    }
+
+    .pad-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+    }
+
+    .pad-led {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--pad-color, var(--gold));
+      opacity: 0.45;
+      transition: opacity 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .pad-btn.hit .pad-led,
+    .pad-btn:hover .pad-led {
+      opacity: 1;
+      box-shadow: 0 0 12px var(--pad-color, var(--gold));
+    }
+
+    .pad-key {
+      font-family: var(--font-mono);
+      font-size: 0.62rem;
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: rgba(4, 7, 12, 0.72);
+      border: 1px solid rgba(148,163,184,0.2);
+      color: var(--text-muted);
+    }
+
+    .pad-name {
+      font-family: var(--font-display);
+      font-size: 0.96rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .pad-bar {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 3px;
+      background: var(--pad-color, var(--gold));
+      opacity: 0.55;
+      transition: height 0.12s ease, opacity 0.12s ease;
+    }
+
+    .pad-btn.hit .pad-bar {
+      height: 6px;
+      opacity: 1;
+    }
+
+    /* Spec Marquee Strip */
+    .spec-strip {
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-shell);
+      padding: 20px 0;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .spec-track {
+      display: flex;
+      gap: 44px;
+      width: max-content;
+      animation: marquee 28s linear infinite;
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .spec-track span {
+      display: inline-flex;
+      align-items: center;
+      gap: 44px;
+    }
+
+    .spec-track span::after {
+      content: "◆";
+      color: var(--gold);
+      font-size: 0.6rem;
+    }
+
+    /* Closing CTA */
+    .closing {
+      padding: 120px 0 96px;
+      text-align: center;
+      position: relative;
+      background:
+        radial-gradient(ellipse 60% 55% at 50% 60%, rgba(255, 212, 59, 0.12) 0%, transparent 65%),
+        radial-gradient(ellipse 50% 45% at 50% 30%, rgba(41, 121, 255, 0.12) 0%, transparent 65%),
+        var(--bg-void);
+    }
+
+    .closing h2 {
+      font-family: var(--font-display);
+      font-size: clamp(2.4rem, 5.5vw, 4.4rem);
+      font-weight: 700;
+      letter-spacing: -0.04em;
+      line-height: 1.02;
+      margin-bottom: 18px;
+    }
+
+    .closing p {
+      color: var(--text-muted);
+      font-size: 1.08rem;
+      margin-bottom: 36px;
+    }
+
+    .closing-note {
+      margin-top: 18px;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--text-dim);
+      letter-spacing: 0.06em;
+    }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 32px 0;
+      font-size: 0.85rem;
+      color: var(--text-dim);
+    }
+
+    .footer-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .footer-links {
+      display: flex;
+      gap: 24px;
+    }
+
+    .footer-links a:hover { color: var(--text); }
+
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translateY(22px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes pulseLed {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+
+    @keyframes signalFlow {
+      from { stroke-dashoffset: 158; }
+      to { stroke-dashoffset: 0; }
+    }
+
+    @keyframes marquee {
+      from { transform: translateX(0); }
+      to { transform: translateX(-50%); }
+    }
+
+    @media (max-width: 980px) {
+      .pad-grid { grid-template-columns: repeat(3, 1fr); }
+      .nav-links { display: none; }
+    }
+
+    @media (max-width: 600px) {
+      .pad-grid { grid-template-columns: repeat(2, 1fr); }
+      .hero { padding-top: 112px; }
+      .section { padding: 76px 0; }
+      .hardware-frame { transform: none; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
+      .reveal { opacity: 1; transform: none; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Floating Glass Nav -->
+  <header class="nav">
+    <a href="#" class="nav-brand">
+      <svg viewBox="0 0 98.672 97.177" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <g transform="translate(-67.837 -104.02)">
+          <g transform="matrix(.26458 0 0 .26458 67.83 103.99)" fill="none" stroke="#ffd43b" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m326.93 119.53c8 2.15 12.34 8.65 16.92 14.56 13.86 17.9 20.31 38.55 22.7 60.93a144.06 144.06 0 0 1-13.74 79.46c-12.51 25.89-32.3 45.09-57.36 59.1-22.36 12.5-46.56 19.57-71.54 23.81a334.59 334.59 0 0 1-74 4c-19.92-1.06-39.95-2.25-59-9.3-30-11.12-54-29.36-68.4-58.57a100 100 0 0 1-10.17-44.52c-0.08-34.72 13.36-63.12 39.12-86 3.11-2.76 6.61-5.07 10-7.53 7.85-5.73 7.46-12-1-17-9.88-5.74-19.85-11.36-29.46-17.47-8.26-5.28-15.45-12-20.42-20.5-3.51-6-6.11-12.57-4.64-19.93 2.66-13.37 10.55-14.38 21-14.41 4.16 0 8.32 1 12.5 1.39 10.26 0.93 19.24-1.73 25.44-14 8.8-17.46 21.21-31.3 39.12-39.45 30.74-14 60-10.93 86.9 9.52 20.77 15.8 30.69 37.83 31.32 63.42 0.48 19.63-6 37.64-18.75 53-1.67 2-3.25 4.08-5 6-6.64 7.2-2.15 14.61 5 16 6 1.17 11.95 2.84 18 3.38a204.59 204.59 0 0 0 27 1c14.78-0.64 29.3-3.34 42.46-10.46 11-5.94 19.3-14.88 26.14-25.35 2.62-4 6.24-7.39 9.41-11.06" stroke-width="28"/>
+            <path d="m316.54 218.1c-16.34 18.75-33.89 36.25-53.67 51.32-19.07 14.53-39.94 26-63.48 31.41-9.6362 2.3603-19.529 3.5092-29.45 3.42-17.4-0.45-34.26-4.07-50.07-12.13-9.29-4.73-18.5-9.45-27-15.5" stroke-width="26"/>
+            <circle cx="108" cy="84" r="18" fill="#ffd43b" stroke="none"/>
+          </g>
+        </g>
+      </svg>
+      <span>DUCKS</span>
+    </a>
+
+    <nav class="nav-links" aria-label="Primary">
+      <a href="#showcase">Showcase</a>
+      <a href="#patchbay">Signal Path</a>
+      <a href="#soundboard">Soundboard</a>
+      <a href="docs.html">Docs</a>
+      <a href="https://github.com/duhruh/ducks" target="_blank" rel="noopener">GitHub</a>
+    </nav>
+
+    <a href="https://github.com/duhruh/ducks/releases/latest/download/Ducks-win-Setup.exe" class="nav-cta">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      Download
+    </a>
+  </header>
+
+  <!-- Hero Stage -->
+  <section class="hero">
+    <canvas id="spectrum-bg" aria-hidden="true"></canvas>
+    <div class="hero-fade" aria-hidden="true"></div>
+
+    <div class="container hero-inner">
+      <div class="status-chip">
+        <span class="status-dot"></span>
+        <span>JUCE 8 · VST3 &amp; VST2 · ASIO</span>
+        <span id="hero-version" style="color: var(--gold);">WIN x64</span>
+      </div>
+
+      <h1>Wire your sound.<br><span class="accent">Play it live.</span></h1>
+      <p class="hero-sub">
+        A fast, hardware-inspired desktop plugin rack with visual DSP routing, live FFT metering, and instant global-hotkey soundboards.
+      </p>
+
+      <div class="hero-actions">
+        <a href="https://github.com/duhruh/ducks/releases/latest/download/Ducks-win-Setup.exe" class="btn-download" id="primary-download">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>Download for Windows</span>
+          <span class="ver-tag" id="download-version-tag">.exe</span>
+        </a>
+        <a href="docs.html" class="btn-ghost">
+          Read the Docs
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+        </a>
+      </div>
+
+      <div class="hero-stage">
+        <div class="hardware-frame" id="hero-tilt">
+          <div class="hardware-bezel-bar">
+            <div class="bezel-leds">
+              <span class="bezel-led" style="background: var(--led-green); box-shadow: 0 0 8px var(--led-green);"></span>
+              <span class="bezel-led" style="background: var(--gold); box-shadow: 0 0 8px var(--gold);"></span>
+              <span class="bezel-led" style="background: var(--cobalt); box-shadow: 0 0 8px var(--cobalt);"></span>
+              <span style="margin-left: 6px; color: var(--text-muted);">DUCKS ENGINE // 48.0 kHz</span>
+            </div>
+            <span>BUNDLED NATIVE DSP</span>
+          </div>
+          <div class="hardware-screen">
+            <img src="assets/dashboard.png" alt="Ducks Audio Decks and live LED Spectrum Analyzer">
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Spec Marquee -->
+  <div class="spec-strip" aria-hidden="true">
+    <div class="spec-track">
+      <span>C++20 / JUCE 8</span>
+      <span>VST3 &amp; Legacy VST2</span>
+      <span>Steinberg ASIO 2.3.3</span>
+      <span>Lock-Free FFT Spectrum</span>
+      <span>N-API Global Hotkeys</span>
+      <span>Atomic Velopack Updates</span>
+      <span>C++20 / JUCE 8</span>
+      <span>VST3 &amp; Legacy VST2</span>
+      <span>Steinberg ASIO 2.3.3</span>
+      <span>Lock-Free FFT Spectrum</span>
+      <span>N-API Global Hotkeys</span>
+      <span>Atomic Velopack Updates</span>
+    </div>
+  </div>
+
+  <!-- Interactive Deck Switcher -->
+  <section class="section" id="showcase">
+    <div class="container">
+      <div class="deck-header reveal">
+        <div>
+          <div class="section-eyebrow">Live Workspace</div>
+          <h2 class="section-title">Four decks. Zero clutter.</h2>
+          <p class="section-lead">Switch between the real Ducks interface modules. Every view runs on one lightweight desktop shell with the native audio engine bundled right inside.</p>
+        </div>
+
+        <div class="deck-tabs" role="tablist" aria-label="App feature views">
+          <button class="deck-tab active" role="tab" aria-selected="true" data-slide="0">
+            <span class="tab-led"></span>Audio Decks
+          </button>
+          <button class="deck-tab" role="tab" aria-selected="false" data-slide="1">
+            <span class="tab-led"></span>DSP Graph
+          </button>
+          <button class="deck-tab" role="tab" aria-selected="false" data-slide="2">
+            <span class="tab-led"></span>Soundboard
+          </button>
+          <button class="deck-tab" role="tab" aria-selected="false" data-slide="3">
+            <span class="tab-led"></span>Discover
+          </button>
+        </div>
+      </div>
+
+      <div class="deck-stage reveal">
+        <div class="deck-viewport">
+          <div class="deck-slide active" data-caption="Fire up saved vocal, guitar, and broadcast chains beside a razor-sharp LED spectrum analyzer." data-pills="LIVE FFT,MASTER FADER,ONE-CLICK SWAP">
+            <img src="assets/dashboard.png" alt="Ducks Audio Decks">
+          </div>
+          <div class="deck-slide" data-caption="Patch VST3 and legacy VST2 plugins together visually — complete with MIDI routing and native editor windows." data-pills="VST3 + VST2,MIDI I/O,NATIVE GUIS">
+            <img src="assets/graph-editor.png" alt="Ducks Visual DSP Graph Editor">
+          </div>
+          <div class="deck-slide" data-caption="Trigger clips from any game or stream with ABI-stable native global hotkeys and dedicated output routing." data-pills="LIBUIOHOOK,GLOBAL HOTKEYS,PER-CLIP GAIN">
+            <img src="assets/soundboard.png" alt="Ducks Soundboard Deck">
+          </div>
+          <div class="deck-slide" data-caption="Share your signature signal chains with friends or browse community racks when you connect online." data-pills="CLOUD SYNC,CHAIN SHARING,OFFLINE READY">
+            <img src="assets/search.png" alt="Ducks Discover Chains">
+          </div>
+        </div>
+        <div class="deck-meta">
+          <div class="deck-caption" id="deck-caption">Fire up saved vocal, guitar, and broadcast chains beside a razor-sharp LED spectrum analyzer.</div>
+          <div class="deck-pills" id="deck-pills">
+            <span class="pill">LIVE FFT</span>
+            <span class="pill">MASTER FADER</span>
+            <span class="pill">ONE-CLICK SWAP</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Interactive Signal Path Patchbay -->
+  <section class="section" id="patchbay" style="padding-top: 24px;">
+    <div class="container">
+      <div class="reveal">
+        <div class="section-eyebrow">Interactive Signal Path</div>
+        <h2 class="section-title">Patch it how you hear it.</h2>
+        <p class="section-lead">Click any DSP block below to toggle it live or bypassed. That’s the exact mental model inside Ducks’ real graph engine.</p>
+      </div>
+
+      <div class="patchbay-wrap reveal">
+        <svg class="patchbay-svg" viewBox="0 0 1040 250" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Interactive audio signal chain diagram">
+          <!-- Cables -->
+          <path id="cab-1" class="pb-cable live" d="M 185 125 C 235 125, 225 125, 275 125"/>
+          <path id="pul-1" class="pb-pulse live" d="M 185 125 C 235 125, 225 125, 275 125"/>
+
+          <path id="cab-2" class="pb-cable live" d="M 445 125 C 495 125, 485 125, 535 125"/>
+          <path id="pul-2" class="pb-pulse live" d="M 445 125 C 495 125, 485 125, 535 125" style="animation-delay: -0.45s"/>
+
+          <path id="cab-3" class="pb-cable live" d="M 705 125 C 755 125, 745 125, 795 125"/>
+          <path id="pul-3" class="pb-pulse live" d="M 705 125 C 755 125, 745 125, 795 125" style="animation-delay: -0.9s"/>
+
+          <!-- Node: Input -->
+          <g class="pb-node" data-node="in">
+            <rect class="node-body" x="20" y="65" width="165" height="120" rx="14" fill="#132038" stroke="#2979ff" stroke-width="2"/>
+            <text x="38" y="96" fill="#60a5fa" font-family="JetBrains Mono" font-size="11" font-weight="700" letter-spacing="1.4">AUDIO IN</text>
+            <text x="38" y="128" fill="#f8fafc" font-family="Space Grotesk" font-size="18" font-weight="700">ASIO / Mic</text>
+            <text x="38" y="156" fill="#94a3b8" font-family="JetBrains Mono" font-size="11">48 kHz · 2 ch</text>
+            <circle cx="185" cy="125" r="7" fill="#ffd43b" stroke="#05080f" stroke-width="3"/>
+          </g>
+
+          <!-- Node: Gate/EQ -->
+          <g class="pb-node active" data-node="eq" data-toggle="true">
+            <rect class="node-body" x="275" y="55" width="170" height="140" rx="14" fill="#152038" stroke="#ffd43b" stroke-width="2"/>
+            <circle cx="275" cy="125" r="7" fill="#2979ff" stroke="#05080f" stroke-width="3"/>
+            <circle class="node-led" cx="422" cy="83" r="5" fill="#00e639"/>
+            <text x="295" y="88" fill="#ffd43b" font-family="JetBrains Mono" font-size="11" font-weight="700" letter-spacing="1.2">VST2 / VST3</text>
+            <text x="295" y="122" fill="#f8fafc" font-family="Space Grotesk" font-size="19" font-weight="700">Gate &amp; EQ</text>
+            <text class="node-state" x="295" y="160" fill="#00e639" font-family="JetBrains Mono" font-size="11" font-weight="700">● ACTIVE</text>
+            <circle cx="445" cy="125" r="7" fill="#ffd43b" stroke="#05080f" stroke-width="3"/>
+          </g>
+
+          <!-- Node: Comp/FX -->
+          <g class="pb-node active" data-node="fx" data-toggle="true">
+            <rect class="node-body" x="535" y="55" width="170" height="140" rx="14" fill="#152038" stroke="#ffd43b" stroke-width="2"/>
+            <circle cx="535" cy="125" r="7" fill="#2979ff" stroke="#05080f" stroke-width="3"/>
+            <circle class="node-led" cx="682" cy="83" r="5" fill="#00e639"/>
+            <text x="555" y="88" fill="#ffd43b" font-family="JetBrains Mono" font-size="11" font-weight="700" letter-spacing="1.2">VST3 FX</text>
+            <text x="555" y="122" fill="#f8fafc" font-family="Space Grotesk" font-size="19" font-weight="700">Compressor</text>
+            <text class="node-state" x="555" y="160" fill="#00e639" font-family="JetBrains Mono" font-size="11" font-weight="700">● ACTIVE</text>
+            <circle cx="705" cy="125" r="7" fill="#ffd43b" stroke="#05080f" stroke-width="3"/>
+          </g>
+
+          <!-- Node: Output -->
+          <g class="pb-node" data-node="out">
+            <rect class="node-body" x="795" y="65" width="225" height="120" rx="14" fill="#132038" stroke="#00e639" stroke-width="2"/>
+            <circle cx="795" cy="125" r="7" fill="#00e639" stroke="#05080f" stroke-width="3"/>
+            <text x="815" y="96" fill="#00e639" font-family="JetBrains Mono" font-size="11" font-weight="700" letter-spacing="1.4">FFT + MASTER</text>
+            <text x="815" y="128" fill="#f8fafc" font-family="Space Grotesk" font-size="18" font-weight="700">Stream &amp; Phones</text>
+            <text x="815" y="156" fill="#94a3b8" font-family="JetBrains Mono" font-size="11">-0.3 dB PEAK · LIVE</text>
+          </g>
+        </svg>
+
+        <div class="pb-hint">
+          <span id="pb-status">SIGNAL FLOW: INPUT → GATE &amp; EQ → COMPRESSOR → MASTER OUT</span>
+          <span>CLICK FX NODES TO TOGGLE</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Interactive Soundboard Pads -->
+  <section class="section" id="soundboard" style="padding-top: 24px;">
+    <div class="container">
+      <div class="deck-header reveal" style="margin-bottom: 12px;">
+        <div>
+          <div class="section-eyebrow">Global Hotkeys</div>
+          <h2 class="section-title">Hit the pads. Anywhere.</h2>
+          <p class="section-lead">Tap a pad to hear a live Web Audio synth cue. In the desktop app, native N-API hooks fire your clips even when a game has focus.</p>
+        </div>
+        <div class="pill" style="color: var(--gold); border-color: rgba(255,212,59,0.35);">INTERACTIVE · CLICK TO PLAY</div>
+      </div>
+
+      <div class="pad-grid reveal">
+        <button class="pad-btn" data-sound="sub" style="--pad-color: #2979ff;">
+          <div class="pad-top"><span class="pad-led"></span><span class="pad-key">CTRL+1</span></div>
+          <div class="pad-name">Sub Drop</div>
+          <span class="pad-bar"></span>
+        </button>
+        <button class="pad-btn" data-sound="quack" style="--pad-color: #ffd43b;">
+          <div class="pad-top"><span class="pad-led"></span><span class="pad-key">CTRL+2</span></div>
+          <div class="pad-name">Quack Alert</div>
+          <span class="pad-bar"></span>
+        </button>
+        <button class="pad-btn" data-sound="rim" style="--pad-color: #00e639;">
+          <div class="pad-top"><span class="pad-led"></span><span class="pad-key">CTRL+3</span></div>
+          <div class="pad-name">Rimshot</div>
+          <span class="pad-bar"></span>
+        </button>
+        <button class="pad-btn" data-sound="chord" style="--pad-color: #a3e635;">
+          <div class="pad-top"><span class="pad-led"></span><span class="pad-key">CTRL+4</span></div>
+          <div class="pad-name">Stab Hit</div>
+          <span class="pad-bar"></span>
+        </button>
+        <button class="pad-btn" data-sound="swoosh" style="--pad-color: #ff7b00;">
+          <div class="pad-top"><span class="pad-led"></span><span class="pad-key">CTRL+5</span></div>
+          <div class="pad-name">Swoosh</div>
+          <span class="pad-bar"></span>
+        </button>
+        <button class="pad-btn" data-sound="bell" style="--pad-color: #f43f5e;">
+          <div class="pad-top"><span class="pad-led"></span><span class="pad-key">CTRL+6</span></div>
+          <div class="pad-name">Ping</div>
+          <span class="pad-bar"></span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Closing Download Band -->
+  <section class="closing">
+    <div class="container reveal">
+      <div class="section-eyebrow">Ready to Plug In</div>
+      <h2>Drop in your plugins.<br>Go live in seconds.</h2>
+      <p>The native C++ audio engine, default config, and auto-updater ship inside one clean installer.</p>
+      <div class="hero-actions" style="margin-bottom: 0;">
+        <a href="https://github.com/duhruh/ducks/releases/latest/download/Ducks-win-Setup.exe" class="btn-download">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>Download Ducks Setup</span>
+        </a>
+        <a href="docs.html" class="btn-ghost">Open Documentation</a>
+      </div>
+      <div class="closing-note">WINDOWS x64 · AUTOMATIC DELTA UPDATES · NO ACCOUNT REQUIRED</div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="container footer-inner">
+      <div>DUCKS — Built by <a href="https://github.com/duhruh" style="color: var(--text-muted);">duhruh</a></div>
+      <div class="footer-links">
+        <a href="docs.html">Documentation</a>
+        <a href="https://github.com/duhruh/ducks/releases" target="_blank" rel="noopener">Releases</a>
+        <a href="https://github.com/duhruh/ducks" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    // 1. Live 60fps LED Spectrum Canvas Backdrop
+    (() => {
+      const canvas = document.getElementById("spectrum-bg");
+      if (!canvas) return;
+      const ctx = canvas.getContext("2d");
+      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      let w = 0, h = 0, dpr = 1;
+      let mouseX = 0.5;
+      let bars = 46;
+      const levels = new Float32Array(bars);
+      const peaks = new Float32Array(bars);
+
+      function resize() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        w = canvas.clientWidth;
+        h = canvas.clientHeight;
+        canvas.width = w * dpr;
+        canvas.height = h * dpr;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        bars = Math.max(24, Math.min(60, Math.floor(w / 28)));
+      }
+
+      resize();
+      window.addEventListener("resize", resize);
+      window.addEventListener("pointermove", (e) => {
+        mouseX = e.clientX / Math.max(window.innerWidth, 1);
+      }, { passive: true });
+
+      function draw(time) {
+        ctx.clearRect(0, 0, w, h);
+        const t = time * 0.0014;
+        const pad = 10;
+        const gap = 6;
+        const barW = (w - pad * 2 - gap * (bars - 1)) / bars;
+        const segH = 8;
+        const segGap = 4;
+        const maxSegs = Math.floor((h * 0.62) / (segH + segGap));
+
+        for (let i = 0; i < bars; i++) {
+          const norm = i / bars;
+          const focusDist = Math.abs(norm - mouseX);
+          const cursorBoost = Math.max(0, 1 - focusDist * 3.8) * 0.28;
+          const wave =
+            0.22 +
+            0.26 * Math.sin(norm * 6.5 - t * 2.2) +
+            0.18 * Math.sin(norm * 13 + t * 3.1) +
+            0.1 * Math.cos(norm * 3.2 - t * 1.1) +
+            cursorBoost;
+          const target = Math.max(0.05, Math.min(0.95, wave));
+          levels[i] += (target - levels[i]) * 0.14;
+          if (levels[i] > peaks[i]) peaks[i] = levels[i];
+          else peaks[i] = Math.max(levels[i], peaks[i] - 0.006);
+
+          const activeSegs = Math.floor(levels[i] * maxSegs);
+          const peakSeg = Math.floor(peaks[i] * maxSegs);
+          const x = pad + i * (barW + gap);
+
+          for (let s = 0; s < activeSegs; s++) {
+            const ratio = s / Math.max(maxSegs, 1);
+            let color = "rgba(0, 230, 57, 0.36)";
+            if (ratio > 0.82) color = "rgba(255, 23, 68, 0.55)";
+            else if (ratio > 0.66) color = "rgba(255, 123, 0, 0.48)";
+            else if (ratio > 0.48) color = "rgba(255, 212, 59, 0.42)";
+            ctx.fillStyle = color;
+            const y = h - 24 - s * (segH + segGap);
+            ctx.fillRect(x, y, barW, segH);
+          }
+
+          if (peakSeg > 0 && peakSeg < maxSegs) {
+            ctx.fillStyle = "rgba(255, 234, 112, 0.55)";
+            ctx.fillRect(x, h - 24 - peakSeg * (segH + segGap), barW, segH);
+          }
+        }
+
+        if (!reduceMotion) requestAnimationFrame(draw);
+      }
+
+      if (reduceMotion) draw(0);
+      else requestAnimationFrame(draw);
+    })();
+
+    // 2. Subtle 3D Hero Tilt
+    (() => {
+      const card = document.getElementById("hero-tilt");
+      if (!card || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      card.addEventListener("pointermove", (e) => {
+        const rect = card.getBoundingClientRect();
+        const x = (e.clientX - rect.left) / rect.width - 0.5;
+        const y = (e.clientY - rect.top) / rect.height - 0.5;
+        card.style.transform = `rotateX(${4 - y * 5}deg) rotateY(${x * 6}deg) translateY(-4px)`;
+      });
+      card.addEventListener("pointerleave", () => {
+        card.style.transform = "rotateX(4deg)";
+      });
+    })();
+
+    // 3. Scroll Reveal
+    (() => {
+      const observer = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("in-view");
+            observer.unobserve(entry.target);
+          }
+        });
+      }, { threshold: 0.14 });
+      document.querySelectorAll(".reveal").forEach((el) => observer.observe(el));
+    })();
+
+    // 4. Interactive Deck Switcher
+    (() => {
+      const tabs = Array.from(document.querySelectorAll(".deck-tab"));
+      const slides = Array.from(document.querySelectorAll(".deck-slide"));
+      const captionEl = document.getElementById("deck-caption");
+      const pillsEl = document.getElementById("deck-pills");
+
+      function activate(index) {
+        tabs.forEach((t, i) => {
+          const active = i === index;
+          t.classList.toggle("active", active);
+          t.setAttribute("aria-selected", String(active));
+        });
+        slides.forEach((s, i) => s.classList.toggle("active", i === index));
+        const activeSlide = slides[index];
+        if (activeSlide && captionEl && pillsEl) {
+          captionEl.textContent = activeSlide.dataset.caption || "";
+          pillsEl.innerHTML = (activeSlide.dataset.pills || "")
+            .split(",")
+            .map((p) => `<span class="pill">${p.trim()}</span>`)
+            .join("");
+        }
+      }
+
+      tabs.forEach((tab, idx) => tab.addEventListener("click", () => activate(idx)));
+    })();
+
+    // 5. Interactive Patchbay Toggle
+    (() => {
+      const toggles = Array.from(document.querySelectorAll(".pb-node[data-toggle='true']"));
+      const statusEl = document.getElementById("pb-status");
+      const state = { eq: true, fx: true };
+
+      function syncCables() {
+        const eqOn = state.eq;
+        const fxOn = state.fx;
+        const pathLive = eqOn || fxOn;
+        document.getElementById("cab-2")?.classList.toggle("live", eqOn);
+        document.getElementById("pul-2")?.classList.toggle("live", eqOn);
+        document.getElementById("cab-3")?.classList.toggle("live", fxOn);
+        document.getElementById("pul-3")?.classList.toggle("live", fxOn);
+        const chain = ["INPUT"];
+        if (eqOn) chain.push("GATE & EQ");
+        if (fxOn) chain.push("COMPRESSOR");
+        chain.push("MASTER OUT");
+        if (statusEl) {
+          statusEl.textContent = pathLive
+            ? `SIGNAL FLOW: ${chain.join(" → ")}`
+            : "SIGNAL FLOW: INPUT → DIRECT BYPASS → MASTER OUT";
+        }
+      }
+
+      toggles.forEach((node) => {
+        node.addEventListener("click", () => {
+          const id = node.dataset.node;
+          state[id] = !state[id];
+          const on = state[id];
+          const rect = node.querySelector(".node-body");
+          const led = node.querySelector(".node-led");
+          const txt = node.querySelector(".node-state");
+          if (rect) rect.setAttribute("stroke", on ? "#ffd43b" : "#334155");
+          if (led) led.setAttribute("fill", on ? "#00e639" : "#475569");
+          if (txt) {
+            txt.setAttribute("fill", on ? "#00e639" : "#64748b");
+            txt.textContent = on ? "● ACTIVE" : "○ BYPASSED";
+          }
+          syncCables();
+        });
+      });
+    })();
+
+    // 6. Interactive Web Audio Soundboard Pads
+    (() => {
+      let audioCtx = null;
+      function getCtx() {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === "suspended") audioCtx.resume();
+        return audioCtx;
+      }
+
+      function playCue(kind) {
+        try {
+          const ctx = getCtx();
+          const now = ctx.currentTime;
+          const gain = ctx.createGain();
+          gain.connect(ctx.destination);
+
+          if (kind === "sub") {
+            const osc = ctx.createOscillator();
+            osc.type = "sine";
+            osc.frequency.setValueAtTime(140, now);
+            osc.frequency.exponentialRampToValueAtTime(38, now + 0.45);
+            gain.gain.setValueAtTime(0.28, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+            osc.connect(gain);
+            osc.start(now);
+            osc.stop(now + 0.52);
+          } else if (kind === "quack") {
+            const osc = ctx.createOscillator();
+            const filter = ctx.createBiquadFilter();
+            osc.type = "sawtooth";
+            osc.frequency.setValueAtTime(520, now);
+            osc.frequency.exponentialRampToValueAtTime(280, now + 0.14);
+            filter.type = "bandpass";
+            filter.frequency.setValueAtTime(1100, now);
+            filter.frequency.exponentialRampToValueAtTime(540, now + 0.14);
+            filter.Q.value = 5;
+            gain.gain.setValueAtTime(0.2, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+            osc.connect(filter);
+            filter.connect(gain);
+            osc.start(now);
+            osc.stop(now + 0.18);
+          } else if (kind === "rim") {
+            const osc = ctx.createOscillator();
+            osc.type = "triangle";
+            osc.frequency.setValueAtTime(920, now);
+            osc.frequency.exponentialRampToValueAtTime(240, now + 0.06);
+            gain.gain.setValueAtTime(0.24, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+            osc.connect(gain);
+            osc.start(now);
+            osc.stop(now + 0.08);
+          } else if (kind === "chord") {
+            [261.6, 329.6, 392.0, 493.9].forEach((f) => {
+              const osc = ctx.createOscillator();
+              osc.type = "triangle";
+              osc.frequency.setValueAtTime(f, now);
+              const g = ctx.createGain();
+              g.gain.setValueAtTime(0.07, now);
+              g.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+              osc.connect(g);
+              g.connect(ctx.destination);
+              osc.start(now);
+              osc.stop(now + 0.38);
+            });
+          } else if (kind === "swoosh") {
+            const buf = ctx.createBuffer(1, ctx.sampleRate * 0.35, ctx.sampleRate);
+            const data = buf.getChannelData(0);
+            for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+            const src = ctx.createBufferSource();
+            src.buffer = buf;
+            const filter = ctx.createBiquadFilter();
+            filter.type = "bandpass";
+            filter.frequency.setValueAtTime(300, now);
+            filter.frequency.exponentialRampToValueAtTime(3200, now + 0.28);
+            filter.Q.value = 3;
+            gain.gain.setValueAtTime(0.16, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+            src.connect(filter);
+            filter.connect(gain);
+            src.start(now);
+          } else {
+            const osc = ctx.createOscillator();
+            osc.type = "sine";
+            osc.frequency.setValueAtTime(1046.5, now);
+            gain.gain.setValueAtTime(0.16, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+            osc.connect(gain);
+            osc.start(now);
+            osc.stop(now + 0.34);
+          }
+        } catch {}
+      }
+
+      document.querySelectorAll(".pad-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          btn.classList.remove("hit");
+          void btn.offsetWidth;
+          btn.classList.add("hit");
+          playCue(btn.dataset.sound);
+          window.setTimeout(() => btn.classList.remove("hit"), 180);
+        });
+      });
+    })();
+
+    // 7. Live GitHub Release Version Tag (graceful fallback)
+    fetch("https://api.github.com/repos/duhruh/ducks/releases/latest")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!data || !data.tag_name) return;
+        const heroVer = document.getElementById("hero-version");
+        const tag = document.getElementById("download-version-tag");
+        if (heroVer) heroVer.textContent = data.tag_name;
+        if (tag) tag.textContent = data.tag_name;
+      })
+      .catch(() => {});
+  </script>
+</body>
+</html>

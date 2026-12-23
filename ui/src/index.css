@@ -65,3 +65,78 @@ code,
 *::-webkit-scrollbar-corner {
   background: transparent;
 }
+
+@keyframes ducks-orbit-spin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes ducks-pulse-glow {
+  0%, 100% {
+    opacity: 0.72;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+}
+
+@keyframes ducks-shimmer {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(340%);
+  }
+}
+
+@keyframes ducks-fade-up {
+  0% {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ducks-pill-pulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(255, 212, 59, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 12px 2px rgba(255, 212, 59, 0.5);
+  }
+}
+
+.ducks-orbit-spinner {
+  transform-origin: 50% 50%;
+  animation: ducks-orbit-spin 2.2s linear infinite;
+}
+
+.ducks-logo-glow {
+  animation: ducks-pulse-glow 2.4s ease-in-out infinite;
+}
+
+.ducks-splash-shimmer {
+  animation: ducks-shimmer 1.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.ducks-fade-up {
+  animation: ducks-fade-up 260ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+.ducks-update-pill-pulse {
+  animation: ducks-pill-pulse 2.1s ease-in-out infinite;
+}
+
+body.ducks-splash-mode,
+body.ducks-splash-mode #root {
+  background-color: transparent !important;
+}

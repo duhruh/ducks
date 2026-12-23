@@ -21,6 +21,7 @@ import { alpha } from "@mui/material/styles";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { DucksState } from "../reducers/ducks";
 import type { SettingsState } from "../reducers/settings";
+import type { EngineDefaults } from "../types/ducksApi";
 
 export interface DuckSettingsProps {
   settings: SettingsState;
@@ -109,7 +110,29 @@ const DuckSettings = ({
   const [copiedFeedback, setCopiedFeedback] = useState(false);
   const [logFilter, setLogFilter] = useState("");
   const [autoScroll, setAutoScroll] = useState(true);
+  const [defaults, setDefaults] = useState<EngineDefaults | null>(null);
   const consoleRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    window.ducksApi?.process
+      ?.getDefaults?.()
+      .then((res) => {
+        if (mounted && res) {
+          setDefaults(res);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const handleUseBundledDefaults = () => {
+    onSetExe("");
+    onSetConfigPath("");
+    updateProcessConfig("", "");
+  };
 
   const handleStart = () => {
     updateProcessConfig(settings.ducks.exe, settings.ducks.configPath);
@@ -319,14 +342,45 @@ const DuckSettings = ({
           }}
         >
           <Box>
-            <Typography variant="subtitle1" sx={{ fontWeight: 700, color: "#f1f5f9" }}>
-              Engine Configuration
-            </Typography>
+            <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+              <Typography variant="subtitle1" sx={{ fontWeight: 700, color: "#f1f5f9" }}>
+                Engine Configuration
+              </Typography>
+              {defaults?.isBundled && (
+                <Chip
+                  size="small"
+                  label="Bundled Engine Ready"
+                  sx={{
+                    height: 20,
+                    fontSize: "0.66rem",
+                    fontWeight: 700,
+                    color: "#4ade80",
+                    bgcolor: alpha("#22c55e", 0.12),
+                    border: `1px solid ${alpha("#22c55e", 0.3)}`,
+                  }}
+                />
+              )}
+            </Box>
             <Typography variant="caption" sx={{ color: "#94a3b8" }}>
-              Executable location, TOML configuration, and local gRPC endpoint.
+              Leave paths blank to automatically use the bundled Ducks engine &amp; default config.
             </Typography>
           </Box>
           <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+            {(settings.ducks.exe || settings.ducks.configPath) && defaults?.isBundled && (
+              <Button
+                size="small"
+                variant="outlined"
+                onClick={handleUseBundledDefaults}
+                sx={{
+                  textTransform: "none",
+                  borderRadius: "8px",
+                  borderColor: "rgba(148, 163, 184, 0.25)",
+                  color: "#cbd5e1",
+                }}
+              >
+                Use Bundled Default
+              </Button>
+            )}
             {savedFeedback && (
               <Chip
                 label="Saved"
@@ -369,7 +423,7 @@ const DuckSettings = ({
           <TextField
             id="ducks-exe-path"
             label="Executable Path"
-            placeholder="Path to Ducks executable"
+            placeholder={defaults?.exe || "Bundled ducks-engine.exe (auto)"}
             data-testid="ducks-exe-path"
             variant="outlined"
             size="small"
@@ -382,7 +436,7 @@ const DuckSettings = ({
           <TextField
             id="ducks-exe-config-path"
             label="Config TOML Path"
-            placeholder="Path to config.toml"
+            placeholder={defaults?.configPath || "User ducks.toml (auto)"}
             data-testid="ducks-exe-config-path"
             variant="outlined"
             size="small"

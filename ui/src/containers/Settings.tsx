@@ -2,9 +2,10 @@ import DnsIcon from "@mui/icons-material/Dns";
 import LogoutIcon from "@mui/icons-material/Logout";
 import MemoryIcon from "@mui/icons-material/Memory";
 import SpeakerIcon from "@mui/icons-material/Speaker";
-import { Box, Button, Paper, Tab, Tabs, TextField, Typography } from "@mui/material";
+import SystemUpdateAltIcon from "@mui/icons-material/SystemUpdateAlt";
+import { Box, Button, Chip, Paper, Tab, Tabs, TextField, Typography } from "@mui/material";
 import { alpha, styled } from "@mui/material/styles";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { shallowEqual, useSelector } from "react-redux";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import AudioSettings from "../components/AudioSettings";
@@ -32,6 +33,7 @@ import {
   selectSettings,
   useAppDispatch,
 } from "../store/hooks";
+import type { EngineDefaults, UpdateStatus } from "../types/ducksApi";
 import type { AudioDevice } from "../types/models";
 
 const SettingsShell = styled(Box)({
@@ -111,15 +113,42 @@ const VALID_TABS = new Set([
   "/settings/ducks",
   "/settings/audio",
   "/settings/network",
+  "/settings/updates",
 ]);
 
-const Settings = () => {
+export interface SettingsProps {
+  updateStatus?: UpdateStatus;
+  onCheckForUpdates?: () => void;
+  onOpenUpdateDialog?: () => void;
+}
+
+const Settings = ({
+  updateStatus,
+  onCheckForUpdates,
+  onOpenUpdateDialog,
+}: SettingsProps = {}) => {
   const settings = useSelector(selectSettings, shallowEqual);
   const ducks = useSelector(selectDucks, shallowEqual);
   const dashboard = useSelector(selectDashboard, shallowEqual);
   const dispatch = useAppDispatch();
   const location = useLocation();
   const navigate = useNavigate();
+  const [engineDefaults, setEngineDefaults] = useState<EngineDefaults | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    window.ducksApi?.process
+      ?.getDefaults?.()
+      .then((res) => {
+        if (mounted && res) {
+          setEngineDefaults(res);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   // Hold latest state in refs so IPC listeners are registered only once on mount.
   const settingsRef = useRef(settings);
@@ -252,6 +281,13 @@ const Settings = () => {
             data-testid="network-settings"
             value="/settings/network"
           />
+          <Tab
+            icon={<SystemUpdateAltIcon sx={{ fontSize: 18 }} />}
+            iconPosition="start"
+            label="Updates & About"
+            data-testid="updates-settings"
+            value="/settings/updates"
+          />
         </StudioTabs>
 
         <Button
@@ -371,6 +407,162 @@ const Settings = () => {
                       value={settings.ducks.endpoints.graph}
                       sx={fieldSx}
                     />
+                  </Box>
+                </Paper>
+              </Box>
+            }
+          />
+          <Route
+            path="updates"
+            element={
+              <Box sx={{ display: "flex", flexDirection: "column", gap: 2.25 }}>
+                <Paper
+                  elevation={0}
+                  sx={{
+                    p: 2.5,
+                    borderRadius: "12px",
+                    bgcolor: "#18233a",
+                    border: "1px solid rgba(148, 163, 184, 0.14)",
+                    backgroundImage: "none",
+                  }}
+                >
+                  <Box
+                    sx={{
+                      display: "flex",
+                      flexWrap: "wrap",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 2,
+                      mb: 2.25,
+                    }}
+                  >
+                    <Box>
+                      <Typography variant="subtitle1" sx={{ fontWeight: 800, color: "#f1f5f9", mb: 0.4 }}>
+                        Ducks Desktop Updates
+                      </Typography>
+                      <Typography variant="caption" sx={{ color: "#94a3b8" }}>
+                        Atomic Velopack delta updates on the Windows (win) channel.
+                      </Typography>
+                    </Box>
+                    <Chip
+                      label={`v${updateStatus?.currentVersion || "0.1.0"}`}
+                      className="font-mono"
+                      size="small"
+                      sx={{
+                        bgcolor: "#05080d",
+                        color: "#ffd43b",
+                        border: "1px solid rgba(255, 212, 59, 0.35)",
+                        fontWeight: 700,
+                      }}
+                    />
+                  </Box>
+
+                  <Box
+                    sx={{
+                      display: "grid",
+                      gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" },
+                      gap: 1.5,
+                      mb: 2.5,
+                    }}
+                  >
+                    <Box
+                      sx={{
+                        p: 1.5,
+                        borderRadius: "10px",
+                        bgcolor: "#0c1322",
+                        border: "1px solid rgba(148, 163, 184, 0.12)",
+                      }}
+                    >
+                      <Typography variant="caption" sx={{ color: "#64748b", display: "block", mb: 0.5 }}>
+                        UPDATE STATUS
+                      </Typography>
+                      <Typography variant="body2" sx={{ color: "#f1f5f9", fontWeight: 600 }}>
+                        {updateStatus?.message || "Ready"}
+                      </Typography>
+                    </Box>
+                    <Box
+                      sx={{
+                        p: 1.5,
+                        borderRadius: "10px",
+                        bgcolor: "#0c1322",
+                        border: "1px solid rgba(148, 163, 184, 0.12)",
+                      }}
+                    >
+                      <Typography variant="caption" sx={{ color: "#64748b", display: "block", mb: 0.5 }}>
+                        BUNDLED AUDIO ENGINE
+                      </Typography>
+                      <Typography
+                        variant="body2"
+                        sx={{
+                          color: engineDefaults?.isBundled ? "#4ade80" : "#cbd5e1",
+                          fontWeight: 600,
+                        }}
+                      >
+                        {engineDefaults?.isBundled
+                          ? "Installed & ready"
+                          : engineDefaults?.exe
+                          ? "Dev binary detected"
+                          : "Manual / external mode"}
+                      </Typography>
+                    </Box>
+                  </Box>
+
+                  <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1.25 }}>
+                    <Button
+                      variant="contained"
+                      data-testid="check-updates-button"
+                      onClick={() => {
+                        if (onCheckForUpdates) {
+                          onCheckForUpdates();
+                        } else if (onOpenUpdateDialog) {
+                          onOpenUpdateDialog();
+                        }
+                      }}
+                      sx={{
+                        bgcolor: "#2979ff",
+                        fontWeight: 700,
+                        textTransform: "none",
+                        borderRadius: "8px",
+                        "&:hover": { bgcolor: "#1d4ed8" },
+                      }}
+                    >
+                      Check for Updates Now
+                    </Button>
+                    {updateStatus?.phase === "ready" && onOpenUpdateDialog && (
+                      <Button
+                        variant="contained"
+                        onClick={onOpenUpdateDialog}
+                        sx={{
+                          bgcolor: "#00e639",
+                          color: "#05080d",
+                          fontWeight: 800,
+                          textTransform: "none",
+                          borderRadius: "8px",
+                          "&:hover": { bgcolor: "#16a34a" },
+                        }}
+                      >
+                        Restart &amp; Install v{updateStatus.targetVersion}
+                      </Button>
+                    )}
+                    <Button
+                      variant="outlined"
+                      data-testid="preview-splash-button"
+                      onClick={() => {
+                        void window.ducksApi?.updater?.previewSplash?.();
+                      }}
+                      sx={{
+                        textTransform: "none",
+                        borderRadius: "8px",
+                        borderColor: "rgba(255, 212, 59, 0.35)",
+                        color: "#ffd43b",
+                        "&:hover": {
+                          borderColor: "#ffd43b",
+                          bgcolor: alpha("#ffd43b", 0.08),
+                        },
+                      }}
+                    >
+                      Preview Update Splash
+                    </Button>
                   </Box>
                 </Paper>
               </Box>

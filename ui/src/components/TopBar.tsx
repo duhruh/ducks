@@ -2,7 +2,8 @@ import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import CropSquareRoundedIcon from "@mui/icons-material/CropSquareRounded";
 import FilterNoneRoundedIcon from "@mui/icons-material/FilterNoneRounded";
 import RemoveRoundedIcon from "@mui/icons-material/RemoveRounded";
-import { Box, IconButton, Typography } from "@mui/material";
+import SystemUpdateAltRoundedIcon from "@mui/icons-material/SystemUpdateAltRounded";
+import { Box, Button, IconButton, Typography } from "@mui/material";
 import { styled } from "@mui/material/styles";
 import { shallowEqual, useSelector } from "react-redux";
 import {
@@ -17,6 +18,7 @@ import {
   useAppDispatch,
 } from "../store/hooks";
 import { DECK_COLORS } from "../theme";
+import type { UpdateStatus } from "../types/ducksApi";
 import DuckSvg from "./ducksStroke.svg?react";
 
 const StyledTopBar = styled(Box)({
@@ -79,13 +81,31 @@ const WindowControlButton = styled(IconButton, {
   },
 }));
 
-const TopBar = () => {
+export interface TopBarProps {
+  updateStatus?: UpdateStatus;
+  onOpenUpdateDialog?: () => void;
+}
+
+const TopBar = ({ updateStatus, onOpenUpdateDialog }: TopBarProps) => {
   const win = useSelector(selectWindow, shallowEqual);
   const auth = useSelector(selectAuth, shallowEqual);
   const ducks = useSelector(selectDucks, shallowEqual);
   const dispatch = useAppDispatch();
 
   const isEngineLit = ducks.isRunning || auth.isDemo;
+  const showUpdatePill =
+    updateStatus &&
+    (updateStatus.phase === "available" ||
+      updateStatus.phase === "downloading" ||
+      updateStatus.phase === "ready");
+  const updatePillLabel =
+    updateStatus?.phase === "ready"
+      ? "Restart to Update"
+      : updateStatus?.phase === "downloading"
+      ? `Updating ${Math.round(updateStatus.progress ?? 0)}%`
+      : updateStatus?.targetVersion
+      ? `Update v${updateStatus.targetVersion}`
+      : "Update Available";
 
   let statusLabel = "STANDBY";
   let statusColor = "#64748b";
@@ -184,6 +204,51 @@ const TopBar = () => {
 
         <Box sx={{ width: "76px" }} />
       </DragRegion>
+
+      {showUpdatePill && onOpenUpdateDialog && (
+        <Button
+          size="small"
+          startIcon={<SystemUpdateAltRoundedIcon sx={{ fontSize: 14 }} />}
+          onClick={onOpenUpdateDialog}
+          data-testid="topbar-update-button"
+          className={
+            updateStatus?.phase === "ready" || updateStatus?.phase === "available"
+              ? "ducks-update-pill-pulse"
+              : undefined
+          }
+          sx={{
+            ["WebkitAppRegion" as string]: "no-drag",
+            mr: 1.25,
+            px: 1.25,
+            py: 0.35,
+            minHeight: 24,
+            borderRadius: "999px",
+            fontSize: "0.7rem",
+            fontWeight: 700,
+            letterSpacing: "0.02em",
+            textTransform: "none",
+            whiteSpace: "nowrap",
+            color:
+              updateStatus?.phase === "ready" ? "#05080d" : DECK_COLORS.yellowLight,
+            bgcolor:
+              updateStatus?.phase === "ready"
+                ? DECK_COLORS.ledGreen
+                : "rgba(255, 212, 59, 0.14)",
+            border:
+              updateStatus?.phase === "ready"
+                ? `1px solid ${DECK_COLORS.ledGreen}`
+                : "1px solid rgba(255, 212, 59, 0.42)",
+            "&:hover": {
+              bgcolor:
+                updateStatus?.phase === "ready"
+                  ? "#16a34a"
+                  : "rgba(255, 212, 59, 0.24)",
+            },
+          }}
+        >
+          {updatePillLabel}
+        </Button>
+      )}
 
       <Box
         aria-label="Window controls"

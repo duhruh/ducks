@@ -14,3 +14,8 @@
 #     # below shell commands for usage).
 #     output_base = OUTPUT_BASE,
 # )
+
+exports_files(
+    ["ducks.example.toml"],
+    visibility = ["//visibility:public"],
+)
