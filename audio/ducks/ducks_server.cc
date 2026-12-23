@@ -1,121 +1,115 @@
-#pragma once
+#include "ducks_server.h"
 
 #include <chrono>
 #include <thread>
 
-#include "ducks_server.h"
 #include "spdlog/spdlog.h"
-#include "utils.h"
+
 #include "grpc_spectrum_analyser_streamer.h"
-#include "editor_thread.h"
 #include "plugin_window.h"
+#include "utils.h"
 
 namespace ducks
 {
-    // EditorThread et;
-    DucksServiceImpl::DucksServiceImpl() {}
+    DucksServiceImpl::DucksServiceImpl() = default;
 
-    void DucksServiceImpl::setDucks(std::shared_ptr<Ducks> duck)
+    void DucksServiceImpl::setDucks(std::shared_ptr<Ducks> d)
     {
-        this->duck = duck;
+        this->duck = std::move(d);
     }
-    grpc::Status DucksServiceImpl::Start(grpc::ServerContext *context, const audio::proto::v1::audio::StartRequest *request,
+
+    std::string DucksServiceImpl::resolveMidiDeviceId(const audio::proto::v1::audio::MidiDevice &device)
+    {
+        return device.identifier().empty() ? device.name() : device.identifier();
+    }
+
+    grpc::Status DucksServiceImpl::Start(grpc::ServerContext *context,
+                                         const audio::proto::v1::audio::StartRequest *request,
                                          audio::proto::v1::audio::StartResponse *response)
     {
         UNUSED(context);
-        UNUSED(response);
-        auto error = duck->Start(request->needed().inputs(), request->needed().outputs());
-        if (error != "")
+        if (duck == nullptr)
         {
-            auto e = response->mutable_error();
-            e->set_reason(error);
+            return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
+        }
+
+        const auto error = duck->Start(request->needed().inputs(), request->needed().outputs());
+        if (!error.empty())
+        {
+            response->mutable_error()->set_reason(error);
+            return grpc::Status(grpc::INTERNAL, error);
         }
         return grpc::Status::OK;
     }
 
-    void DucksServiceImpl::populateDevice(ducks::Device device, audio::proto::v1::audio::Device *out, audio::proto::v1::audio::Device::IO io, std::string type)
+    void DucksServiceImpl::populateDevice(const ducks::Device &device,
+                                          audio::proto::v1::audio::Device *out,
+                                          audio::proto::v1::audio::Device::IO io,
+                                          const std::string &type)
     {
         out->set_name(device.name.toStdString());
         out->set_defaultbuffersize(device.defaultBufferSize);
         out->set_type(type);
         out->set_io(io);
 
-        for (auto n : device.inputChannelNames)
+        for (const auto &n : device.inputChannelNames)
         {
             out->add_inputchannelnames(n.toStdString());
         }
-        for (auto n : device.outputChannelNames)
+        for (const auto &n : device.outputChannelNames)
         {
             out->add_outputchannelnames(n.toStdString());
         }
-        for (auto n : device.availableSampleRate)
+        for (double n : device.availableSampleRate)
         {
             out->add_samplerates(n);
         }
-        for (auto n : device.availableBufferSizes)
+        for (int n : device.availableBufferSizes)
         {
             out->add_buffersizes(n);
         }
     }
 
-    void DucksServiceImpl::closeAllDevices(std::vector<ducks::DeviceType> devices)
-    {
-        // for (auto type : devices)
-        // {
-        //     type.outputs
-        //     for (auto d : type.outputs)
-        //     {
-        //         closeDevice(d);
-        //     }
-        //     for (auto d : type.inputs)
-        //     {
-        //         closeDevice(d);
-        //     }
-        // }
-    }
-
-    void DucksServiceImpl::closeDevice(ducks::Device device)
-    {
-        // after you read the device just delete it so
-        // you can read it again later
-        // device.ioDevice->close();
-        // device.ioDevice->stop();
-        // delete device.ioDevice;
-    }
-
     void DucksServiceImpl::generateAudioDeviceForType(
         const audio::proto::v1::audio::ListAudioDevicesRequest *request,
         audio::proto::v1::audio::ListAudioDevicesResponse *response,
-        std::vector<ducks::Device> devices,
+        const std::vector<ducks::Device> &devices,
         audio::proto::v1::audio::Device::IO io,
-        std::string type)
+        const std::string &type)
     {
-        for (auto d : devices)
+        for (const auto &d : devices)
         {
-            if (request->has_filter() && request->filter().name() != "" && d.name.toStdString() != request->filter().name())
+            if (request->has_filter() && !request->filter().name().empty() &&
+                d.name.toStdString() != request->filter().name())
             {
                 continue;
             }
-            auto device = response->add_devices();
-
-            populateDevice(d, device, io, type);
+            populateDevice(d, response->add_devices(), io, type);
         }
     }
-    bool DucksServiceImpl::shouldSkipType(const audio::proto::v1::audio::ListAudioDevicesRequest *request, ducks::DeviceType type)
+
+    bool DucksServiceImpl::shouldSkipType(const audio::proto::v1::audio::ListAudioDevicesRequest *request,
+                                          const ducks::DeviceType &type)
     {
         if (!request->has_filter())
         {
             return false;
         }
-        return (request->filter().type() != "" && type.name.toStdString() != request->filter().type());
+        return !request->filter().type().empty() && type.name.toStdString() != request->filter().type();
     }
 
-    grpc::Status DucksServiceImpl::ListAudioDevices(grpc::ServerContext *context, const audio::proto::v1::audio::ListAudioDevicesRequest *request, audio::proto::v1::audio::ListAudioDevicesResponse *response)
+    grpc::Status DucksServiceImpl::ListAudioDevices(grpc::ServerContext *context,
+                                                    const audio::proto::v1::audio::ListAudioDevicesRequest *request,
+                                                    audio::proto::v1::audio::ListAudioDevicesResponse *response)
     {
         UNUSED(context);
-        // request->filter()
-        auto devices = duck->ListAudioDevices();
-        for (auto type : devices)
+        if (duck == nullptr)
+        {
+            return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
+        }
+
+        const auto devices = duck->ListAudioDevices();
+        for (const auto &type : devices)
         {
             if (shouldSkipType(request, type))
             {
@@ -123,45 +117,48 @@ namespace ducks
                 continue;
             }
 
-            auto both = (request->has_filter() && (request->filter().io() == audio::proto::v1::audio::AudioDeviceFilter::UNIMPLEMENTED));
+            const bool both = request->has_filter() &&
+                              request->filter().io() == audio::proto::v1::audio::AudioDeviceFilter::UNIMPLEMENTED;
 
-            if (!request->has_filter() || both || request->filter().io() == audio::proto::v1::audio::AudioDeviceFilter::OUTPUT)
+            if (!request->has_filter() || both ||
+                request->filter().io() == audio::proto::v1::audio::AudioDeviceFilter::OUTPUT)
             {
-                generateAudioDeviceForType(request, response,
-                                           type.outputs,
+                generateAudioDeviceForType(request, response, type.outputs,
                                            audio::proto::v1::audio::Device::OUTPUT,
                                            type.name.toStdString());
             }
 
-            if (!request->has_filter() || both || request->filter().io() == audio::proto::v1::audio::AudioDeviceFilter::INPUT)
+            if (!request->has_filter() || both ||
+                request->filter().io() == audio::proto::v1::audio::AudioDeviceFilter::INPUT)
             {
-                generateAudioDeviceForType(request, response,
-                                           type.inputs,
+                generateAudioDeviceForType(request, response, type.inputs,
                                            audio::proto::v1::audio::Device::INPUT,
                                            type.name.toStdString());
             }
         }
-
-        closeAllDevices(devices);
         return grpc::Status::OK;
     }
 
-    grpc::Status DucksServiceImpl::ListPlugins(grpc::ServerContext *context, const audio::proto::v1::audio::ListPluginsRequest *request, audio::proto::v1::audio::ListPluginsResponse *response)
+    grpc::Status DucksServiceImpl::ListPlugins(grpc::ServerContext *context,
+                                               const audio::proto::v1::audio::ListPluginsRequest *request,
+                                               audio::proto::v1::audio::ListPluginsResponse *response)
     {
         UNUSED(context);
         UNUSED(request);
-        auto const &plugins = duck->getPluginList();
-
-        for (int i = 0; i < plugins.size(); i++)
+        if (duck == nullptr)
         {
-            auto pluginToAdd = response->add_plugins();
-            populatePlugin(pluginToAdd, *plugins[i]);
+            return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
         }
 
+        const auto plugins = duck->getPluginListCopy();
+        for (const auto &plugin : plugins)
+        {
+            populatePlugin(response->add_plugins(), plugin);
+        }
         return grpc::Status::OK;
     }
 
-    void DucksServiceImpl::populatePlugin(audio::proto::v1::audio::Plugin *p, const juce::PluginDescription pd)
+    void DucksServiceImpl::populatePlugin(audio::proto::v1::audio::Plugin *p, const juce::PluginDescription &pd)
     {
         p->set_name(pd.name.toStdString());
         p->set_descriptivename(pd.descriptiveName.toStdString());
@@ -177,28 +174,47 @@ namespace ducks
         p->set_hassharedcontainer(pd.hasSharedContainer);
     }
 
-    grpc::Status DucksServiceImpl::DescribePlugin(grpc::ServerContext *context, const audio::proto::v1::audio::DescribePluginRequest *request, audio::proto::v1::audio::DescribePluginResponse *response)
+    grpc::Status DucksServiceImpl::DescribePlugin(grpc::ServerContext *context,
+                                                  const audio::proto::v1::audio::DescribePluginRequest *request,
+                                                  audio::proto::v1::audio::DescribePluginResponse *response)
     {
         UNUSED(context);
-        auto name = request->name();
-        // TODO: either pull these from the request or
-        // maybe we can infer them from the device?
-        auto instance = duck->getPluginInstance(name, 48000, 1024);
-        auto plugin = duck->getPlugin(name);
-        //instance->acceptsMidi();
-        // instance->
+        if (duck == nullptr)
+        {
+            return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
+        }
 
-        auto pluginToAdd = response->mutable_plugin();
+        const auto name = request->name();
+        if (name.empty())
+        {
+            return grpc::Status(grpc::INVALID_ARGUMENT, "Plugin name must not be empty");
+        }
+
+        const auto plugin = duck->getPlugin(name);
+        if (!plugin)
+        {
+            return grpc::Status(grpc::NOT_FOUND, "Plugin not found: " + name);
+        }
+
+        auto instance = duck->getPluginInstance(name, 48000, 1024);
+        if (instance == nullptr)
+        {
+            return grpc::Status(grpc::INTERNAL, "Failed to instantiate plugin: " + name);
+        }
+
+        auto *pluginToAdd = response->mutable_plugin();
         pluginToAdd->set_acceptsmidi(instance->acceptsMidi());
         pluginToAdd->set_producesmidi(instance->producesMidi());
-        // instance->getInputChannelName
-        populatePlugin(pluginToAdd, plugin);
+        populatePlugin(pluginToAdd, *plugin);
 
-        for (const auto &in : instance->getParameters())
+        for (auto *in : instance->getParameters())
         {
-            auto paramToAdd = pluginToAdd->add_parameters();
-            auto n = in->getName(ducks::Ducks::kaudioProcessorMaximumStringLength);
-            paramToAdd->set_name(n.toStdString());
+            if (in == nullptr)
+            {
+                continue;
+            }
+            auto *paramToAdd = pluginToAdd->add_parameters();
+            paramToAdd->set_name(in->getName(ducks::Ducks::kaudioProcessorMaximumStringLength).toStdString());
             paramToAdd->set_defaultvalue(in->getDefaultValue());
             paramToAdd->set_label(in->getLabel().toStdString());
             paramToAdd->set_numsteps(in->getNumSteps());
@@ -208,220 +224,411 @@ namespace ducks
             paramToAdd->set_isautomatable(in->isAutomatable());
             paramToAdd->set_ismetaparameter(in->isMetaParameter());
         }
-
-        // juce::MessageManagerLock mmLock;
-        // juce::MessageManager::getInstance()->callFunctionOnMessageThread
-        // auto editor = instance->createEditor();
-
-        // if (editor == nullptr)
-        // {
-        //     spdlog::error("could not create editor");
-        // }else {
-        //     spdlog::info("editor created! {}", editor->isVisible());
-        //     editor->addToDesktop(0);
-        // }
-
-        // ets.push_back(et);
         return grpc::Status::OK;
     }
 
-    grpc::Status DucksServiceImpl::SetAudioDevice(grpc::ServerContext *context, const audio::proto::v1::audio::SetAudioDeviceRequest *request, audio::proto::v1::audio::SetAudioDeviceResponse *response)
+    grpc::Status DucksServiceImpl::SetAudioDevice(grpc::ServerContext *context,
+                                                  const audio::proto::v1::audio::SetAudioDeviceRequest *request,
+                                                  audio::proto::v1::audio::SetAudioDeviceResponse *response)
     {
         UNUSED(context);
-
-        auto type = request->input().type();
-        auto input = request->input().name();
-        auto output = request->output().name();
-
-        auto error = duck->setAudioDevice(type, input, output);
-        if (error != "")
+        if (duck == nullptr)
         {
-            auto e = response->mutable_error();
-            e->set_reason(error);
+            return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
         }
 
+        const auto type = !request->input().type().empty() ? request->input().type() : request->output().type();
+        const auto input = request->input().name();
+        const auto output = request->output().name();
+        if (type.empty())
+        {
+            return grpc::Status(grpc::INVALID_ARGUMENT, "Audio device type must not be empty");
+        }
+
+        const auto error = duck->setAudioDevice(type, input, output);
+        if (!error.empty())
+        {
+            response->mutable_error()->set_reason(error);
+            return grpc::Status(grpc::INTERNAL, error);
+        }
         return grpc::Status::OK;
     }
 
-    grpc::Status DucksServiceImpl::CurrentAudioDevice(grpc::ServerContext *context, const audio::proto::v1::audio::CurrentAudioDeviceRequest *request, audio::proto::v1::audio::CurrentAudioDeviceResponse *response)
+    grpc::Status DucksServiceImpl::CurrentAudioDevice(grpc::ServerContext *context,
+                                                      const audio::proto::v1::audio::CurrentAudioDeviceRequest *request,
+                                                      audio::proto::v1::audio::CurrentAudioDeviceResponse *response)
     {
         UNUSED(context);
         UNUSED(request);
-        auto device = duck->CurrentAudioDevice();
-        if (device == nullptr)
+        if (duck == nullptr)
         {
-            return grpc::Status::OK;
-        }
-        auto deviceToAdd = response->mutable_device();
-        deviceToAdd->set_type(device->getTypeName().toStdString());
-        deviceToAdd->set_name(device->getName().toStdString());
-        deviceToAdd->set_samplerate(device->getCurrentSampleRate());
-        deviceToAdd->set_buffersize(device->getCurrentBufferSizeSamples());
-
-        for (auto i : device->getAvailableSampleRates())
-        {
-            deviceToAdd->add_samplerates(i);
+            return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
         }
 
-        for (auto i : device->getAvailableBufferSizes())
+        const auto device = duck->CurrentAudioDeviceInfo();
+        if (!device)
         {
-            deviceToAdd->add_buffersizes(i);
+            return grpc::Status(grpc::FAILED_PRECONDITION, "No audio device is currently selected");
+        }
+
+        auto *deviceToAdd = response->mutable_device();
+        deviceToAdd->set_type(device->type);
+        deviceToAdd->set_name(device->name);
+        deviceToAdd->set_samplerate(static_cast<int32_t>(device->sampleRate));
+        deviceToAdd->set_buffersize(device->bufferSize);
+
+        for (double sr : device->sampleRates)
+        {
+            deviceToAdd->add_samplerates(sr);
+        }
+        for (int bs : device->bufferSizes)
+        {
+            deviceToAdd->add_buffersizes(bs);
         }
         return grpc::Status::OK;
     }
-    grpc::Status DucksServiceImpl::CreateGraph(grpc::ServerContext *context, const audio::proto::v1::audio::CreateGraphRequest *request, audio::proto::v1::audio::CreateGraphResponse *response)
+
+    grpc::Status DucksServiceImpl::CreateGraph(grpc::ServerContext *context,
+                                               const audio::proto::v1::audio::CreateGraphRequest *request,
+                                               audio::proto::v1::audio::CreateGraphResponse *response)
     {
         UNUSED(context);
-        UNUSED(response);
-        auto graph = request->graph();
-        duck->CreateGraph(graph);
+        if (duck == nullptr)
+        {
+            return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
+        }
+        if (request->graph().id().empty())
+        {
+            return grpc::Status(grpc::INVALID_ARGUMENT, "Graph ID must not be empty");
+        }
+        if (!duck->CreateGraph(request->graph()))
+        {
+            return grpc::Status(grpc::INTERNAL, "Failed to create graph");
+        }
+        response->mutable_graph()->CopyFrom(request->graph());
         return grpc::Status::OK;
     }
-    grpc::Status DucksServiceImpl::ListMidiDevices(grpc::ServerContext *context, const audio::proto::v1::audio::ListMidiDevicesRequest *request, audio::proto::v1::audio::ListMidiDevicesResponse *response)
+
+    grpc::Status DucksServiceImpl::ListMidiDevices(grpc::ServerContext *context,
+                                                   const audio::proto::v1::audio::ListMidiDevicesRequest *request,
+                                                   audio::proto::v1::audio::ListMidiDevicesResponse *response)
     {
         UNUSED(context);
         UNUSED(request);
-        auto devices = duck->listMidiDevices();
-
-        for (auto device : devices)
+        if (duck == nullptr)
         {
-            auto deviceToAdd = response->add_mididevices();
+            return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
+        }
+
+        const auto devices = duck->listMidiDevices();
+        for (const auto &device : devices)
+        {
+            auto *deviceToAdd = response->add_mididevices();
             deviceToAdd->set_identifier(device.identifier.toStdString());
             deviceToAdd->set_name(device.name.toStdString());
         }
-
         return grpc::Status::OK;
     }
 
-    grpc::Status DucksServiceImpl::SetPluginParameter(grpc::ServerContext *context, const audio::proto::v1::audio::SetPluginParameterRequest *request, audio::proto::v1::audio::SetPluginParameterResponse *response)
+    grpc::Status DucksServiceImpl::SetPluginParameter(grpc::ServerContext *context,
+                                                      const audio::proto::v1::audio::SetPluginParameterRequest *request,
+                                                      audio::proto::v1::audio::SetPluginParameterResponse *response)
     {
         UNUSED(context);
         UNUSED(response);
-        duck->setNodeParam(
-            request->nodeid(),
-            request->parameter().name(),
-            request->parameter().value());
-
-        return grpc::Status::OK;
-    }
-
-    grpc::Status DucksServiceImpl::AddMidiDevice(grpc::ServerContext *context, const audio::proto::v1::audio::AddMidiDeviceRequest *request, audio::proto::v1::audio::AddMidiDeviceResponse *response)
-    {
-        UNUSED(context);
-        UNUSED(response);
-
-        duck->addMidiDevice(request->mididevice().name());
-
-        return grpc::Status::OK;
-    }
-    grpc::Status DucksServiceImpl::ToggleMidiDevice(grpc::ServerContext *context, const audio::proto::v1::audio::ToggleMidiDeviceRequest *request, audio::proto::v1::audio::ToggleMidiDeviceResponse *response)
-    {
-        UNUSED(context);
-        UNUSED(response);
-
-        duck->ToggleMidiDevice(request->mididevice().name(), request->isenabled());
-
-        return grpc::Status::OK;
-    }
-
-    grpc::Status DucksServiceImpl::ListGraphs(grpc::ServerContext *context, const audio::proto::v1::audio::ListGraphsRequest *request, audio::proto::v1::audio::ListGraphsResponse *response)
-    {
-        UNUSED(context);
-        UNUSED(request);
-        for (auto kv : duck->ListGraphs())
+        if (duck == nullptr)
         {
-            auto g = response->add_graphs();
-            g->CopyFrom(kv.second);
+            return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
+        }
+        if (request->nodeid().empty() || request->parameter().name().empty())
+        {
+            return grpc::Status(grpc::INVALID_ARGUMENT, "Node ID and parameter name must not be empty");
+        }
+        if (!duck->setNodeParam(request->nodeid(), request->parameter().name(), request->parameter().value()))
+        {
+            return grpc::Status(grpc::NOT_FOUND, "Node or parameter not found");
         }
         return grpc::Status::OK;
     }
 
-    grpc::Status DucksServiceImpl::EnableGraph(grpc::ServerContext *context, const audio::proto::v1::audio::EnableGraphRequest *request, audio::proto::v1::audio::EnableGraphResponse *response)
+    grpc::Status DucksServiceImpl::AddMidiDevice(grpc::ServerContext *context,
+                                                 const audio::proto::v1::audio::AddMidiDeviceRequest *request,
+                                                 audio::proto::v1::audio::AddMidiDeviceResponse *response)
     {
         UNUSED(context);
         UNUSED(response);
-
-        duck->EnableGraph(request->graph().id());
-
+        if (duck == nullptr)
+        {
+            return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
+        }
+        const auto deviceId = resolveMidiDeviceId(request->mididevice());
+        if (deviceId.empty())
+        {
+            return grpc::Status(grpc::INVALID_ARGUMENT, "MIDI device identifier or name must not be empty");
+        }
+        duck->addMidiDevice(deviceId);
         return grpc::Status::OK;
     }
 
-    grpc::Status DucksServiceImpl::SpectrumAnalyser(grpc::ServerContext *context, const audio::proto::v1::audio::SpectrumAnalyserRequest *request, grpc::ServerWriter<audio::proto::v1::audio::SpectrumAnalyserResponse> *writer)
+    grpc::Status DucksServiceImpl::ToggleMidiDevice(grpc::ServerContext *context,
+                                                    const audio::proto::v1::audio::ToggleMidiDeviceRequest *request,
+                                                    audio::proto::v1::audio::ToggleMidiDeviceResponse *response)
+    {
+        UNUSED(context);
+        UNUSED(response);
+        if (duck == nullptr)
+        {
+            return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
+        }
+        const auto deviceId = resolveMidiDeviceId(request->mididevice());
+        if (deviceId.empty())
+        {
+            return grpc::Status(grpc::INVALID_ARGUMENT, "MIDI device identifier or name must not be empty");
+        }
+        duck->ToggleMidiDevice(deviceId, request->isenabled());
+        return grpc::Status::OK;
+    }
+
+    grpc::Status DucksServiceImpl::ListGraphs(grpc::ServerContext *context,
+                                              const audio::proto::v1::audio::ListGraphsRequest *request,
+                                              audio::proto::v1::audio::ListGraphsResponse *response)
+    {
+        UNUSED(context);
+        UNUSED(request);
+        if (duck == nullptr)
+        {
+            return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
+        }
+        for (const auto &kv : duck->ListGraphs())
+        {
+            response->add_graphs()->CopyFrom(kv.second);
+        }
+        return grpc::Status::OK;
+    }
+
+    grpc::Status DucksServiceImpl::EnableGraph(grpc::ServerContext *context,
+                                               const audio::proto::v1::audio::EnableGraphRequest *request,
+                                               audio::proto::v1::audio::EnableGraphResponse *response)
+    {
+        UNUSED(context);
+        UNUSED(response);
+        if (duck == nullptr)
+        {
+            return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
+        }
+        if (request->graph().id().empty())
+        {
+            return grpc::Status(grpc::INVALID_ARGUMENT, "Graph ID must not be empty");
+        }
+        std::string error;
+        if (!duck->EnableGraph(request->graph().id(), &error))
+        {
+            return grpc::Status(grpc::NOT_FOUND, error.empty() ? "Failed to enable graph" : error);
+        }
+        return grpc::Status::OK;
+    }
+
+    grpc::Status DucksServiceImpl::SpectrumAnalyser(
+        grpc::ServerContext *context,
+        const audio::proto::v1::audio::SpectrumAnalyserRequest *request,
+        grpc::ServerWriter<audio::proto::v1::audio::SpectrumAnalyserResponse> *writer)
     {
         UNUSED(request);
+        if (duck == nullptr)
+        {
+            return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
+        }
 
         auto slicer = duck->getSlicer();
         if (slicer == nullptr)
         {
-            spdlog::error("no slicer");
-            return grpc::Status::OK;
+            spdlog::error("No spectrum analyser slicer available");
+            return grpc::Status(grpc::FAILED_PRECONDITION, "No spectrum analyser is active");
         }
 
         slicer->addStreamer(std::make_unique<GrpcSpectrumAnalyserStreamer>(writer));
 
         while (!context->IsCancelled())
         {
-            std::this_thread::sleep_for(std::chrono::milliseconds(200));
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
         }
         slicer->removeAllStreamers();
         return grpc::Status::OK;
     }
 
-    grpc::Status DucksServiceImpl::EditPlugin(grpc::ServerContext *context, const audio::proto::v1::audio::EditPluginRequest *request, grpc::ServerWriter<audio::proto::v1::audio::EditPluginResponse> *writer)
+    grpc::Status DucksServiceImpl::EditPlugin(
+        grpc::ServerContext *context,
+        const audio::proto::v1::audio::EditPluginRequest *request,
+        grpc::ServerWriter<audio::proto::v1::audio::EditPluginResponse> *writer)
     {
-        // UNUSED(context);
-        // UNUSED(response);
+        if (duck == nullptr)
+        {
+            return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
+        }
+        if (request->nodeid().empty())
+        {
+            return grpc::Status(grpc::INVALID_ARGUMENT, "Node ID must not be empty");
+        }
 
-        duck->launchPluginEditor(context, writer, request->nodeid(), request->position());
+        auto session = std::make_shared<EditSession>();
+        std::string error;
+        if (!duck->launchPluginEditor(request->nodeid(), request->position(), session, &error))
+        {
+            return grpc::Status(grpc::NOT_FOUND, error.empty() ? "Node not found" : error);
+        }
 
         while (!context->IsCancelled())
         {
-            std::this_thread::sleep_for(std::chrono::milliseconds(200));
+            std::queue<audio::proto::v1::audio::EditPluginResponse> localQueue;
+            bool shouldExit = false;
+            {
+                std::unique_lock<std::mutex> lock(session->mutex);
+                session->cv.wait_for(lock, std::chrono::milliseconds(100), [&session]() {
+                    return !session->pendingUpdates.empty() || session->cancelled || session->closed;
+                });
+                std::swap(localQueue, session->pendingUpdates);
+                if (session->cancelled || (session->closed && localQueue.empty()))
+                {
+                    shouldExit = true;
+                }
+            }
+
+            while (!localQueue.empty())
+            {
+                if (!writer->Write(localQueue.front()))
+                {
+                    session->cancel();
+                    return grpc::Status::OK;
+                }
+                localQueue.pop();
+            }
+
+            if (shouldExit)
+            {
+                break;
+            }
         }
 
+        session->cancel();
         return grpc::Status::OK;
     }
-    grpc::Status DucksServiceImpl::GetCurrentGraph(grpc::ServerContext *context, const audio::proto::v1::audio::GetCurrentGraphRequest *request, audio::proto::v1::audio::GetCurrentGraphResponse *response)
-    {
-        UNUSED(context);
-        auto graph = response->mutable_graph();
-        duck->GetCurrentGraph(graph);
-        return grpc::Status::OK;
-    }
-    grpc::Status DucksServiceImpl::AddNode(grpc::ServerContext *context, const audio::proto::v1::audio::AddNodeRequest *request, audio::proto::v1::audio::AddNodeResponse *response)
-    {
-        UNUSED(context);
-        UNUSED(response);
 
-        duck->AddNode(request->graph().id(), request->node());
+    grpc::Status DucksServiceImpl::GetCurrentGraph(grpc::ServerContext *context,
+                                                   const audio::proto::v1::audio::GetCurrentGraphRequest *request,
+                                                   audio::proto::v1::audio::GetCurrentGraphResponse *response)
+    {
+        UNUSED(context);
+        UNUSED(request);
+        if (duck == nullptr)
+        {
+            return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
+        }
+        if (!duck->GetCurrentGraph(response->mutable_graph()))
+        {
+            return grpc::Status(grpc::NOT_FOUND, "No graph is currently running");
+        }
         return grpc::Status::OK;
     }
-    grpc::Status DucksServiceImpl::DeleteNode(grpc::ServerContext *context, const audio::proto::v1::audio::DeleteNodeRequest *request, audio::proto::v1::audio::DeleteNodeResponse *response)
+
+    grpc::Status DucksServiceImpl::AddNode(grpc::ServerContext *context,
+                                           const audio::proto::v1::audio::AddNodeRequest *request,
+                                           audio::proto::v1::audio::AddNodeResponse *response)
     {
         UNUSED(context);
         UNUSED(response);
-        duck->DeleteNode(request->graph().id(), request->node());
+        if (duck == nullptr)
+        {
+            return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
+        }
+        if (request->graph().id().empty() || request->node().id().empty())
+        {
+            return grpc::Status(grpc::INVALID_ARGUMENT, "Graph ID and node ID must not be empty");
+        }
+        std::string error;
+        if (!duck->AddNode(request->graph().id(), request->node(), &error))
+        {
+            return grpc::Status(grpc::NOT_FOUND, error.empty() ? "Failed to add node" : error);
+        }
         return grpc::Status::OK;
     }
-    grpc::Status DucksServiceImpl::AddConnection(grpc::ServerContext *context, const audio::proto::v1::audio::AddConnectionRequest *request, audio::proto::v1::audio::AddConnectionResponse *response)
+
+    grpc::Status DucksServiceImpl::DeleteNode(grpc::ServerContext *context,
+                                              const audio::proto::v1::audio::DeleteNodeRequest *request,
+                                              audio::proto::v1::audio::DeleteNodeResponse *response)
     {
         UNUSED(context);
         UNUSED(response);
-        duck->AddConnection(request->graph().id(), request->connection());
+        if (duck == nullptr)
+        {
+            return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
+        }
+        if (request->graph().id().empty() || request->node().id().empty())
+        {
+            return grpc::Status(grpc::INVALID_ARGUMENT, "Graph ID and node ID must not be empty");
+        }
+        std::string error;
+        if (!duck->DeleteNode(request->graph().id(), request->node(), &error))
+        {
+            return grpc::Status(grpc::NOT_FOUND, error.empty() ? "Node not found" : error);
+        }
         return grpc::Status::OK;
     }
-    grpc::Status DucksServiceImpl::DeleteConnection(grpc::ServerContext *context, const audio::proto::v1::audio::DeleteConnectionRequest *request, audio::proto::v1::audio::DeleteConnectionResponse *response)
+
+    grpc::Status DucksServiceImpl::AddConnection(grpc::ServerContext *context,
+                                                 const audio::proto::v1::audio::AddConnectionRequest *request,
+                                                 audio::proto::v1::audio::AddConnectionResponse *response)
     {
         UNUSED(context);
         UNUSED(response);
-        duck->DeleteConnection(request->graph().id(), request->connection());
+        if (duck == nullptr)
+        {
+            return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
+        }
+        if (request->graph().id().empty())
+        {
+            return grpc::Status(grpc::INVALID_ARGUMENT, "Graph ID must not be empty");
+        }
+        std::string error;
+        if (!duck->AddConnection(request->graph().id(), request->connection(), &error))
+        {
+            return grpc::Status(grpc::FAILED_PRECONDITION, error.empty() ? "Failed to add connection" : error);
+        }
         return grpc::Status::OK;
     }
-    grpc::Status DucksServiceImpl::StopGraph(grpc::ServerContext *context, const audio::proto::v1::audio::StopGraphRequest *request, audio::proto::v1::audio::StopGraphResponse *response)
+
+    grpc::Status DucksServiceImpl::DeleteConnection(grpc::ServerContext *context,
+                                                    const audio::proto::v1::audio::DeleteConnectionRequest *request,
+                                                    audio::proto::v1::audio::DeleteConnectionResponse *response)
+    {
+        UNUSED(context);
+        UNUSED(response);
+        if (duck == nullptr)
+        {
+            return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
+        }
+        if (request->graph().id().empty())
+        {
+            return grpc::Status(grpc::INVALID_ARGUMENT, "Graph ID must not be empty");
+        }
+        std::string error;
+        if (!duck->DeleteConnection(request->graph().id(), request->connection(), &error))
+        {
+            return grpc::Status(grpc::NOT_FOUND, error.empty() ? "Connection not found" : error);
+        }
+        return grpc::Status::OK;
+    }
+
+    grpc::Status DucksServiceImpl::StopGraph(grpc::ServerContext *context,
+                                             const audio::proto::v1::audio::StopGraphRequest *request,
+                                             audio::proto::v1::audio::StopGraphResponse *response)
     {
         UNUSED(context);
         UNUSED(response);
         UNUSED(request);
+        if (duck == nullptr)
+        {
+            return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
+        }
         duck->StopGraph();
         return grpc::Status::OK;
     }

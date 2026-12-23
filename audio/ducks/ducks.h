@@ -1,156 +1,180 @@
-
 #ifndef DUCKS_H
 #define DUCKS_H
-#include <map>
+
+#include <atomic>
+#include <functional>
 #include <memory>
+#include <mutex>
+#include <optional>
 #include <string>
+#include <unordered_map>
+#include <vector>
 
 #include <juce_audio_devices/juce_audio_devices.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <juce_core/juce_core.h>
 
-#include "config.h"
 #include "audio/proto/v1/audio/audio.pb.h"
-#include "audio/proto/v1/audio/audio.grpc.pb.h"
-#include "editor_thread.h"
+#include "config.h"
 #include "plugin_window.h"
 #include "spectrum_analyser_slicer.h"
 
 namespace ducks
 {
-    typedef std::unordered_map<std::string, audio::proto::v1::audio::AudioProcessorGraph> AudioProcessorGraphMap;
-    typedef std::unordered_map<std::string, juce::AudioProcessorGraph::Node::Ptr> AudioProcessorGraphNodeMap;
+    using AudioProcessorGraphMap = std::unordered_map<std::string, audio::proto::v1::audio::AudioProcessorGraph>;
+    using AudioProcessorGraphNodeMap = std::unordered_map<std::string, juce::AudioProcessorGraph::Node::Ptr>;
 
     struct Device
     {
         juce::String name;
-        int defaultBufferSize;
+        int defaultBufferSize = 0;
         juce::StringArray inputChannelNames;
         juce::StringArray outputChannelNames;
         juce::Array<double> availableSampleRate;
         juce::Array<int> availableBufferSizes;
     };
+
     struct DeviceType
     {
-        // The name of this type of driver that this object manages.
-        // This will be something like "DirectSound", "ASIO", "CoreAudio", "ALSA", etc.
         juce::String name;
-        bool hasSeparateInputsAndOutputs;
+        bool hasSeparateInputsAndOutputs = false;
         std::vector<ducks::Device> outputs;
         std::vector<ducks::Device> inputs;
+    };
+
+    struct CurrentDeviceInfo
+    {
+        std::string type;
+        std::string name;
+        double sampleRate = 0.0;
+        int bufferSize = 0;
+        std::vector<double> sampleRates;
+        std::vector<int> bufferSizes;
     };
 
     class Ducks
     {
     private:
+        mutable std::mutex mutex;
+        std::shared_ptr<std::atomic<bool>> shuttingDownFlag;
+        std::atomic<bool> useMessageThread{false};
+
         std::shared_ptr<Config> cfg;
         std::unique_ptr<juce::AudioDeviceManager> deviceManager;
-        // mainProcessor is the main graph for ducks
         std::unique_ptr<juce::AudioProcessorGraph> mainProcessor;
-        // graphMap holds the user created maps
         AudioProcessorGraphMap graphMap;
         juce::AudioProcessorPlayer player;
         std::string currentlyRunningGraph;
+        std::vector<juce::String> enabledMidiInputIds;
 
-        // The thread pool for booting plugin uis
-        juce::ThreadPool pool;
-        juce::OwnedArray<juce::ThreadPoolJob> jobsInProgress;
-
-        // Plugin objects
         juce::AudioPluginFormatManager pluginFormatManager;
         juce::KnownPluginList pluginList;
-
-        // Holds the list of the currently loaded plugins
         juce::OwnedArray<juce::PluginDescription> pluginDescriptions;
-        // Holds a list of all of the currently active pluginw windows
         juce::OwnedArray<PluginWindow> activePluginWindows;
+
+        bool runOnMessageThread(std::function<void()> fn);
+
         // Audio device operations
-        ducks::Device generateDevice(juce::AudioIODeviceType *type, juce::String deviceNames);
+        std::optional<ducks::Device> generateDevice(juce::AudioIODeviceType *type, const juce::String &deviceName);
         ducks::DeviceType generateDeviceType(juce::AudioIODeviceType *type);
 
-        // Plugin operations
-        int pluginIndexByName(std::string name);
-        std::vector<std::string> getFilesByExtension();
-        void loadPlugins();
+        // Plugin operations (caller holds mutex where noted)
+        int pluginIndexByNameUnlocked(const std::string &name) const;
+        std::vector<std::string> getFilesByExtension() const;
+        void loadPluginsUnlocked();
+        std::unique_ptr<juce::AudioProcessor> getPluginInstanceUnlocked(const std::string &name, double rate, int blockSize);
 
-        // Graph operations
-        std::unique_ptr<juce::AudioProcessor> GenerateGraphNode(const audio::proto::v1::audio::AudioProcessorGraph::Node node);
+        // Graph operations (caller holds mutex)
+        std::unique_ptr<juce::AudioProcessor> GenerateGraphNodeUnlocked(const audio::proto::v1::audio::AudioProcessorGraph::Node &node);
         std::unique_ptr<juce::AudioProcessor> GenerateInputNode();
         std::unique_ptr<juce::AudioProcessor> GenerateOutputNode();
         std::unique_ptr<juce::AudioProcessor> GenerateMasterGainNode();
         std::unique_ptr<juce::AudioProcessor> GenerateSpectrumAnalyser();
         std::unique_ptr<juce::AudioProcessor> GenerateNode(juce::AudioProcessorGraph::AudioGraphIOProcessor::IODeviceType type);
-        std::unique_ptr<juce::AudioProcessor> GeneratePluginNode(const audio::proto::v1::audio::AudioProcessorGraph::Node node);
-        juce::AudioProcessorGraph::NodeAndChannel GenerateNodeAndChannelFromPort(AudioProcessorGraphNodeMap nodeMap, audio::proto::v1::audio::AudioProcessorGraph::Port port);
-        juce::AudioProcessorGraph::Connection GenerateConnectionFromProto(AudioProcessorGraphNodeMap nodeMap, audio::proto::v1::audio::AudioProcessorGraph::Connection connection);
+        std::unique_ptr<juce::AudioProcessor> GeneratePluginNodeUnlocked(const audio::proto::v1::audio::AudioProcessorGraph::Node &node);
+        std::optional<juce::AudioProcessorGraph::NodeAndChannel> GenerateNodeAndChannelFromPort(
+            const AudioProcessorGraphNodeMap &nodeMap,
+            const audio::proto::v1::audio::AudioProcessorGraph::Port &port) const;
+        std::optional<juce::AudioProcessorGraph::Connection> GenerateConnectionFromProto(
+            const AudioProcessorGraphNodeMap &nodeMap,
+            const audio::proto::v1::audio::AudioProcessorGraph::Connection &connection) const;
+        std::unique_ptr<juce::AudioProcessorGraph> GenerateGraphUnlocked(const audio::proto::v1::audio::AudioProcessorGraph &graph, bool useMain);
 
-        juce::AudioProcessorGraph::NodeID stringToNodeID(std::string str);
-        juce::uint32 stringToUint(std::string s);
-        std::string GenerateWrapperGraph(std::string id);
-        std::string GenerateWrapperGraphNode(std::string id, std::string type);
-        std::string GenerateWrapperGraphConnectionPort(std::string id, std::string type, bool midi);
-        std::string GenerateWrapperGraphConnection(std::string fnodeId, std::string fchannel, std::string tnodeId, std::string tchannel, bool midi);
-        std::string GenerateNode(std::string id);
-        std::unique_ptr<juce::AudioProcessorGraph> GenerateGraph(const audio::proto::v1::audio::AudioProcessorGraph graph, bool useMain);
+        juce::AudioProcessorGraph *getGraphUnlocked(const std::string &id) const;
+        juce::AudioProcessorGraph::Node *getNodeUnlocked(const std::string &s) const;
+        bool GenerateProtoGraphUnlocked(const std::string &id, audio::proto::v1::audio::AudioProcessorGraph *graph) const;
 
         // Midi operations
-        void setupDefaultMidiDevices();
+        void setupDefaultMidiDevicesUnlocked();
         std::unique_ptr<juce::AudioProcessor> GenerateMidiInputNode();
         std::unique_ptr<juce::AudioProcessor> GenerateMidiOutputNode();
 
-    public:
-        Ducks();
+        static std::vector<std::string> splitString(const std::string &str, char delim);
 
+    public:
+        static const int kaudioProcessorMaximumStringLength = 100;
+        static constexpr const char *kMainAudioInput = "__MAIN_AUDIO_INPUT__";
+        static constexpr const char *kMainAudioOutput = "__MAIN_AUDIO_OUTPUT__";
+        static constexpr const char *kMainMidiInput = "__MAIN_MIDI_INPUT__";
+        static constexpr const char *kMainMidiOutput = "__MAIN_MIDI_OUTPUT__";
+        static constexpr const char *kMasterGain = "__MASTER_GAIN__";
+        static constexpr const char *kSpectrumAnalyser = "__SPECTRUM_ANALYSER__";
+        static constexpr const char *kWrapperGraphId = "__WRAPPER_GRAPH__";
+
+        Ducks();
+        ~Ducks();
+
+        void setUseMessageThread(bool enabled);
         void setConfig(std::shared_ptr<Config> cfg);
         void shutdown();
 
         // Audio device operations
         std::string Start(int inputChannels, int outputChannels);
         std::vector<ducks::DeviceType> ListAudioDevices();
-        std::string setAudioDevice(std::string type, std::string input, std::string output);
-        juce::AudioIODevice *CurrentAudioDevice();
+        std::string setAudioDevice(const std::string &type, const std::string &input, const std::string &output);
+        std::optional<CurrentDeviceInfo> CurrentAudioDeviceInfo();
 
         // Plugin operations
-        const static int kaudioProcessorMaximumStringLength = 100;
-        juce::OwnedArray<juce::PluginDescription> const &getPluginList();
-        std::unique_ptr<juce::AudioProcessor> getPluginInstance(std::string name, double rate, int blockSize);
-        const juce::PluginDescription &getPlugin(std::string name);
-        void setNodeParam(std::string s, std::string param, float value);
-        juce::AudioProcessorGraph::Node *getNode(std::string s);
+        std::vector<juce::PluginDescription> getPluginListCopy();
+        std::unique_ptr<juce::AudioProcessor> getPluginInstance(const std::string &name, double rate, int blockSize);
+        std::optional<juce::PluginDescription> getPlugin(const std::string &name);
+        bool setNodeParam(const std::string &s, const std::string &param, float value);
+        juce::AudioProcessorGraph::Node *getNode(const std::string &s);
 
         // Graph operations
-        const std::string kMainAudioInput = "__MAIN_AUDIO_INPUT__";
-        const std::string kMainAudioOutput = "__MAIN_AUDIO_OUTPUT__";
-        const std::string kMainMidiInput = "__MAIN_MIDI_INPUT__";
-        const std::string kMainMidiOutput = "__MAIN_MIDI_OUTPUT__";
-        const std::string kMasterGain = "__MASTER_GAIN__";
-        const std::string kSpectrumAnalyser = "__SPECTRUM_ANALYSER__";
-        void CreateGraph(const audio::proto::v1::audio::AudioProcessorGraph graph);
-        void EnableGraph(std::string id);
-        AudioProcessorGraphMap ListGraphs();
+        static juce::uint32 stringToUint(const std::string &s);
+        static juce::AudioProcessorGraph::NodeID stringToNodeID(const std::string &str);
+        static audio::proto::v1::audio::AudioProcessorGraph GenerateWrapperGraph(const std::string &id);
 
-        void AddNode(std::string id, audio::proto::v1::audio::AudioProcessorGraph::Node node);
-        void DeleteNode(std::string id, audio::proto::v1::audio::AudioProcessorGraph::Node node);
-        void AddConnection(std::string id, audio::proto::v1::audio::AudioProcessorGraph::Connection con);
-        void DeleteConnection(std::string id, audio::proto::v1::audio::AudioProcessorGraph::Connection con);
+        bool CreateGraph(const audio::proto::v1::audio::AudioProcessorGraph &graph);
+        bool EnableGraph(const std::string &id, std::string *errorOut = nullptr);
+        AudioProcessorGraphMap ListGraphs() const;
+
+        bool AddNode(const std::string &id, const audio::proto::v1::audio::AudioProcessorGraph::Node &node, std::string *errorOut = nullptr);
+        bool DeleteNode(const std::string &id, const audio::proto::v1::audio::AudioProcessorGraph::Node &node, std::string *errorOut = nullptr);
+        bool AddConnection(const std::string &id, const audio::proto::v1::audio::AudioProcessorGraph::Connection &con, std::string *errorOut = nullptr);
+        bool DeleteConnection(const std::string &id, const audio::proto::v1::audio::AudioProcessorGraph::Connection &con, std::string *errorOut = nullptr);
 
         std::shared_ptr<SpectrumAnalyserSlicer> getSlicer();
+        juce::AudioProcessorGraph *getGraph(const std::string &id);
 
-        juce::AudioProcessorGraph *getGraph(std::string id);
-
-        void GenerateProtoGraph(std::string id, audio::proto::v1::audio::AudioProcessorGraph *graph);
-        void GetCurrentGraph(audio::proto::v1::audio::AudioProcessorGraph *graph);
+        bool GenerateProtoGraph(const std::string &id, audio::proto::v1::audio::AudioProcessorGraph *graph) const;
+        bool GetCurrentGraph(audio::proto::v1::audio::AudioProcessorGraph *graph) const;
         void StopGraph();
 
         // Midi operations
         juce::Array<juce::MidiDeviceInfo> listMidiDevices();
-        void addMidiDevice(std::string device);
-        void ToggleMidiDevice(std::string device, bool enabled);
+        void addMidiDevice(const std::string &device);
+        void ToggleMidiDevice(const std::string &device, bool enabled);
 
         void StartAndLoad(int inputChannels, int outputChannels);
 
-        void launchPluginEditor(grpc::ServerContext *context, grpc::ServerWriter<audio::proto::v1::audio::EditPluginResponse> *writer, std::string id, audio::proto::v1::audio::AudioProcessorGraph::GUIData::Position pos);
+        bool launchPluginEditor(const std::string &id,
+                                const audio::proto::v1::audio::AudioProcessorGraph::GUIData::Position &pos,
+                                std::shared_ptr<EditSession> session,
+                                std::string *errorOut = nullptr);
     };
 } // namespace ducks
+
 #endif

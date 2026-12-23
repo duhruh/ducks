@@ -1,0 +1,93 @@
+import { createAsyncThunk, createSlice, type PayloadAction } from "@reduxjs/toolkit";
+import type { ThunkExtra } from "../store/types";
+import type { KeyBinding, PlaybackDeviceInfo, SoundItem } from "../types/models";
+
+export interface SoundboardState {
+  sounds: SoundItem[];
+  keyMap: Record<string, KeyBinding>;
+  playbackDevice: string;
+  devices: PlaybackDeviceInfo[];
+}
+
+const initialState: SoundboardState = {
+  sounds: [],
+  keyMap: {},
+  playbackDevice: "",
+  devices: [],
+};
+
+export const registerSoundKeybinding = createAsyncThunk<
+  KeyBinding,
+  KeyBinding,
+  { extra: ThunkExtra }
+>("soundboard/registerKeybinding", async (binding, thunkAPI) => {
+  thunkAPI.extra.services.keybinding.registerKeybinding(binding);
+  return binding;
+});
+
+export const unregisterSoundKeybinding = createAsyncThunk<
+  string,
+  KeyBinding,
+  { extra: ThunkExtra }
+>("soundboard/unregisterKeybinding", async (binding, thunkAPI) => {
+  thunkAPI.extra.services.keybinding.unregisterKeybinding(binding);
+  return binding.name;
+});
+
+const soundboardSlice = createSlice({
+  name: "soundboard",
+  initialState,
+  reducers: {
+    addSoundboardSound: (state, action: PayloadAction<SoundItem>) => {
+      state.sounds.push(action.payload);
+    },
+    deleteSoundboardSound: (state, action: PayloadAction<string>) => {
+      state.sounds = state.sounds.filter((s) => s.uuid !== action.payload);
+    },
+    setKeyMap: (state, action: PayloadAction<KeyBinding>) => {
+      state.keyMap[action.payload.name] = action.payload;
+    },
+    deleteKeyMap: (state, action: PayloadAction<string>) => {
+      delete state.keyMap[action.payload];
+    },
+    setPlaybackDevice: (state, action: PayloadAction<string>) => {
+      state.playbackDevice = action.payload;
+    },
+    setPlaybackDevices: (state, action: PayloadAction<PlaybackDeviceInfo[]>) => {
+      state.devices = action.payload;
+      if (state.playbackDevice === "" && action.payload.length > 0) {
+        state.playbackDevice = "default";
+      }
+    },
+    setSoundVolume: (
+      state,
+      action: PayloadAction<{ uuid: string; volume: number }>
+    ) => {
+      const target = state.sounds.find((s) => s.uuid === action.payload.uuid);
+      if (target) {
+        target.volume = action.payload.volume;
+      }
+    },
+  },
+  extraReducers: (builder) => {
+    builder
+      .addCase(registerSoundKeybinding.fulfilled, (state, action) => {
+        state.keyMap[action.payload.name] = action.payload;
+      })
+      .addCase(unregisterSoundKeybinding.fulfilled, (state, action) => {
+        delete state.keyMap[action.payload];
+      });
+  },
+});
+
+export const {
+  addSoundboardSound,
+  deleteSoundboardSound,
+  setKeyMap,
+  deleteKeyMap,
+  setPlaybackDevice,
+  setPlaybackDevices,
+  setSoundVolume,
+} = soundboardSlice.actions;
+
+export default soundboardSlice.reducer;

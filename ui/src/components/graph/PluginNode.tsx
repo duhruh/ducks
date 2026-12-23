@@ -1,7 +1,9 @@
 import DeleteIcon from "@mui/icons-material/Delete";
 import TuneIcon from "@mui/icons-material/Tune";
 import { ButtonGroup } from "@mui/material";
-import React from "react";
+import { Position, type NodeProps } from "@xyflow/react";
+import type { CSSProperties } from "react";
+import type { FlowGraphNode, GraphNodeData } from "../../types/models";
 import ButtonGroupIconButton from "../ButtonGroupIconButton";
 import GenericNode, {
   Jacks,
@@ -12,85 +14,78 @@ import GenericNode, {
   RightSidePort,
 } from "./GenericNode";
 
-const generatePorts = (nodeid, isConnectable, data, type, style) => {
-  let PortType;
-  let sourceTarget;
-  if (type === "left") {
-    PortType = LeftSidePort;
-    sourceTarget = "target";
-  } else if (type === "right") {
-    PortType = RightSidePort;
-    sourceTarget = "source";
-  }
+const generatePorts = (
+  nodeId: string,
+  isConnectable: boolean,
+  data: GraphNodeData,
+  side: "left" | "right",
+  style: CSSProperties
+) => {
+  const PortType = side === "left" ? LeftSidePort : RightSidePort;
+  const sourceTarget: "target" | "source" = side === "left" ? "target" : "source";
+  const handlePosition = side === "left" ? Position.Left : Position.Right;
 
   const ports = data.ports.filter((port) => port.type === sourceTarget);
-
-  const comps = ports.map((port, i) => {
-    let PortDesign;
-    if (port.id.includes("0")) {
-      PortDesign = LeftPort;
-    } else if (port.id.includes("1")) {
-      PortDesign = RightPort;
-    } else if (port.id.includes("69")) {
-      PortDesign = MidiPort;
-    }
-
-    return (
-      <PortType
-        key={i}
-        type={sourceTarget}
-        id={port.id}
-        isConnectable={isConnectable}
-        position="left"
-        isValidConnection={data.isConnectionValid}
-        onConnect={data.onConnect}
-      >
-        <PortDesign active={data.isNodePortConnected(nodeid, port.id)} />
-      </PortType>
-    );
-  });
-
-  if (comps.length === 0) {
-    return;
+  if (ports.length === 0) {
+    return null;
   }
 
-  return <Jacks style={style}>{comps}</Jacks>;
-};
-const topBoxActions = (id, data) => {
   return (
-    <ButtonGroup>
-      <ButtonGroupIconButton
-        id={"plugin-delete-button-" + id}
-        data-testid={"launch-plugin-editor-" + data.index}
-        onClick={(e) => data.launchPluginEditor(id, data)}
-        disabled={!data.isCurrentGraphRunning()}
-      >
-        <TuneIcon />
-      </ButtonGroupIconButton>
-      <ButtonGroupIconButton
-        data-testid={"delete-plugin-" + data.index}
-        onClick={(e) => {
-          data.deleteNode({ id });
-        }}
-      >
-        <DeleteIcon />
-      </ButtonGroupIconButton>
-    </ButtonGroup>
+    <Jacks style={style}>
+      {ports.map((port, i) => {
+        const PortDesign = port.id.includes("0")
+          ? LeftPort
+          : port.id.includes("1")
+          ? RightPort
+          : MidiPort;
+
+        return (
+          <PortType
+            key={i}
+            type={sourceTarget}
+            id={port.id}
+            isConnectable={isConnectable}
+            position={handlePosition}
+            isValidConnection={(conn) => data.isConnectionValid?.(conn) ?? true}
+            onConnect={(conn) => data.onConnect?.(conn)}
+          >
+            <PortDesign active={data.isNodePortConnected?.(nodeId, port.id) ?? false} />
+          </PortType>
+        );
+      })}
+    </Jacks>
   );
 };
 
-const PluginNode = ({ id, data, isConnectable, ...props }) => {
+const PluginNode = ({ id, data, isConnectable, selected }: NodeProps<FlowGraphNode>) => {
+  const isRunning = data.isCurrentGraphRunning?.() ?? false;
   return (
     <GenericNode
-      {...props}
       data={data}
       id={id}
-      isConnectable={isConnectable}
-      title={data.instance.descriptiveName}
-      subtitle={data.instance.version}
+      selected={selected}
+      title={data.instance?.descriptiveName ?? data.name ?? "Plugin"}
+      subtitle={data.instance?.version ?? ""}
       justifyConnection="right"
       color="yellow"
-      topBoxActions={topBoxActions(id, data)}
+      topBoxActions={
+        <ButtonGroup>
+          <ButtonGroupIconButton
+            id={`plugin-edit-button-${id}`}
+            data-testid={`launch-plugin-editor-${data.index ?? 0}`}
+            onClick={() => data.launchPluginEditor?.(id, data)}
+            disabled={!isRunning}
+          >
+            <TuneIcon />
+          </ButtonGroupIconButton>
+          <ButtonGroupIconButton
+            data-testid={`delete-plugin-${data.index ?? 0}`}
+            onClick={() => data.deleteNode?.({ id })}
+          >
+            <DeleteIcon />
+          </ButtonGroupIconButton>
+        </ButtonGroup>
+      }
       leftPortsComponent={generatePorts(id, isConnectable, data, "left", {
         flexGrow: 1,
       })}

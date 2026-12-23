@@ -47,11 +47,10 @@ GATEWAY_DEPS = [
     "@org_golang_google_protobuf//reflect/protoreflect:go_default_library",
     "@org_golang_google_protobuf//runtime/protoimpl:go_default_library",
     "@org_golang_google_protobuf//types/known/timestamppb:go_default_library",
-    # "@org_golang_google_genproto//googleapis/api/annotations:go_default_library",
     "@org_golang_google_genproto_googleapis_api//annotations:go_default_library",
-    "@com_github_grpc_ecosystem_grpc_gateway_v2//runtime:go_default_library",
-    "@com_github_grpc_ecosystem_grpc_gateway_v2//utilities:go_default_library",
-    "@com_github_grpc_ecosystem_grpc_gateway//protoc-gen-openapiv2/options:options",
+    "@com_github_grpc_ecosystem_grpc_gateway//runtime",
+    "@com_github_grpc_ecosystem_grpc_gateway//utilities",
+    "@com_github_grpc_ecosystem_grpc_gateway//protoc-gen-openapiv2/options",
 ]
 
 go_library(

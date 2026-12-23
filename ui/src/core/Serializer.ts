@@ -1,12 +1,25 @@
+import type {
+  AudioGraphConnectionProto,
+  AudioGraphNodeProto,
+  AudioGraphProto,
+  EditGraphState,
+  FlowGraphEdge,
+  FlowGraphNode,
+  GraphPosition,
+  NodeKind,
+  PluginInfo,
+  PortInfo,
+} from "../types/models";
+
 const INPUT = "input";
 const OUTPUT = "output";
 const MIDI = "midi";
 const AUDIO = "audio";
-const SEPERATOR = "-";
+const SEPARATOR = "-";
 
 const Ports = {
-  source: "source",
-  target: "target",
+  source: "source" as const,
+  target: "target" as const,
 };
 
 const CHANNELS = {
@@ -15,12 +28,13 @@ const CHANNELS = {
   Midi: "69",
 };
 
-const ChannelsNumbers = {
+const ChannelsNumbers: Record<number, string> = {
   0: "0",
   1: "1",
+  69: "69",
 };
 
-const NodeEnums = {
+export const NodeEnums: Record<NodeKind, NodeKind> = {
   Plugin: "Plugin",
   InputAudio: "InputAudio",
   OutputAudio: "OutputAudio",
@@ -29,72 +43,82 @@ const NodeEnums = {
 };
 
 class Serializer {
-  ioString = (type) => (type.toLowerCase().includes(INPUT) ? INPUT : OUTPUT);
+  ioString = (type: string): string =>
+    type.toLowerCase().includes(INPUT) ? INPUT : OUTPUT;
 
-  getOp = (type) => (type === INPUT ? OUTPUT : INPUT);
+  getOp = (type: string): string => (type === INPUT ? OUTPUT : INPUT);
 
-  generateMidiNode = (type, position) => ({
-    id: [MIDI, this.ioString(type)].join(SEPERATOR),
-    type: type,
+  generateMidiNode = (type: NodeKind, position: GraphPosition): FlowGraphNode => ({
+    id: [MIDI, this.ioString(type)].join(SEPARATOR),
+    type,
     data: {
       isLocked: false,
       ports: [
         {
-          id: [this.ioString(type), CHANNELS.Midi].join(SEPERATOR),
+          id: [this.ioString(type), CHANNELS.Midi].join(SEPARATOR),
           isMidi: true,
         },
       ],
     },
-    position: position,
+    position,
     draggable: false,
   });
 
-  generateAudioNode = (type, position) => ({
-    id: [AUDIO, this.ioString(type)].join(SEPERATOR),
-    type: type,
+  generateAudioNode = (type: NodeKind, position: GraphPosition): FlowGraphNode => ({
+    id: [AUDIO, this.ioString(type)].join(SEPARATOR),
+    type,
     data: {
       isLocked: false,
       ports: [
         {
-          id: [this.getOp(this.ioString(type)), CHANNELS.Left].join(SEPERATOR),
+          id: [this.getOp(this.ioString(type)), CHANNELS.Left].join(SEPARATOR),
           isMidi: false,
         },
         {
-          id: [this.getOp(this.ioString(type)), CHANNELS.Right].join(SEPERATOR),
+          id: [this.getOp(this.ioString(type)), CHANNELS.Right].join(SEPARATOR),
           isMidi: false,
         },
       ],
     },
-    position: position,
+    position,
     draggable: false,
   });
 
-  generatePluginNode = (n) => ({
+  generatePluginNode = (n: {
+    id: string;
+    instance: PluginInfo;
+    position: GraphPosition;
+  }): FlowGraphNode => ({
     id: n.id,
     type: NodeEnums.Plugin,
     position: n.position,
-    draggable: false,
+    draggable: true,
     data: {
       isLocked: false,
+      name: n.instance.name,
       ports: this.generatePortsForNode(n.instance),
       instance: n.instance,
     },
   });
 
-  generateInputPort = (channel, isMidi) =>
-    this.generatePort([INPUT, channel].join(SEPERATOR), isMidi, Ports.target);
+  generateInputPort = (channel: string, isMidi: boolean): PortInfo =>
+    this.generatePort([INPUT, channel].join(SEPARATOR), isMidi, Ports.target);
 
-  generateOutputPort = (channel, isMidi) =>
-    this.generatePort([OUTPUT, channel].join(SEPERATOR), isMidi, Ports.source);
+  generateOutputPort = (channel: string, isMidi: boolean): PortInfo =>
+    this.generatePort([OUTPUT, channel].join(SEPARATOR), isMidi, Ports.source);
 
-  generatePort = (id, isMidi, type) => ({
-    id: id,
-    isMidi: isMidi,
-    type: type,
+  generatePort = (
+    id: string,
+    isMidi: boolean,
+    type: "source" | "target"
+  ): PortInfo => ({
+    id,
+    isMidi,
+    type,
   });
 
-  generatePortsForNode = (plugin) => {
-    let ports = [];
+  generatePortsForNode = (plugin: PluginInfo): PortInfo[] => {
+    const ports: PortInfo[] = [];
     if (plugin.numInputChannels >= 2) {
       ports.push(this.generateInputPort(CHANNELS.Left, false));
       ports.push(this.generateInputPort(CHANNELS.Right, false));
@@ -113,94 +137,133 @@ class Serializer {
     return ports;
   };
 
-  generateNodeForGraph = (n) => {
+  generateNodeForGraph = (n: AudioGraphNodeProto): FlowGraphNode | undefined => {
+    const position = n.position ?? n.guiData?.position ?? { x: 0, y: 0 };
     switch (n.type) {
       case NodeEnums.InputAudio:
-        return this.generateAudioNode(NodeEnums.InputAudio, n.position);
+        return this.generateAudioNode(NodeEnums.InputAudio, position);
       case NodeEnums.OutputAudio:
-        return this.generateAudioNode(NodeEnums.OutputAudio, n.position);
+        return this.generateAudioNode(NodeEnums.OutputAudio, position);
       case NodeEnums.InputMidi:
-        return this.generateMidiNode(NodeEnums.InputMidi, n.position);
+        return this.generateMidiNode(NodeEnums.InputMidi, position);
       case NodeEnums.OutputMidi:
-        return this.generateMidiNode(NodeEnums.OutputMidi, n.position);
+        return this.generateMidiNode(NodeEnums.OutputMidi, position);
       case NodeEnums.Plugin:
-        return this.generatePluginNode(n);
+        if (!n.instance) {
+          return undefined;
+        }
+        return this.generatePluginNode({
+          id: n.id,
+          instance: n.instance,
+          position,
+        });
       default:
-        return;
+        return undefined;
     }
   };
 
-  idFromConnection = (c) =>
-    [c.source, c.sourceHandle, c.target, c.targetHandle].join(SEPERATOR);
+  idFromConnection = (c: {
+    source: string;
+    sourceHandle?: string | null;
+    target: string;
+    targetHandle?: string | null;
+  }): string =>
+    [c.source, c.sourceHandle ?? "", c.target, c.targetHandle ?? ""].join(SEPARATOR);
 
-  generateNodeConnection = (c) => ({
-    id: this.idFromConnection({
+  generateNodeConnection = (c: AudioGraphConnectionProto): FlowGraphEdge => {
+    const sourceChannel = ChannelsNumbers[c.from.channel] ?? String(c.from.channel);
+    const targetChannel = ChannelsNumbers[c.to.channel] ?? String(c.to.channel);
+    return {
+      id: this.idFromConnection({
+        source: c.from.nodeId,
+        sourceHandle: sourceChannel,
+        target: c.to.nodeId,
+        targetHandle: targetChannel,
+      }),
       source: c.from.nodeId,
-      sourceHandle: ChannelsNumbers[c.from.channel],
+      sourceHandle: [OUTPUT, sourceChannel].join(SEPARATOR),
       target: c.to.nodeId,
-      targetHandle: ChannelsNumbers[c.to.channel],
-    }),
-    source: c.from.nodeId,
-    sourceHandle: [OUTPUT, ChannelsNumbers[c.from.channel]].join(SEPERATOR),
-    target: c.to.nodeId,
-    targetHandle: [INPUT, ChannelsNumbers[c.to.channel]].join(SEPERATOR),
-    type: "custom",
-    data: {},
-  });
-
-  toGraph = (proto) => {
-    let graph = { id: proto.id, nodes: [], connections: [] };
-
-    graph.nodes = proto.nodes.map(this.generateNodeForGraph);
-    graph.connections = proto.connections.map(this.generateNodeConnection);
-
-    return graph;
+      targetHandle: [INPUT, targetChannel].join(SEPARATOR),
+      type: "custom",
+      data: {},
+    };
   };
 
-  isConnectionMidi = (connection, graph) => {
+  toGraph = (proto: AudioGraphProto): EditGraphState => {
+    const nodes = (proto.nodes ?? [])
+      .map(this.generateNodeForGraph)
+      .filter((n): n is FlowGraphNode => n !== undefined);
+    const connections = (proto.connections ?? []).map(this.generateNodeConnection);
+
+    return {
+      id: proto.id,
+      nodes,
+      connections,
+    };
+  };
+
+  isConnectionMidi = (
+    connection: { source: string; sourceHandle?: string | null },
+    graph: EditGraphState
+  ): boolean => {
     const source = graph.nodes.find((node) => node.id === connection.source);
-    const sourcePort = source.data.ports.find(
+    const sourcePort = source?.data.ports.find(
       (port) => port.id === connection.sourceHandle
     );
 
-    return sourcePort.isMidi;
+    return sourcePort?.isMidi ?? false;
   };
 
-  getHandleChannel = (handle) =>
-    handle.includes(CHANNELS.Left)
-      ? parseInt(CHANNELS.Left)
-      : parseInt(CHANNELS.Right);
+  getHandleChannel = (handle?: string | null): number => {
+    if (!handle) {
+      return 0;
+    }
+    if (handle.includes(CHANNELS.Midi)) {
+      return parseInt(CHANNELS.Midi, 10);
+    }
+    return handle.includes(CHANNELS.Left)
+      ? parseInt(CHANNELS.Left, 10)
+      : parseInt(CHANNELS.Right, 10);
+  };
 
-  generateConnectionProto = (c, graph) => ({
-    from: {
-      nodeId: c.source,
-      channel: this.getHandleChannel(c.sourceHandle),
-      isMidi: this.isConnectionMidi(c, graph),
+  generateConnectionProto = (
+    c: {
+      source: string;
+      target: string;
+      sourceHandle?: string | null;
+      targetHandle?: string | null;
     },
-    to: {
-      nodeId: c.target,
-      channel: this.getHandleChannel(c.targetHandle),
-      isMidi: this.isConnectionMidi(c, graph),
-    },
-  });
+    graph: EditGraphState
+  ): AudioGraphConnectionProto => {
+    const isMidi = this.isConnectionMidi(c, graph);
+    return {
+      from: {
+        nodeId: c.source,
+        channel: this.getHandleChannel(c.sourceHandle),
+        isMidi,
+      },
+      to: {
+        nodeId: c.target,
+        channel: this.getHandleChannel(c.targetHandle),
+        isMidi,
+      },
+    };
+  };
 
-  generateNodeProto = (n) => ({
+  generateNodeProto = (n: FlowGraphNode): AudioGraphNodeProto => ({
     id: n.id,
-    type: n.type,
-    instance: n.type === NodeEnums.Plugin ? n.data.instance : null,
-    position: n.position,
+    type: n.type ?? NodeEnums.Plugin,
+    instance: n.type === NodeEnums.Plugin ? (n.data.instance ?? null) : null,
+    position: { x: Math.round(n.position.x), y: Math.round(n.position.y) },
   });
 
-  toProto = (graph) => {
-    let proto = { id: graph.id, nodes: [], connections: [] };
-    proto.nodes = graph.nodes.map(this.generateNodeProto);
-    proto.connections = graph.connections.map((c) =>
+  toProto = (graph: EditGraphState): AudioGraphProto => ({
+    id: graph.id,
+    nodes: graph.nodes.map(this.generateNodeProto),
+    connections: graph.connections.map((c) =>
       this.generateConnectionProto(c, graph)
-    );
-    return proto;
-  };
+    ),
+  });
 }
-
-export { NodeEnums };
 
 export default Serializer;

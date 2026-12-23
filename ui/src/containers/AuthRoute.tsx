@@ -1,68 +1,63 @@
-import {jwtDecode } from "jwt-decode";
-import React, { useEffect } from "react";
-// import { connect } from "react-redux";
-import { Navigate, Route } from "react-router-dom";
+import { jwtDecode } from "jwt-decode";
+import { useEffect, type ReactElement } from "react";
 import { shallowEqual, useSelector } from "react-redux";
-import {
-  logoutUser,
-  // setAuthIsUpdatingToken,
-  // setAuthUserToken,
-  refreshAuthToken,
-} from "../reducers/auth";
-import { useAppDispatch, selectAuth } from "../store/hooks";
-// import { withServices } from "../providers/serviceContext";
+import { Navigate } from "react-router-dom";
+import { logoutUser } from "../reducers/auth";
+import { selectAuth, selectSettings, useAppDispatch } from "../store/hooks";
 
-// const refreshAuthToken = async (
-//   auth,
-//   authService,
-//   setAuthUserToken,
-//   graphService,
-//   authUpdating
-// ) => {
-//   console.log("refreshing");
-//   authUpdating(true);
-//   const { body } = await authService.loginUser({
-//     user: {
-//       email: auth.email,
-//       password: auth.password,
-//     },
-//   });
-//   graphService.setAccessToken(body.accessToken.token);
-//   setAuthUserToken(body.accessToken.token);
-//   authUpdating(false);
-//   //   service.loginUser()
-// };
+interface DecodedToken {
+  exp?: number;
+}
 
-const AuthRoute = ({redirectPath = "/login", children}) => {
+export interface AuthRouteProps {
+  redirectPath?: string;
+  children: ReactElement;
+}
+
+const AuthRoute = ({ redirectPath = "/login", children }: AuthRouteProps) => {
   const auth = useSelector(selectAuth, shallowEqual);
+  const settings = useSelector(selectSettings, shallowEqual);
   const dispatch = useAppDispatch();
-  const settings = {auth: 10};
 
   useEffect(() => {
-    if (auth.token === "") {
+    if (!auth.token) {
       return;
     }
-    const token = jwtDecode(auth.token);
 
-    let tokenExp = new Date(token.exp * 1000);
-    const diff = tokenExp - Date.now();
-
-    if (diff < 0) {
+    let decoded: DecodedToken;
+    try {
+      decoded = jwtDecode<DecodedToken>(auth.token);
+    } catch {
       dispatch(logoutUser());
       return;
     }
 
-    const eagerness = settings.auth.refreshBeforeTokenExpire;
-    const refreshIn = diff - eagerness;
+    if (typeof decoded.exp !== "number") {
+      return;
+    }
 
-    const interval = setInterval(() => {
-      refreshAuthToken(auth);
-    }, refreshIn);
-    return () => clearInterval(interval);
-  }, [auth]);
-  console.log("fjdklsfjlsdjfk")
-  const { isLoggedIn } = auth;
-  if (!isLoggedIn) {
+    const tokenExpMs = decoded.exp * 1000;
+    const msUntilExpiry = tokenExpMs - Date.now();
+    if (msUntilExpiry <= 0) {
+      dispatch(logoutUser());
+      return;
+    }
+
+    // Do not store plaintext passwords for silent re-login; log out cleanly
+    // when the token nears expiration so the user can re-authenticate.
+    const leadTimeMs = Number.isFinite(settings.auth.refreshBeforeTokenExpire)
+      ? Math.max(0, settings.auth.refreshBeforeTokenExpire)
+      : 60_000;
+    const logoutInMs = Math.max(0, msUntilExpiry - leadTimeMs);
+
+    const timer = window.setTimeout(() => {
+      dispatch(logoutUser());
+    }, logoutInMs);
+
+    return () => window.clearTimeout(timer);
+  }, [auth.token, settings.auth.refreshBeforeTokenExpire, dispatch]);
+
+  if (!auth.isLoggedIn) {
     return <Navigate replace to={redirectPath} />;
   }
 
@@ -70,19 +65,3 @@ const AuthRoute = ({redirectPath = "/login", children}) => {
 };
 
 export default AuthRoute;
-
-// const mapStateToProps = (state) => ({
-//   auth: state.auth,
-//   settings: state.settings,
-// });
-
-// const mapDispatchToProps = {
-//   setAuthUserToken,
-//   logoutUser,
-//   setAuthIsUpdatingToken,
-// };
-
-// export default connect(
-//   mapStateToProps,
-//   mapDispatchToProps
-// )(withServices(AuthRoute));

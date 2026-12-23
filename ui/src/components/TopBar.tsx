@@ -6,18 +6,14 @@ import { Typography } from "@mui/material";
 import Box from "@mui/material/Box";
 import ButtonGroup from "@mui/material/ButtonGroup";
 import { styled } from "@mui/material/styles";
-import React, { Component } from "react";
-import ButtonGroupIconButton from "./ButtonGroupIconButton";
-
-
+import { shallowEqual, useSelector } from "react-redux";
 import {
   closeWindow,
-  windowMaximize,
   lowerWindow,
+  windowMaximize,
 } from "../reducers/window";
-
-import { useAppDispatch, selectAuth, selectWindow } from "../store/hooks";
-import { shallowEqual, useSelector } from "react-redux";
+import { selectAuth, selectWindow, useAppDispatch } from "../store/hooks";
+import ButtonGroupIconButton from "./ButtonGroupIconButton";
 
 const StyledTopBar = styled(Box)(({ theme }) => ({
   height: "30px",
@@ -26,61 +22,28 @@ const StyledTopBar = styled(Box)(({ theme }) => ({
   flexDirection: "row",
   width: "100%",
 }));
-const StyledTitleBar = styled(Box)({
-  WebkitAppRegion: "drag",
+
+const StyledTitleBar = styled(Box)(() => ({
+  ["WebkitAppRegion" as string]: "drag",
   width: "100%",
   alignItems: "center",
   flexDirection: "row",
   textAlign: "center",
-});
+}));
 
 const StyledTitle = styled(Box)({
   display: "flex",
   height: "100%",
-  padding: "0",
-  margin: "0",
+  padding: 0,
+  margin: 0,
   alignItems: "center",
   justifyContent: "center",
 });
 
 const TopBar = () => {
-  const window = useSelector(selectWindow, shallowEqual);
-  const auth = useSelector(selectAuth, shallowEqual)
+  const win = useSelector(selectWindow, shallowEqual);
+  const auth = useSelector(selectAuth, shallowEqual);
   const dispatch = useAppDispatch();
-
-  const onClose = () => {
-    dispatch(closeWindow());
-  };
-  const onMaximize = () => {
-    dispatch(windowMaximize());
-  };
-  const onRestoreWindow = () => {
-    dispatch(windowMaximize());
-  };
-  const onLower = () => {
-    dispatch(lowerWindow());
-  };
-  const generateMaxMinIcon = () => {
-    let props = {
-      "aria-label": "cropSquare",
-      title: "Maximize",
-      onClick: onMaximize,
-      "data-testid": "min-max-button",
-    };
-    let icon = <CropSquareIcon fontSize="small" />;
-    if (window.isMaximized) {
-      props["aria-label"] = "restoreDown";
-      props.title = "Restore Down";
-      props.onClick = onRestoreWindow;
-      icon = <FilterNoneIcon fontSize="small" />;
-    }
-
-    return (
-      <ButtonGroupIconButton size="small" {...props}>
-        {icon}
-      </ButtonGroupIconButton>
-    );
-  };
 
   return (
     <StyledTopBar data-testid="topbar">
@@ -89,25 +52,33 @@ const TopBar = () => {
           {auth.isLoggedIn ? <Typography>Ducks</Typography> : null}
         </StyledTitle>
       </StyledTitleBar>
-      <ButtonGroup
-        color="default"
-        variant="string"
-        aria-label="text button group"
-      >
+      <ButtonGroup aria-label="Window controls">
         <ButtonGroupIconButton
           aria-label="remove"
           size="small"
           title="Minimize"
-          onClick={onLower}
+          onClick={() => dispatch(lowerWindow())}
           data-testid="lower-button"
         >
           <RemoveIcon fontSize="small" />
         </ButtonGroupIconButton>
-        {generateMaxMinIcon()}
+        <ButtonGroupIconButton
+          size="small"
+          aria-label={win.isMaximized ? "restoreDown" : "cropSquare"}
+          title={win.isMaximized ? "Restore Down" : "Maximize"}
+          onClick={() => dispatch(windowMaximize())}
+          data-testid="min-max-button"
+        >
+          {win.isMaximized ? (
+            <FilterNoneIcon fontSize="small" />
+          ) : (
+            <CropSquareIcon fontSize="small" />
+          )}
+        </ButtonGroupIconButton>
         <ButtonGroupIconButton
           aria-label="clear"
           size="small"
-          onClick={onClose}
+          onClick={() => dispatch(closeWindow())}
           title="Close"
           data-testid="close-button"
         >
@@ -116,6 +87,6 @@ const TopBar = () => {
       </ButtonGroup>
     </StyledTopBar>
   );
-}
+};
 
 export default TopBar;

@@ -6,7 +6,6 @@ import (
 	"net"
 	"os"
 	"sync"
-	"time"
 
 	"github.com/duhruh/ducks/backend/pkg"
 	"github.com/duhruh/ducks/backend/pkg/auth"
@@ -17,19 +16,17 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	_ "github.com/lib/pq"
+	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
 const (
 	defaultConfigPath = "ducks.toml"
-	defaultHTTPDelay  = 5 * time.Second
 )
 
 var (
-	configFile      = flag.String("config", defaultConfigPath, "toml file to load")
-	help            = flag.Bool("help", false, "prints the help information")
-	version         = flag.Bool("version", false, "prints the version information")
-	httpServerDelay = flag.Duration("http_delay", defaultHTTPDelay, "the delay to use before starting the http server after the grpc has started.")
+	configFile = flag.String("config", defaultConfigPath, "toml file to load")
+	help       = flag.Bool("help", false, "prints the help information")
+	version    = flag.Bool("version", false, "prints the version information")
 )
 
 func init() {
@@ -51,7 +48,12 @@ func main() {
 		return
 	}
 
-	conn, err := sql.Open(appConfig.Database.Engine, appConfig.Database.DSN())
+	driverName := appConfig.Database.Engine
+	if driverName == "postgres" {
+		driverName = "pgx"
+	}
+
+	conn, err := sql.Open(driverName, appConfig.Database.DSN())
 	if err != nil {
 		defaultLogger.Panicf("couldn't open sql connection: %v", err)
 	}
@@ -91,7 +93,6 @@ func main() {
 	for _, serverWg := range servers {
 		wg.Add(1)
 		go serverWg(&wg)
-		time.Sleep(*httpServerDelay)
 	}
 
 	wg.Wait()

@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/duhruh/ducks/backend/pkg/models"
-	"github.com/golang-jwt/jwt"
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 )
 
@@ -20,7 +20,7 @@ type jwtManager struct {
 }
 
 type UserClaims struct {
-	jwt.StandardClaims
+	jwt.RegisteredClaims
 	UUID     uuid.UUID `json:"uuid"`
 	Username string    `json:"username"`
 	Email    string    `json:"email"`
@@ -36,8 +36,8 @@ func NewJWTManager(secretKey string, tokenDuration time.Duration) *jwtManager {
 
 func (j *jwtManager) Generate(user *models.User) (string, error) {
 	claims := UserClaims{
-		StandardClaims: jwt.StandardClaims{
-			ExpiresAt: time.Now().Add(j.tokenDuration).Unix(),
+		RegisteredClaims: jwt.RegisteredClaims{
+			ExpiresAt: jwt.NewNumericDate(time.Now().Add(j.tokenDuration)),
 		},
 		UUID:     user.UUID,
 		Username: user.Username,
@@ -63,7 +63,7 @@ func (j *jwtManager) Verify(accessToken string) (*UserClaims, error) {
 	}
 
 	claims, ok := token.Claims.(*UserClaims)
-	if !ok {
+	if !ok || !token.Valid {
 		return nil, fmt.Errorf("invalid token claims")
 	}
 

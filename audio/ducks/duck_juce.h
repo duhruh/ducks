@@ -2,10 +2,12 @@
 #define DUCK_JUCE_H
 
 #include <memory>
+#include <string>
+#include <vector>
 
-#include <juce_gui_basics/juce_gui_basics.h>
 #include <juce_core/juce_core.h>
 #include <juce_events/juce_events.h>
+#include <juce_gui_basics/juce_gui_basics.h>
 
 #include "ducks.h"
 #include "ducks_server.h"
@@ -13,21 +15,22 @@
 
 namespace ducks
 {
-
     class DuckJuce : public juce::JUCEApplication
     {
-
     private:
         juce::LookAndFeel_V4 lookAndFeel;
+        std::vector<std::string> argStrings;
+        std::vector<char *> argPointers;
 
-        char **getArguments();
+        void buildArguments();
         void initializeLookAndFeel();
 
     public:
         std::shared_ptr<Ducks> ducks;
         GrpcThread grpcThread;
+
         DuckJuce();
-        ~DuckJuce();
+        ~DuckJuce() override;
 
         const juce::String getApplicationName() override;
         const juce::String getApplicationVersion() override;
@@ -35,4 +38,5 @@ namespace ducks
         void shutdown() override;
     };
 } // namespace ducks
+
 #endif

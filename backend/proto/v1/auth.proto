@@ -38,7 +38,8 @@ service Auth {
   }
   rpc UpdateUser(UpdateUserRequest) returns (UpdateUserResponse) {
     option (google.api.http) = {
-      delete : "/v1/user/{user.uuid}"
+      put : "/v1/user/{user.uuid}"
+      body : "*"
     };
   }
   rpc GetUser(GetUserRequest) returns (GetUserResponse) {

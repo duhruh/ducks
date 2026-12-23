@@ -1,6 +1,10 @@
-import  { store } from "./index";
+import type { Services } from "../services/configureServices";
+import type { RootReducerState } from "../reducers";
+import type { store } from "./index";
 
-// Infer the `RootState` and `AppDispatch` types from the store itself
-export type RootState = ReturnType<typeof store.getState>
-// Inferred type: {posts: PostsState, comments: CommentsState, users: UsersState}
-export type AppDispatch = typeof store.dispatch
+export type RootState = RootReducerState;
+export type AppDispatch = typeof store.dispatch;
+
+export interface ThunkExtra {
+  services: Services;
+}

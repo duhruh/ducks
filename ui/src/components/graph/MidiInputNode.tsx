@@ -1,31 +1,34 @@
-import React from "react";
+import { Position, type NodeProps } from "@xyflow/react";
+import type { FlowGraphNode } from "../../types/models";
 import GenericNode, { Jacks, MidiPort, RightSidePort } from "./GenericNode";
 
-const MidiInputNode = ({ data, id, isConnectable, ...props }) => {
+const MidiInputNode = ({ data, id, isConnectable, selected }: NodeProps<FlowGraphNode>) => {
+  const port = data.ports[0];
   return (
     <GenericNode
-      {...props}
       data={data}
       id={id}
+      selected={selected}
       color="green"
-      isConnectable={isConnectable}
       title="Midi Input"
       subtitle="All Midi Inputs"
       justifyConnection="right"
       rightPortsComponent={
-        <Jacks>
-          <RightSidePort
-            type="source"
-            id={data.ports[0].id}
-            isConnectable={isConnectable}
-            position="right"
-            isValidConnection={data.isConnectionValid}
-            onConnect={data.onConnect}
-            data-testid={"midi-input-output-0"}
-          >
-            <MidiPort active={data.isNodePortConnected(id, data.ports[0].id)} />
-          </RightSidePort>
-        </Jacks>
+        port ? (
+          <Jacks>
+            <RightSidePort
+              type="source"
+              id={port.id}
+              isConnectable={isConnectable}
+              position={Position.Right}
+              isValidConnection={(conn) => data.isConnectionValid?.(conn) ?? true}
+              onConnect={(conn) => data.onConnect?.(conn)}
+              data-testid="midi-input-output-0"
+            >
+              <MidiPort active={data.isNodePortConnected?.(id, port.id) ?? false} />
+            </RightSidePort>
+          </Jacks>
+        ) : null
       }
     />
   );

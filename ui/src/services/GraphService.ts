@@ -1,89 +1,119 @@
-// import SwaggerClient from "swagger-client";
+import type { AudioGraphProto, OwnedGraph } from "../types/models";
+
+export interface OwnedGraphResponse {
+  graph: OwnedGraph;
+}
+
+export interface ListGraphsResponse {
+  graphs: OwnedGraph[];
+}
+
+export interface ListGraphsParams {
+  page?: number;
+  ownerUuid?: string;
+}
 
 class GraphService {
-  constructor(swagger, authToken) {
-    // console.log(swagger);
-    this.client = null;
-    this.swagger = swagger;
+  private baseUrl: string;
+  private token: string;
+
+  constructor(baseUrl = "", authToken = "") {
+    this.baseUrl = baseUrl.replace(/\/+$/, "");
     this.token = authToken;
   }
 
-  getClient = async () => {
-    if (this.client !== null) {
-      return this.client;
-    }
-    // this.client = await new SwaggerClient(this.swagger);
-
-    return this.client;
+  setEndpoint = (baseUrl: string): void => {
+    this.baseUrl = baseUrl.replace(/\/+$/, "");
   };
 
-  setAccessToken = (token) => {
+  setAccessToken = (token: string): void => {
     this.token = token;
   };
 
-  authInterceptor = (req) => {
-    // console.log(this.token);
-    req.headers.Authorization = this.token;
-    return req;
+  private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
+    if (!this.baseUrl) {
+      throw new Error("Graph service endpoint is not configured");
+    }
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+      ...((init.headers as Record<string, string>) ?? {}),
+    };
+    if (this.token) {
+      headers.Authorization = `Bearer ${this.token}`;
+    }
+
+    const res = await fetch(`${this.baseUrl}${path}`, {
+      ...init,
+      headers,
+    });
+    if (!res.ok) {
+      const text = await res.text();
+      throw new Error(`Graph API ${res.status}: ${text || res.statusText}`);
+    }
+    return (await res.json()) as T;
+  }
+
+  createGraph = async (body: { graph: { graph: AudioGraphProto; name?: string } }): Promise<OwnedGraphResponse> => {
+    return this.request<OwnedGraphResponse>("/v1/graph", {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
   };
 
-  createGraph = async (body) => {
-    const client = await this.getClient();
-    const requestInterceptor = this.authInterceptor;
-    // console.log(this.token);
+  readGraph = async (uuid: string): Promise<OwnedGraphResponse> => {
+    return this.request<OwnedGraphResponse>(`/v1/graph/${encodeURIComponent(uuid)}`, {
+      method: "GET",
+    });
+  };
 
-    return client.apis.Graph.Graph_CreateGraph(
-      { body },
-      { requestInterceptor }
+  updateGraph = async (
+    uuid: string,
+    body: { graph: Partial<OwnedGraph> }
+  ): Promise<OwnedGraphResponse> => {
+    return this.request<OwnedGraphResponse>(`/v1/graph/${encodeURIComponent(uuid)}`, {
+      method: "PUT",
+      body: JSON.stringify(body),
+    });
+  };
+
+  deleteGraph = async (uuid: string): Promise<OwnedGraphResponse> => {
+    return this.request<OwnedGraphResponse>(`/v1/graph/${encodeURIComponent(uuid)}`, {
+      method: "DELETE",
+    });
+  };
+
+  listGraphs = async (params: ListGraphsParams = {}): Promise<ListGraphsResponse> => {
+    const query = new URLSearchParams();
+    if (params.page !== undefined) {
+      query.set("pageFilter.page", String(params.page));
+    }
+    if (params.ownerUuid) {
+      query.set("ownerFilter.uuid", params.ownerUuid);
+    }
+    const qs = query.toString();
+    return this.request<ListGraphsResponse>(`/v1/graphs${qs ? `?${qs}` : ""}`, {
+      method: "GET",
+    });
+  };
+
+  favoriteGraph = async (uuid: string): Promise<OwnedGraphResponse> => {
+    return this.request<OwnedGraphResponse>(
+      `/v1/graphs/${encodeURIComponent(uuid)}/favorite`,
+      { method: "POST" }
     );
   };
-  readGraph = async (body) => {
-    const client = await this.getClient();
-    const requestInterceptor = this.authInterceptor;
 
-    return client.apis.Graph.Graph_ReadGraph({ body }, { requestInterceptor });
-  };
-  updateGraph = async (params, body) => {
-    const client = await this.getClient();
-    const requestInterceptor = this.authInterceptor;
-
-    return client.apis.Graph.Graph_UpdateGraph(
-      { body, ...params },
-      { requestInterceptor }
+  unfavoriteGraph = async (uuid: string): Promise<OwnedGraphResponse> => {
+    return this.request<OwnedGraphResponse>(
+      `/v1/graphs/${encodeURIComponent(uuid)}/favorite`,
+      { method: "DELETE" }
     );
   };
-  deleteGraph = async (params, body) => {
-    const client = await this.getClient();
-    const requestInterceptor = this.authInterceptor;
 
-    return client.apis.Graph.Graph_DeleteGraph(
-      { body, ...params },
-      { requestInterceptor }
-    );
-  };
-  listGraph = async (body) => {
-    const client = await this.getClient();
-    const requestInterceptor = this.authInterceptor;
-
-    return client.apis.Graph.Graph_ListGraphs({ body }, { requestInterceptor });
-  };
-  favoriteGraph = async (body) => {
-    const client = await this.getClient();
-    const requestInterceptor = this.authInterceptor;
-
-    return client.apis.Graph.Graph_FavoriteGraph(
-      { body },
-      { requestInterceptor }
-    );
-  };
-  listFavoriteGraphs = async (body) => {
-    const client = await this.getClient();
-    const requestInterceptor = this.authInterceptor;
-
-    return client.apis.Graph.Graph_ListFavoriteGraphs(
-      { body },
-      { requestInterceptor }
-    );
+  listFavoriteGraphs = async (): Promise<ListGraphsResponse> => {
+    return this.request<ListGraphsResponse>("/v1/graphs/favorites", {
+      method: "GET",
+    });
   };
 }
 

@@ -1,62 +1,31 @@
-import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
-import Serializer from "../core/Serializer";
-import uuid from "react-uuid";
+import { createAsyncThunk, createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import { getAudioNodes, getMidiNodes } from "../components/graph/types";
-import { deepCopy } from "../core/utils";
-import {AlertColor} from "@mui/material";
+import Serializer from "../core/Serializer";
+import { deepCopy, generateId } from "../core/utils";
+import type { ThunkExtra } from "../store/types";
+import type {
+  EditGraphState,
+  FlowGraphEdge,
+  FlowGraphNode,
+  GraphMessage,
+  GraphPosition,
+  OwnedGraph,
+} from "../types/models";
 
 const serializer = new Serializer();
 
-interface addGraphConnectionOptions {
-  editGraph: any;
-  connection: any;
+export interface AddGraphConnectionOptions {
+  editGraph: EditGraphState;
+  connection: FlowGraphEdge;
   updateAudioServer: boolean;
 }
-export const addGraphConnection = createAsyncThunk(
-  "graph/addGraphConnectionStatus",
-  async ({ editGraph, connection, updateAudioServer }: addGraphConnectionOptions, thunkAPI) => {
-    if (updateAudioServer) {
-      await thunkAPI.extra.services.audio.AddConnection({
-        graph: { id: editGraph.id },
-        connection: serializer.generateConnectionProto(connection, editGraph),
-      });
-    }
 
-    return { connection };
-  }
-);
-export const createOwnedGraph = createAsyncThunk(
-  "graph/createOwnedGraphStatus",
-  async ({ editGraph }, thunkAPI) => {
-    let graph = serializer.toProto(editGraph);
-
-    await thunkAPI.extra.services.audio.CreateGraph({ graph });
-    thunkAPI.dispatch(
-      addGraphMessage({
-        severity: "success",
-        text: "Graph probably saved.",
-      })
-    );
-  }
-);
-
-export const launchPluginEditor = createAsyncThunk(
-  "graph/launchPluginEditorStatus",
-  async ({ graph, id }, thunkAPI) => {
-    const [x, y] = thunkAPI.extra.services.window.getPosition();
-
-    const audioService = thunkAPI.extra.services.audio;
-    audioService.registerEditPluginStreams({
-      response: audioService.DoneEditPlugin,
-    });
-    audioService.EditPlugin({
-      nodeId: [graph.editGraph.id, id].join("."),
-      position: { x, y },
-    });
-  }
-);
-export const createAndEnable = createAsyncThunk(
-  "graph/createEnableStatus",
+export const addGraphConnection = createAsyncThunk<
+  { connection: FlowGraphEdge },
+  AddGraphConnectionOptions,
+  { extra: ThunkExtra }
+>(
+  "graph/addGraphConnection",
   async ({ editGraph, connection, updateAudioServer }, thunkAPI) => {
     if (updateAudioServer) {
       await thunkAPI.extra.services.audio.AddConnection({
@@ -68,165 +37,219 @@ export const createAndEnable = createAsyncThunk(
   }
 );
 
-interface UpdateOwnedGraphOptions {
-  editGraph: any;
-  ownedGraph: any;
+export const saveGraphToAudioServer = createAsyncThunk<
+  void,
+  { editGraph: EditGraphState },
+  { extra: ThunkExtra }
+>("graph/saveGraphToAudioServer", async ({ editGraph }, thunkAPI) => {
+  const graph = serializer.toProto(editGraph);
+  await thunkAPI.extra.services.audio.CreateGraph({ graph });
+  thunkAPI.dispatch(
+    addGraphMessage({
+      severity: "success",
+      text: "Graph saved.",
+    })
+  );
+});
+
+export const launchPluginEditor = createAsyncThunk<
+  void,
+  { editGraphId: string; nodeId: string },
+  { extra: ThunkExtra }
+>("graph/launchPluginEditor", async ({ editGraphId, nodeId }, thunkAPI) => {
+  const [x, y] = thunkAPI.extra.services.window.getPosition();
+  const audioService = thunkAPI.extra.services.audio;
+  audioService.registerEditPluginStreams({
+    onData: () => {
+      audioService.DoneEditPlugin();
+    },
+  });
+  audioService.EditPlugin({
+    nodeId: `${editGraphId}.${nodeId}`,
+    position: { x, y },
+  });
+});
+
+export interface UpdateOwnedGraphOptions {
+  editGraph: EditGraphState;
+  ownedGraph: OwnedGraph;
 }
 
-export const updateOwnedGraph = createAsyncThunk(
-  "graph/updateOwnedGraphStatus",
-  async ({ editGraph, ownedGraph }: UpdateOwnedGraphOptions, thunkAPI) => {
-    const graph = serializer.toProto(editGraph);
-    ownedGraph.graph = graph;
-    return await thunkAPI.extra.services.graph.updateGraph(
-      { "graph.uuid": ownedGraph.uuid },
-      { graph }
-    );
+export const updateOwnedGraph = createAsyncThunk<
+  OwnedGraph,
+  UpdateOwnedGraphOptions,
+  { extra: ThunkExtra }
+>("graph/updateOwnedGraph", async ({ editGraph, ownedGraph }, thunkAPI) => {
+  const graphProto = serializer.toProto(editGraph);
+  const nextOwned: OwnedGraph = {
+    ...ownedGraph,
+    graph: graphProto,
+  };
+  if (!ownedGraph.uuid) {
+    return nextOwned;
   }
-);
-interface DeleteGraphNodeOptions {
-  editGraph: any;
-  node: any;
-  updateAudioServer: boolean;
-}
-export const deleteGraphNode = createAsyncThunk(
-  "graph/deleteGraphNodeStatus",
-  async ({ editGraph, node, updateAudioServer }: DeleteGraphNodeOptions, thunkAPI) => {
-    const actions = editGraph.connections
-      .filter((c) => c.source === node.id || c.target === node.id)
-      .map((c) =>
-        thunkAPI.dispatch(
-          removeGraphConnection({graph: editGraph, connectionId: c.id, updateAudioServer})
-        )
-      );
+  const response = await thunkAPI.extra.services.graph.updateGraph(
+    ownedGraph.uuid,
+    { graph: nextOwned }
+  );
+  return response.graph;
+});
 
-    await Promise.all(actions);
-
-    if (updateAudioServer) {
-      await thunkAPI.extra.services.ducks.DeleteNode({
-        graph: { id: editGraph.id },
-        node: serializer.generateNodeProto(node),
-      });
-    }
-
-    return { node };
-  }
-);
-
-export const deleteMidiNodes = createAsyncThunk(
-  "graph/createAsyncThunkStatus",
-  async ({ editGraph, updateAudioServer }: AddRemoveMidiOptions, thunkAPI) => {
-    const nodes = getMidiNodes();
-
-    const actions = nodes.map((node) =>
-      thunkAPI.dispatch(deleteGraphNode({editGraph, node, updateAudioServer}))
-    );
-
-    return Promise.all(actions);
-  }
-);
-
-interface AddRemoveMidiOptions {
-  editGraph: any;
-  updateAudioServer: boolean;
-}
-export const addMidiNodes = createAsyncThunk(
-  "graph/addMidiNodesStatus",
-  async ({ editGraph, updateAudioServer }: AddRemoveMidiOptions, thunkAPI) => {
-    const nodes = getMidiNodes();
-    nodes.map(async (n) => {
-      thunkAPI.dispatch(addGraphNode({node: n}));
-      if (updateAudioServer) {
-        await thunkAPI.extra.services.audio.AddNode({
-          graph: { id: editGraph.id },
-          node: serializer.generateNodeProto(n),
-        });
-      }
-    });
-  }
-);
-
-interface RemoveConnectionOptions {
-  graph: any;
+export interface RemoveConnectionOptions {
+  graph: EditGraphState;
   connectionId: string;
   updateAudioServer: boolean;
 }
-export const removeGraphConnection = createAsyncThunk(
-  "graph/removeGraphConnectionStatus",
-  async ({ graph, connectionId, updateAudioServer }: RemoveConnectionOptions, thunkAPI) => {
+
+export const removeGraphConnection = createAsyncThunk<
+  { id: string },
+  RemoveConnectionOptions,
+  { extra: ThunkExtra }
+>(
+  "graph/removeGraphConnection",
+  async ({ graph, connectionId, updateAudioServer }, thunkAPI) => {
     if (updateAudioServer) {
       const con = graph.connections.find((c) => c.id === connectionId);
-      await thunkAPI.extra.services.audio.DeleteConnection({
-        graph: { id: graph.id },
-        connection: serializer.generateConnectionProto(con, graph),
-      });
+      if (con) {
+        await thunkAPI.extra.services.audio.DeleteConnection({
+          graph: { id: graph.id },
+          connection: serializer.generateConnectionProto(con, graph),
+        });
+      }
     }
     return { id: connectionId };
   }
 );
 
-export const newGraph = createAsyncThunk(
-  "graph/newGraphStatus",
-  async ({}, thunkAPI) => {
-    let editGraph = {
-      id: uuid(),
-      nodes: getAudioNodes(),
-      connections: [],
+export interface DeleteGraphNodeOptions {
+  editGraph: EditGraphState;
+  node: Pick<FlowGraphNode, "id"> & Partial<FlowGraphNode>;
+  updateAudioServer: boolean;
+}
+
+export const deleteGraphNode = createAsyncThunk<
+  { nodeId: string },
+  DeleteGraphNodeOptions,
+  { extra: ThunkExtra }
+>(
+  "graph/deleteGraphNode",
+  async ({ editGraph, node, updateAudioServer }, thunkAPI) => {
+    const connectionDeletions = editGraph.connections
+      .filter((c) => c.source === node.id || c.target === node.id)
+      .map((c) =>
+        thunkAPI
+          .dispatch(
+            removeGraphConnection({
+              graph: editGraph,
+              connectionId: c.id,
+              updateAudioServer,
+            })
+          )
+          .unwrap()
+      );
+
+    await Promise.all(connectionDeletions);
+
+    if (updateAudioServer) {
+      const fullNode = editGraph.nodes.find((n) => n.id === node.id);
+      if (fullNode) {
+        await thunkAPI.extra.services.audio.DeleteNode({
+          graph: { id: editGraph.id },
+          node: serializer.generateNodeProto(fullNode),
+        });
+      }
+    }
+
+    return { nodeId: node.id };
+  }
+);
+
+export interface AddRemoveMidiOptions {
+  editGraph: EditGraphState;
+  updateAudioServer: boolean;
+}
+
+export const deleteMidiNodes = createAsyncThunk<
+  void,
+  AddRemoveMidiOptions,
+  { extra: ThunkExtra }
+>("graph/deleteMidiNodes", async ({ editGraph, updateAudioServer }, thunkAPI) => {
+  const nodes = getMidiNodes();
+  await Promise.all(
+    nodes.map((node) =>
+      thunkAPI
+        .dispatch(deleteGraphNode({ editGraph, node, updateAudioServer }))
+        .unwrap()
+    )
+  );
+});
+
+export const addMidiNodes = createAsyncThunk<
+  void,
+  AddRemoveMidiOptions,
+  { extra: ThunkExtra }
+>("graph/addMidiNodes", async ({ editGraph, updateAudioServer }, thunkAPI) => {
+  const nodes = getMidiNodes();
+  await Promise.all(
+    nodes.map(async (node) => {
+      thunkAPI.dispatch(addGraphNode(node));
+      if (updateAudioServer) {
+        await thunkAPI.extra.services.audio.AddNode({
+          graph: { id: editGraph.id },
+          node: serializer.generateNodeProto(node),
+        });
+      }
+    })
+  );
+});
+
+export const newGraph = createAsyncThunk<
+  OwnedGraph | null,
+  void,
+  { extra: ThunkExtra }
+>("graph/newGraph", async (_, thunkAPI) => {
+  const editGraph: EditGraphState = {
+    id: generateId(),
+    nodes: getAudioNodes(),
+    connections: [],
+  };
+
+  thunkAPI.dispatch(setEditGraph(editGraph));
+
+  const graphProto = serializer.toProto(editGraph);
+  try {
+    const response = await thunkAPI.extra.services.graph.createGraph({
+      graph: { graph: graphProto, name: "" },
+    });
+    return response.graph;
+  } catch {
+    return {
+      name: "",
+      graph: graphProto,
     };
-
-    let actions = editGraph.nodes.map((n) =>
-      thunkAPI.dispatch(addGraphNode(n))
-    );
-    actions.push(thunkAPI.dispatch(updateGraphId(editGraph.id)));
-
-    await Promise.all(actions);
-
-    let graph = serializer.toProto(editGraph);
-
-    return await thunkAPI.extra.services.graph.createGraph({
-      graph: { graph },
-    });
   }
-);
+});
 
-export const deleteGraph = createAsyncThunk(
-  "graph/deleteGraphStatus",
-  async ({ graph }, thunkAPI) => {
-    await Promise.all([
-      thunkAPI.dispatch(deleteEditGraph()),
-      thunkAPI.dispatch(deleteOwnedGraph()),
-    ]);
+export const deleteGraph = createAsyncThunk<
+  void,
+  { ownedGraph: OwnedGraph },
+  { extra: ThunkExtra }
+>("graph/deleteGraph", async ({ ownedGraph }, thunkAPI) => {
+  thunkAPI.dispatch(deleteEditGraph());
+  thunkAPI.dispatch(deleteOwnedGraph());
 
-    return thunkAPI.extra.services.graph.deleteGraph({
-      "graph.uuid": graph.uuid,
-    });
+  if (ownedGraph.uuid) {
+    await thunkAPI.extra.services.graph.deleteGraph(ownedGraph.uuid);
   }
-);
+});
 
-interface Graph {
-  id: string;
-  nodes: any;
-  connections: any;
-}
-
-interface OwnedGraph {
-  name: string;
-  graph: Graph;
-}
-interface GraphState {
-  messages: Array<Message>;
-  editGraph: Graph;
+export interface GraphState {
+  messages: GraphMessage[];
+  editGraph: EditGraphState;
   ownedGraph: OwnedGraph;
 }
 
-// enum Severity {
-//   INFO = "info"
-// }
-interface Message {
-  text: string;
-  severity: AlertColor;
-}
-const defaultState: GraphState = {
+const initialState: GraphState = {
   messages: [],
   editGraph: {
     id: "",
@@ -243,38 +266,37 @@ const defaultState: GraphState = {
   },
 };
 
-const emptyState = deepCopy(defaultState);
+const emptyState: GraphState = deepCopy(initialState);
 
 const graphSlice = createSlice({
   name: "graph",
-  initialState: defaultState,
+  initialState,
   reducers: {
-    addGraphMessage: (state, action) => {
+    addGraphMessage: (state, action: PayloadAction<GraphMessage>) => {
       if (state.messages.some((m) => m.text === action.payload.text)) {
         return;
       }
-      state.messages = state.messages.concat(action.payload);
+      state.messages.push(action.payload);
     },
-    setEditGraph: (state, action) => {
-      state.editGraph = action.payload.graph;
+    dismissGraphMessage: (state, action: PayloadAction<string>) => {
+      state.messages = state.messages.filter((m) => m.text !== action.payload);
     },
-    setOwnedGraphName: (state, action) => {
-      state.ownedGraph.name = action.payload.name;
+    setEditGraph: (state, action: PayloadAction<EditGraphState>) => {
+      state.editGraph = action.payload;
     },
-    setOwnedGraph: (state, action) => {
-      state.ownedGraph = action.payload.graph;
+    setOwnedGraphName: (state, action: PayloadAction<string>) => {
+      state.ownedGraph.name = action.payload;
     },
-    dismissGraphMessage: (state, action) => {
-      const leftover = state.messages.filter(
-        (m) => m.text !== action.payload.text
-      );
-      state.messages = leftover;
+    setOwnedGraph: (state, action: PayloadAction<OwnedGraph>) => {
+      state.ownedGraph = action.payload;
     },
-    addGraphNode: (state, action) => {
-      state.editGraph.nodes.push(action.payload.node);
+    addGraphNode: (state, action: PayloadAction<FlowGraphNode>) => {
+      if (!state.editGraph.nodes.some((n) => n.id === action.payload.id)) {
+        state.editGraph.nodes.push(action.payload);
+      }
     },
-    updateGraphId: (state, action) => {
-      state.editGraph.id = action.payload.id;
+    updateGraphId: (state, action: PayloadAction<string>) => {
+      state.editGraph.id = action.payload;
     },
     deleteEditGraph: (state) => {
       state.editGraph = deepCopy(emptyState.editGraph);
@@ -282,76 +304,55 @@ const graphSlice = createSlice({
     deleteOwnedGraph: (state) => {
       state.ownedGraph = deepCopy(emptyState.ownedGraph);
     },
-    toggleGraphNodeLock: (state, action) => {
-      state.editGraph.nodes.forEach((n) => {
-        if (n.id !== action.payload.nodeId) {
-          return;
-        }
-
-        n.draggable = action.payload.locked;
-      });
+    toggleGraphNodeLock: (
+      state,
+      action: PayloadAction<{ nodeId: string; draggable: boolean }>
+    ) => {
+      const node = state.editGraph.nodes.find((n) => n.id === action.payload.nodeId);
+      if (node) {
+        node.draggable = action.payload.draggable;
+        node.data.isLocked = !action.payload.draggable;
+      }
     },
-
-    updateGraphNodePosition: (state, action) => {
-      state.editGraph.nodes.forEach((n) => {
-        if (n.id === action.payload.node.id) {
-          n.position = action.payload.position;
-        }
-      });
+    updateGraphNodePosition: (
+      state,
+      action: PayloadAction<{ nodeId: string; position: GraphPosition }>
+    ) => {
+      const node = state.editGraph.nodes.find((n) => n.id === action.payload.nodeId);
+      if (node) {
+        node.position = action.payload.position;
+      }
     },
   },
   extraReducers: (builder) => {
-    builder.addCase(createAndEnable.fulfilled, (state, action) => {
-      if (
-        state.editGraph.connections.some(
-          (c) => c.id === action.payload.connection.id
-        )
-      ) {
-        return;
-      }
-      state.editGraph.connections = state.editGraph.connections.concat(
-        action.payload.connection
-      );
-    });
-
-    builder.addCase(updateOwnedGraph.fulfilled, (state, action) => {
-      state.ownedGraph = action.payload.body.graph;
-    });
-
-    builder.addCase(removeGraphConnection.fulfilled, (state, action) => {
-      state.editGraph.connections = state.editGraph.connections.filter(
-        (c) => c.id !== action.payload.id
-      );
-    });
-
-    builder.addCase(deleteGraphNode.fulfilled, (state, action) => {
-      state.editGraph.nodes = state.editGraph.nodes.filter(
-        (node) => node.id !== action.payload.node.id
-      );
-    });
-
-    builder.addCase(newGraph.fulfilled, (state, action) => {
-      state.ownedGraph = action.payload.body.graph;
-    });
-
-    builder.addCase(addGraphConnection.fulfilled, (state, action) => {
-      if (
-        !state.editGraph.connections.some(
-          (c) => c.id === action.payload.connection.id
-        )
-      ) {
-        state.editGraph.connections = state.editGraph.connections.concat(
-          action.payload.connection
+    builder
+      .addCase(updateOwnedGraph.fulfilled, (state, action) => {
+        state.ownedGraph = action.payload;
+      })
+      .addCase(removeGraphConnection.fulfilled, (state, action) => {
+        state.editGraph.connections = state.editGraph.connections.filter(
+          (c) => c.id !== action.payload.id
         );
-      }
-    });
-
-    // builder.addCase(stopGraph.fulfilled, (state) => {
-    //   state.currentlyRunning = "";
-    // });
-    // builder.addCase(enableGraph.fulfilled, (state, action) => {
-    //   state.currentlyRunning = action.payload.id;
-    // });
+      })
+      .addCase(deleteGraphNode.fulfilled, (state, action) => {
+        state.editGraph.nodes = state.editGraph.nodes.filter(
+          (node) => node.id !== action.payload.nodeId
+        );
+      })
+      .addCase(newGraph.fulfilled, (state, action) => {
+        if (action.payload) {
+          state.ownedGraph = action.payload;
+        }
+      })
+      .addCase(addGraphConnection.fulfilled, (state, action) => {
+        if (
+          !state.editGraph.connections.some(
+            (c) => c.id === action.payload.connection.id
+          )
+        ) {
+          state.editGraph.connections.push(action.payload.connection);
+        }
+      });
   },
 });
 

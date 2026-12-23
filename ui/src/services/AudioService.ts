@@ -1,208 +1,188 @@
-import uuid from "react-uuid";
+import { generateId } from "../core/utils";
+import type { DucksStreamCallbacks } from "../types/ducksApi";
+import type {
+  AudioDevice,
+  AudioGraphProto,
+  PluginInfo,
+} from "../types/models";
 
-const ipcRenderer = window.require("electron").ipcRenderer;
+interface StreamEntry<T> {
+  id: string | null;
+  cancel: (() => void) | null;
+  callbacks: DucksStreamCallbacks<T>;
+}
+
+export interface SpectrumData {
+  data: number[];
+}
+
+export interface EditPluginData {
+  nodeId: string;
+  plugin: PluginInfo;
+}
 
 class AudioService {
-  constructor() {
-    this.streams = {
-      spectrum: this._generateDefaultStreamObject(),
-      editPlugin: this._generateDefaultStreamObject(),
-    };
-  }
-  _generateDefaultStreamObject = () => ({
+  private spectrumStream: StreamEntry<SpectrumData> = {
     id: null,
-    response: Function.prototype,
-    end: Function.prototype,
-    error: Function.prototype,
-    status: Function.prototype,
-  });
-
-  /**
-   * Initializes the backend client with the url of the audio server
-   * @param {string} endpoint
-   */
-  initialize = (endpoint) => {
-    ipcRenderer.send("ducks.initialize", { endpoint });
-  };
-  ListAudioDevices = (filter = {}) => {
-    return this._call(filter, "ListAudioDevices");
+    cancel: null,
+    callbacks: {},
   };
 
-  SetAudioDevice = (request = {}) => {
-    return this._call(request, "SetAudioDevice");
+  private editPluginStream: StreamEntry<EditPluginData> = {
+    id: null,
+    cancel: null,
+    callbacks: {},
   };
 
-  CurrentAudioDevice = (request = {}) => {
-    return this._call(request, "CurrentAudioDevice");
+  initialize = async (endpoint: string): Promise<void> => {
+    if (!window.ducksApi) {
+      throw new Error("Electron bridge (ducksApi) is unavailable");
+    }
+    const result = await window.ducksApi.audio.initialize(endpoint);
+    if (!result.ok) {
+      throw new Error(result.error?.message ?? "Failed to initialize audio client");
+    }
   };
 
-  ListPlugins = (request = {}) => {
-    return this._call(request, "ListPlugins");
+  ListAudioDevices = (filter: Record<string, unknown> = {}) => {
+    return this._call<{ devices: AudioDevice[] }>(filter, "ListAudioDevices");
   };
 
-  CreateGraph = (request = {}) => {
-    return this._call(request, "CreateGraph");
+  SetAudioDevice = (request: { input?: Partial<AudioDevice>; output?: Partial<AudioDevice> } = {}) => {
+    return this._call<{ error?: { reason: string } }>(request, "SetAudioDevice");
   };
 
-  EnableGraph = (request = {}) => {
-    return this._call(request, "EnableGraph");
+  CurrentAudioDevice = (request: Record<string, unknown> = {}) => {
+    return this._call<{ device: AudioDevice }>(request, "CurrentAudioDevice");
   };
 
-  DescribePlugin = (request = {}) => {
-    return this._call(request, "DescribePlugin");
+  ListPlugins = (request: Record<string, unknown> = {}) => {
+    return this._call<{ plugins: PluginInfo[] }>(request, "ListPlugins");
   };
 
-  DoneEditPlugin = () => {
-    const { id } = this.streams.editPlugin;
-    if (id === null) {
+  CreateGraph = (request: { graph: AudioGraphProto }) => {
+    return this._call<{ graph: AudioGraphProto }>(request, "CreateGraph");
+  };
+
+  EnableGraph = (request: { graph: { id: string } }) => {
+    return this._call<Record<string, never>>(request, "EnableGraph");
+  };
+
+  DescribePlugin = (request: { name: string }) => {
+    return this._call<{ plugin: PluginInfo }>(request, "DescribePlugin");
+  };
+
+  DoneEditPlugin = (): void => {
+    if (this.editPluginStream.cancel) {
+      this.editPluginStream.cancel();
+      this.editPluginStream.cancel = null;
+    }
+    this.editPluginStream.id = null;
+  };
+
+  EditPlugin = (request: { nodeId: string; position: { x: number; y: number } }): void => {
+    if (!window.ducksApi) {
       return;
     }
-
-    ipcRenderer.send(id);
-
-    this._removeStreamListeners(id, this.streams.editPlugin);
-
-    this.streams.editPlugin.id = null;
-  };
-
-  EditPlugin = (request = {}) => {
-    const id = uuid();
-    this.streams.editPlugin.id = id;
-
-    this._addStreamListeners(id, this.streams.editPlugin);
-
-    ipcRenderer.send("ducks.stream", {
-      rpc: "EditPlugin",
-      request: request,
+    this.DoneEditPlugin();
+    const id = generateId();
+    this.editPluginStream.id = id;
+    this.editPluginStream.cancel = window.ducksApi.audio.startStream<EditPluginData>(
+      "EditPlugin",
+      request,
       id,
-    });
+      this.editPluginStream.callbacks
+    );
   };
 
-  AddNode = (request = {}) => {
+  AddNode = (request: Record<string, unknown> = {}) => {
     return this._call(request, "AddNode");
   };
 
-  DeleteNode = (request = {}) => {
+  DeleteNode = (request: Record<string, unknown> = {}) => {
     return this._call(request, "DeleteNode");
   };
 
-  AddConnection = (request = {}) => {
+  AddConnection = (request: Record<string, unknown> = {}) => {
     return this._call(request, "AddConnection");
   };
 
-  DeleteConnection = (request = {}) => {
+  DeleteConnection = (request: Record<string, unknown> = {}) => {
     return this._call(request, "DeleteConnection");
   };
 
-  ListGraphs = (request = {}) => {
-    return this._call(request, "ListGraphs");
+  ListGraphs = (request: Record<string, unknown> = {}) => {
+    return this._call<{ graphs: AudioGraphProto[] }>(request, "ListGraphs");
   };
 
-  GetCurrentGraph = (request = {}) => {
-    return this._call(request, "GetCurrentGraph");
+  GetCurrentGraph = (request: Record<string, unknown> = {}) => {
+    return this._call<{ graph: AudioGraphProto }>(request, "GetCurrentGraph");
   };
 
-  StopGraph = (request = {}) => {
+  StopGraph = (request: Record<string, unknown> = {}) => {
     return this._call(request, "StopGraph");
   };
 
-  SetMasterGain = (val) => {
+  SetMasterGain = (val: number) => {
     return this.SetPluginParameter({
       nodeId: "__MASTER_GAIN__",
       parameter: { name: "Gain", value: val },
     });
   };
 
-  SetPluginParameter = (request = {}) => {
+  SetPluginParameter = (request: Record<string, unknown> = {}) => {
     return this._call(request, "SetPluginParameter");
   };
 
-  registerStreamCallbacks = (callbacks = {}) => {
-    this.streams.spectrum = {
-      ...this.streams.spectrum,
+  registerStreamCallbacks = (callbacks: DucksStreamCallbacks<SpectrumData>): void => {
+    this.spectrumStream.callbacks = {
+      ...this.spectrumStream.callbacks,
       ...callbacks,
     };
   };
 
-  registerEditPluginStreams = (callbacks = {}) => {
-    this.streams.editPlugin = {
-      ...this.streams.editPlugin,
+  registerEditPluginStreams = (callbacks: DucksStreamCallbacks<EditPluginData>): void => {
+    this.editPluginStream.callbacks = {
+      ...this.editPluginStream.callbacks,
       ...callbacks,
     };
   };
 
-  SpectrumAnalyserStop = () => {
-    const { id } = this.streams.spectrum;
-    if (id === null) {
+  SpectrumAnalyserStop = (): void => {
+    if (this.spectrumStream.cancel) {
+      this.spectrumStream.cancel();
+      this.spectrumStream.cancel = null;
+    }
+    this.spectrumStream.id = null;
+  };
+
+  SpectrumAnalyser = (request: Record<string, unknown> = {}): void => {
+    if (!window.ducksApi) {
       return;
     }
-    ipcRenderer.send(id);
-
-    this._removeStreamListeners(id, this.streams.spectrum);
-
-    this.streams.spectrum.id = null;
-  };
-  SpectrumAnalyser = (request = {}) => {
-    const id = uuid();
-    this.streams.spectrum.id = id;
-
-    this._addStreamListeners(id, this.streams.spectrum);
-
-    ipcRenderer.send("ducks.stream", {
-      rpc: "SpectrumAnalyser",
-      request: request,
+    this.SpectrumAnalyserStop();
+    const id = generateId();
+    this.spectrumStream.id = id;
+    this.spectrumStream.cancel = window.ducksApi.audio.startStream<SpectrumData>(
+      "SpectrumAnalyser",
+      request,
       id,
-    });
-  };
-
-  _removeStreamListeners = (id, listeners) => {
-    ipcRenderer.removeListener(
-      "ducks.stream.response[" + id + "]",
-      listeners.response
-    );
-    ipcRenderer.removeListener(
-      "ducks.stream.response.end[" + id + "]",
-      listeners.end
-    );
-    ipcRenderer.removeListener(
-      "ducks.stream.response.error[" + id + "]",
-      listeners.error
-    );
-    ipcRenderer.removeListener(
-      "ducks.stream.response.status[" + id + "]",
-      listeners.status
-    );
-  };
-  _addStreamListeners = (id, listeners) => {
-    ipcRenderer.on("ducks.stream.response[" + id + "]", listeners.response);
-    ipcRenderer.on("ducks.stream.response.end[" + id + "]", listeners.end);
-    ipcRenderer.on("ducks.stream.response.error[" + id + "]", listeners.error);
-    ipcRenderer.on(
-      "ducks.stream.response.status[" + id + "]",
-      listeners.status
+      this.spectrumStream.callbacks
     );
   };
 
-  _call = (request = {}, rpc) => {
-    return new Promise((resolve, reject) => {
-      const requestId = uuid();
-
-      ipcRenderer.on(requestId, (event, { error, response }) => {
-        ipcRenderer.removeAllListeners(requestId);
-
-        if (typeof error !== "undefined" && error !== null) {
-          reject(error);
-        }
-
-        resolve(response);
-      });
-
-      ipcRenderer.send("ducks.call", {
-        rpc: rpc,
-        request: request,
-        id: requestId,
-      });
-    });
+  private _call = async <T = unknown>(
+    request: Record<string, unknown>,
+    rpc: string
+  ): Promise<T> => {
+    if (!window.ducksApi) {
+      throw new Error("Electron bridge (ducksApi) is unavailable");
+    }
+    const { error, response } = await window.ducksApi.audio.call<T>(rpc, request);
+    if (error) {
+      throw new Error(`${error.code}: ${error.message}`);
+    }
+    return response as T;
   };
 }
 
