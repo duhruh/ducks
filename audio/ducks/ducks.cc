@@ -85,6 +85,12 @@ namespace ducks
         cfg = std::move(config);
     }
 
+    void Ducks::setExtraPluginDirectories(std::vector<std::string> dirs)
+    {
+        std::lock_guard<std::mutex> lock(mutex);
+        extraPluginDirectories = std::move(dirs);
+    }
+
     void Ducks::StartAndLoad(int inputChannels, int outputChannels)
     {
         spdlog::info("Starting device manager and loading plugins");
@@ -92,7 +98,7 @@ namespace ducks
         runOnMessageThread([this]() {
             std::lock_guard<std::mutex> lock(mutex);
             deviceController.setupDefaultMidiDevices(&player);
-            pluginRegistry.scanPlugins(cfg.get());
+            pluginRegistry.scanPlugins(cfg.get(), false, extraPluginDirectories);
         });
     }
 
@@ -138,14 +144,14 @@ namespace ducks
         return deviceController.currentAudioDeviceInfo();
     }
 
-    std::vector<juce::PluginDescription> Ducks::getPluginListCopy()
+    std::vector<juce::PluginDescription> Ducks::getPluginListCopy(bool forceRescan)
     {
         std::vector<juce::PluginDescription> copy;
-        runOnMessageThread([this, &copy]() {
+        runOnMessageThread([this, forceRescan, &copy]() {
             std::lock_guard<std::mutex> lock(mutex);
-            if (pluginRegistry.isEmpty())
+            if (forceRescan || pluginRegistry.isEmpty())
             {
-                pluginRegistry.scanPlugins(cfg.get());
+                pluginRegistry.scanPlugins(cfg.get(), forceRescan, extraPluginDirectories);
             }
             else
             {

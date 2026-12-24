@@ -11,10 +11,11 @@ const serializer = new Serializer();
 
 export const listPlugins = createAsyncThunk<
   PluginInfo[],
-  void,
+  { forceRescan?: boolean } | void,
   { extra: ThunkExtra }
->("plugins/listPlugins", async (_, thunkAPI) => {
-  const response = await thunkAPI.extra.services.audio.ListPlugins();
+>("plugins/listPlugins", async (options, thunkAPI) => {
+  const request = options && options.forceRescan ? { forceRescan: true } : {};
+  const response = await thunkAPI.extra.services.audio.ListPlugins(request);
   return response.plugins ?? [];
 });
 

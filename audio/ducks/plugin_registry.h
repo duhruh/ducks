@@ -27,7 +27,9 @@ namespace ducks
         PluginRegistry(PluginRegistry &&) = delete;
         PluginRegistry &operator=(PluginRegistry &&) = delete;
 
-        void scanPlugins(const Config *cfg);
+        void scanPlugins(const Config *cfg,
+                         bool forceRescan = false,
+                         const std::vector<std::string> &extraDirs = {});
         [[nodiscard]] bool isEmpty() const noexcept;
         [[nodiscard]] std::vector<juce::PluginDescription> getPluginListCopy() const;
         [[nodiscard]] std::optional<juce::PluginDescription> findPlugin(std::string_view name) const;
@@ -42,7 +44,13 @@ namespace ducks
         static void applyPluginMetadata(juce::AudioProcessor &processor,
                                         const audio::proto::v1::audio::Plugin &meta);
         [[nodiscard]] static std::string captureStateBase64(juce::AudioProcessor &processor);
-        [[nodiscard]] static std::vector<std::string> collectPluginFiles(const Config &cfg);
+        [[nodiscard]] static std::vector<std::string> collectPluginFiles(
+            const Config &cfg,
+            const std::vector<std::string> &extraDirs = {});
+        [[nodiscard]] static bool probePluginFile(
+            std::string_view filePath,
+            std::vector<juce::PluginDescription> *descriptionsOut = nullptr,
+            std::string *errorOut = nullptr);
         [[nodiscard]] static bool isBundleExtension(std::string_view lowerExt) noexcept;
 
     private:

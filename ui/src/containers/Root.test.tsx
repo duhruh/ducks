@@ -67,6 +67,7 @@ describe("Root cloud feature gating", () => {
     expect(screen.getByRole("link", { name: "list" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "create" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "soundBoard" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "plugins" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "settings" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "search" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "account" })).not.toBeInTheDocument();

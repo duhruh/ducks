@@ -5,6 +5,7 @@ host = "0.0.0.0:50051"
 # Modern format: configure multiple plugin directories and extensions.
 directories = [
   "C:\\Program Files\\Common Files\\VST3",
+  "%LOCALAPPDATA%\\Programs\\Common\\VST3",
 ]
 extensions = [".vst3"]
 

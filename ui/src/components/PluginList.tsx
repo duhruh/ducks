@@ -1,8 +1,10 @@
 import DragIndicatorIcon from "@mui/icons-material/DragIndicator";
+import ExtensionRoundedIcon from "@mui/icons-material/ExtensionRounded";
 import SearchIcon from "@mui/icons-material/Search";
 import SyncIcon from "@mui/icons-material/Sync";
 import {
   Box,
+  Button,
   Chip,
   IconButton,
   InputAdornment,
@@ -70,6 +72,7 @@ export interface PluginListProps {
   onDragPlugin: (event: DragEvent<HTMLLIElement>, plugin: PluginInfo) => void;
   setPluginFilter: (filter: string) => void;
   refreshPlugins: () => void;
+  onBrowsePlugins?: () => void;
 }
 
 const PluginList = ({
@@ -77,6 +80,7 @@ const PluginList = ({
   onDragPlugin,
   setPluginFilter,
   refreshPlugins,
+  onBrowsePlugins,
 }: PluginListProps) => {
   const [elevated, setElevated] = useState(false);
   const [category, setCategory] = useState<FilterCategory>("All");
@@ -136,26 +140,50 @@ const PluginList = ({
               }}
             />
           </Box>
-          <Tooltip title="Rescan plugins">
-            <IconButton
-              size="small"
-              onClick={refreshPlugins}
-              aria-label="refresh plugins"
-              sx={{
-                color: "#b6cbe6",
-                bgcolor: "#102544",
-                border: "1px solid rgba(147, 197, 253, 0.2)",
-                borderRadius: "7px",
-                p: 0.6,
-                "&:hover": {
-                  color: "#ffd43b",
-                  borderColor: alpha("#ffd43b", 0.4),
-                },
-              }}
-            >
-              <SyncIcon sx={{ fontSize: 16 }} />
-            </IconButton>
-          </Tooltip>
+          <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
+            {onBrowsePlugins && (
+              <Tooltip title="Browse Free VST3 Plugins">
+                <IconButton
+                  size="small"
+                  onClick={onBrowsePlugins}
+                  aria-label="browse free vst3 plugins"
+                  sx={{
+                    color: "#ffd43b",
+                    bgcolor: "#102544",
+                    border: "1px solid rgba(255, 212, 59, 0.25)",
+                    borderRadius: "7px",
+                    p: 0.6,
+                    "&:hover": {
+                      borderColor: alpha("#ffd43b", 0.6),
+                      bgcolor: alpha("#ffd43b", 0.12),
+                    },
+                  }}
+                >
+                  <ExtensionRoundedIcon sx={{ fontSize: 16 }} />
+                </IconButton>
+              </Tooltip>
+            )}
+            <Tooltip title="Rescan plugins">
+              <IconButton
+                size="small"
+                onClick={refreshPlugins}
+                aria-label="refresh plugins"
+                sx={{
+                  color: "#b6cbe6",
+                  bgcolor: "#102544",
+                  border: "1px solid rgba(147, 197, 253, 0.2)",
+                  borderRadius: "7px",
+                  p: 0.6,
+                  "&:hover": {
+                    color: "#ffd43b",
+                    borderColor: alpha("#ffd43b", 0.4),
+                  },
+                }}
+              >
+                <SyncIcon sx={{ fontSize: 16 }} />
+              </IconButton>
+            </Tooltip>
+          </Box>
         </Box>
 
         <TextField
@@ -245,9 +273,27 @@ const PluginList = ({
             <Typography variant="body2" sx={{ color: "#94a3b8", fontWeight: 600, mb: 0.5 }}>
               No plugins found
             </Typography>
-            <Typography variant="caption" sx={{ color: "#64748b" }}>
+            <Typography variant="caption" sx={{ color: "#64748b", display: "block", mb: onBrowsePlugins ? 2 : 0 }}>
               Try another filter or click refresh to scan installed plugins.
             </Typography>
+            {onBrowsePlugins && (
+              <Button
+                size="small"
+                variant="contained"
+                startIcon={<ExtensionRoundedIcon />}
+                onClick={onBrowsePlugins}
+                sx={{
+                  textTransform: "none",
+                  fontWeight: 700,
+                  borderRadius: "8px",
+                  bgcolor: "#ffd43b",
+                  color: "#071122",
+                  "&:hover": { bgcolor: "#ffea70" },
+                }}
+              >
+                Browse Free VST3s
+              </Button>
+            )}
           </Box>
         ) : (
           <List disablePadding>

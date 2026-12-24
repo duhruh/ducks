@@ -31,6 +31,7 @@ import AuthRoute from "./AuthRoute";
 import Dashboard from "./Dashboard";
 import GraphEditor from "./GraphEditor";
 import LoginRegister from "./LoginRegister";
+import PluginStore from "./PluginStore";
 import Search from "./Search";
 import Settings from "./Settings";
 import Soundboard from "./Soundboard";
@@ -348,6 +349,14 @@ const Root = () => {
                 element={
                   <AuthRoute>
                     <Soundboard />
+                  </AuthRoute>
+                }
+              />
+              <Route
+                path="/plugins"
+                element={
+                  <AuthRoute>
+                    <PluginStore />
                   </AuthRoute>
                 }
               />

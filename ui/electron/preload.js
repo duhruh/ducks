@@ -80,6 +80,15 @@ const ducksApi = {
     onStatus: (cb) => subscribe("updater.status", cb),
     onProgress: (cb) => subscribe("updater.progress", cb),
   },
+  pluginStore: {
+    fetchCatalog: (options) => ipcRenderer.invoke("pluginStore.fetchCatalog", options),
+    getInstalled: () => ipcRenderer.invoke("pluginStore.getInstalled"),
+    install: (slug) => ipcRenderer.invoke("pluginStore.install", { slug }),
+    uninstall: (slug) => ipcRenderer.invoke("pluginStore.uninstall", { slug }),
+    openPluginsFolder: () => ipcRenderer.invoke("pluginStore.openPluginsFolder"),
+    openExternal: (url) => ipcRenderer.invoke("pluginStore.openExternal", { url }),
+    onProgress: (cb) => subscribe("pluginStore.progress", cb),
+  },
 };
 
 contextBridge.exposeInMainWorld("ducksApi", ducksApi);

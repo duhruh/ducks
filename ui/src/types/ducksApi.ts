@@ -77,6 +77,65 @@ export interface UpdateCheckResult {
   error?: string;
 }
 
+export type PluginInstallMethod = "archive" | "external";
+
+export interface CatalogPlugin {
+  slug: string;
+  name: string;
+  author: string;
+  version: string;
+  description: string;
+  license: string;
+  type: string;
+  tags: string[];
+  url: string;
+  image: string;
+  date: string;
+  changes: string;
+  downloads: number;
+  verified: boolean;
+  installMethod: PluginInstallMethod;
+  downloadUrl: string;
+  sha256: string;
+  size: number;
+}
+
+export interface InstalledPluginRecord {
+  slug: string;
+  name: string;
+  version: string;
+  installedAt: string;
+  installDir: string;
+  bundlePaths: string[];
+}
+
+export type PluginStoreProgressPhase =
+  | "downloading"
+  | "verifying"
+  | "extracting"
+  | "probing"
+  | "installing"
+  | "installed"
+  | "uninstalling"
+  | "error";
+
+export interface PluginStoreProgress {
+  slug: string;
+  phase: PluginStoreProgressPhase;
+  progress?: number;
+  message: string;
+  error?: string;
+}
+
+export interface PluginCatalogResponse {
+  plugins: CatalogPlugin[];
+  installed: Record<string, InstalledPluginRecord>;
+  fetchedAt: number;
+  fromCache: boolean;
+  warning?: string;
+  managedDir?: string;
+}
+
 export interface DucksApi {
   platform: {
     getPlatform: () => string;
@@ -127,6 +186,15 @@ export interface DucksApi {
     previewSplash: () => Promise<void>;
     onStatus: (cb: (status: UpdateStatus) => void) => () => void;
     onProgress: (cb: (payload: { progress: number }) => void) => () => void;
+  };
+  pluginStore?: {
+    fetchCatalog: (options?: { forceRefresh?: boolean }) => Promise<PluginCatalogResponse>;
+    getInstalled: () => Promise<Record<string, InstalledPluginRecord>>;
+    install: (slug: string) => Promise<InstalledPluginRecord>;
+    uninstall: (slug: string) => Promise<Record<string, InstalledPluginRecord>>;
+    openPluginsFolder: () => Promise<string>;
+    openExternal: (url: string) => Promise<{ ok: boolean }>;
+    onProgress: (cb: (event: PluginStoreProgress) => void) => () => void;
   };
 }
 

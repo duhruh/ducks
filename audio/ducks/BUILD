@@ -154,6 +154,7 @@ cc_library(
         ":ducks",
         ":ducks_server",
         ":grpc_thread",
+        ":plugin_registry",
         "@com_github_grpc_grpc//:grpc++",
         "@com_github_grpc_grpc//:grpc++_reflection",
         "@juce//:core",
@@ -227,6 +228,16 @@ cc_test(
     deps = [
         ":graph_builder",
         "//audio/proto/v1/audio:audio_cc_proto",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "plugin_registry_test",
+    srcs = ["plugin_registry_test.cc"],
+    deps = [
+        ":config",
+        ":plugin_registry",
         "@googletest//:gtest_main",
     ],
 )

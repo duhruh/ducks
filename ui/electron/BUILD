@@ -149,3 +149,21 @@ js_library(
         "//ui:node_modules/velopack",
     ],
 )
+
+js_library(
+    name = "zip_extract",
+    srcs = ["zipExtract.js"],
+    visibility = ["//visibility:public"],
+)
+
+js_library(
+    name = "plugin_store",
+    srcs = ["pluginStore.js"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":logger",
+        ":spawner",
+        ":zip_extract",
+        "//ui:node_modules/electron",
+    ],
+)

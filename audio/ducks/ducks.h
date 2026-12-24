@@ -46,6 +46,7 @@ namespace ducks
 
         void setUseMessageThread(bool enabled);
         void setConfig(std::shared_ptr<Config> config);
+        void setExtraPluginDirectories(std::vector<std::string> dirs);
         void shutdown();
 
         // Audio device operations
@@ -58,7 +59,7 @@ namespace ducks
         [[nodiscard]] std::optional<CurrentDeviceInfo> CurrentAudioDeviceInfo() const;
 
         // Plugin operations
-        [[nodiscard]] std::vector<juce::PluginDescription> getPluginListCopy();
+        [[nodiscard]] std::vector<juce::PluginDescription> getPluginListCopy(bool forceRescan = false);
         [[nodiscard]] std::unique_ptr<juce::AudioProcessor> getPluginInstance(std::string_view name,
                                                                               double rate,
                                                                               int blockSize);
@@ -121,6 +122,7 @@ namespace ducks
         std::atomic<bool> useMessageThread{false};
 
         std::shared_ptr<Config> cfg;
+        std::vector<std::string> extraPluginDirectories;
         AudioDeviceController deviceController;
         PluginRegistry pluginRegistry;
         std::unique_ptr<juce::AudioProcessorGraph> mainProcessor;

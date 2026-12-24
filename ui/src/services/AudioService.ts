@@ -56,7 +56,7 @@ class AudioService {
     return this._call<{ device: AudioDevice }>(request, "CurrentAudioDevice");
   };
 
-  ListPlugins = (request: Record<string, unknown> = {}) => {
+  ListPlugins = (request: { forceRescan?: boolean } = {}) => {
     return this._call<{ plugins: PluginInfo[] }>(request, "ListPlugins");
   };
 
