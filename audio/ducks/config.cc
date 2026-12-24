@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdlib>
 #include <sstream>
 
 namespace ducks
@@ -10,6 +11,64 @@ namespace ducks
     {
         constexpr const char *kDefaultServerHost = "0.0.0.0:50051";
         constexpr const char *kDefaultLogLevel = "info";
+
+        std::string getEnvVar(const std::string &name)
+        {
+#ifdef _WIN32
+            char *buf = nullptr;
+            size_t len = 0;
+            if (_dupenv_s(&buf, &len, name.c_str()) != 0 || buf == nullptr)
+            {
+                return {};
+            }
+            std::string value(buf);
+            std::free(buf);
+            return value;
+#else
+            const char *val = std::getenv(name.c_str());
+            return val != nullptr ? std::string(val) : std::string{};
+#endif
+        }
+
+        // Expands %ENV_VAR% tokens in a path. Returns false if any referenced variable is unset/empty.
+        bool expandEnvVars(const std::string &input, std::string &output)
+        {
+            output.clear();
+            output.reserve(input.size());
+            size_t pos = 0;
+            while (pos < input.size())
+            {
+                const size_t start = input.find('%', pos);
+                if (start == std::string::npos)
+                {
+                    output.append(input, pos, std::string::npos);
+                    break;
+                }
+                const size_t end = input.find('%', start + 1);
+                if (end == std::string::npos)
+                {
+                    output.append(input, pos, std::string::npos);
+                    break;
+                }
+                output.append(input, pos, start - pos);
+                if (end == start + 1)
+                {
+                    // Treat "%%" as a literal "%"
+                    output.push_back('%');
+                    pos = end + 1;
+                    continue;
+                }
+                const std::string varName = input.substr(start + 1, end - start - 1);
+                const std::string value = getEnvVar(varName);
+                if (value.empty())
+                {
+                    return false;
+                }
+                output.append(value);
+                pos = end + 1;
+            }
+            return true;
+        }
 
         const toml::value *findTable(const toml::value &root, const std::string &key)
         {
@@ -62,28 +121,36 @@ namespace ducks
             return dirs;
         }
 
+        auto addExpandedDir = [&dirs](const std::string &raw) {
+            if (raw.empty())
+            {
+                return;
+            }
+            std::string expanded;
+            if (!expandEnvVars(raw, expanded) || expanded.empty())
+            {
+                return;
+            }
+            if (std::find(dirs.begin(), dirs.end(), expanded) == dirs.end())
+            {
+                dirs.push_back(std::move(expanded));
+            }
+        };
+
         if (plugin->contains("directories") && plugin->at("directories").is_array())
         {
             for (const auto &item : plugin->at("directories").as_array())
             {
                 if (item.is_string())
                 {
-                    const auto &str = item.as_string();
-                    if (!str.empty())
-                    {
-                        dirs.push_back(str);
-                    }
+                    addExpandedDir(item.as_string());
                 }
             }
         }
 
         if (plugin->contains("directory") && plugin->at("directory").is_string())
         {
-            const auto &legacy = plugin->at("directory").as_string();
-            if (!legacy.empty() && std::find(dirs.begin(), dirs.end(), legacy) == dirs.end())
-            {
-                dirs.push_back(legacy);
-            }
+            addExpandedDir(plugin->at("directory").as_string());
         }
 
         return dirs;

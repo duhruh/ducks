@@ -15,6 +15,7 @@ const { enableProcessSpawner } = require("../electron/spawner");
 const { AUDIO_SCHEME_PRIVILEGE, registerAudioProtocol } = require("../electron/audio");
 const { enableKeybinding } = require("../electron/keybinding");
 const { enablePlatform } = require("../electron/platform");
+const { DucksPluginStore } = require("../electron/pluginStore");
 
 protocol.registerSchemesAsPrivileged([AUDIO_SCHEME_PRIVILEGE]);
 
@@ -27,6 +28,7 @@ let closeDucksClient = () => {};
 let handlersRegistered = false;
 
 const ducksUpdater = new DucksUpdater();
+const pluginStore = new DucksPluginStore();
 const getWindow = () => mainWindow;
 
 function broadcastUpdateStatus(status) {
@@ -43,6 +45,12 @@ function broadcastUpdateStatus(status) {
 
 ducksUpdater.onStatusChange((status) => {
   broadcastUpdateStatus(status);
+});
+
+pluginStore.onProgress((event) => {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send("pluginStore.progress", event);
+  }
 });
 
 function teardownNativeResources() {
@@ -203,6 +211,25 @@ function registerUpdaterHandlers() {
   });
 }
 
+function registerPluginStoreHandlers() {
+  ipcMain.handle("pluginStore.fetchCatalog", (_e, options) =>
+    pluginStore.fetchCatalog(options || {})
+  );
+  ipcMain.handle("pluginStore.getInstalled", () => pluginStore.getInstalled());
+  ipcMain.handle("pluginStore.install", (_e, data) =>
+    pluginStore.installPlugin(data?.slug)
+  );
+  ipcMain.handle("pluginStore.uninstall", (_e, data) =>
+    pluginStore.uninstallPlugin(data?.slug)
+  );
+  ipcMain.handle("pluginStore.openPluginsFolder", () =>
+    pluginStore.openPluginsFolder()
+  );
+  ipcMain.handle("pluginStore.openExternal", (_e, data) =>
+    pluginStore.openExternal(data?.url)
+  );
+}
+
 function registerIpcAndProtocols() {
   if (handlersRegistered) {
     return;
@@ -216,6 +243,7 @@ function registerIpcAndProtocols() {
   stopKeybinding = enableKeybinding(getWindow);
   enablePlatform();
   registerUpdaterHandlers();
+  registerPluginStoreHandlers();
 }
 
 function createWindow({ showOnReady = true } = {}) {

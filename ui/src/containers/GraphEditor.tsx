@@ -15,6 +15,7 @@ import {
 import "@xyflow/react/dist/style.css";
 import { useCallback, useEffect, useState, type DragEvent } from "react";
 import { shallowEqual, useSelector } from "react-redux";
+import { useNavigate } from "react-router-dom";
 import ConnectionLine from "../components/graph/ConnectionLine";
 import {
   edgeTypeNames,
@@ -160,6 +161,7 @@ const GraphEditor = () => {
   const graph = useSelector(selectGraph, shallowEqual);
   const plugins = useSelector(selectPlugins, shallowEqual);
   const dispatch = useAppDispatch();
+  const navigate = useNavigate();
   const [reactFlowInstance, setReactFlowInstance] = useState<
     ReactFlowInstance<FlowGraphNode, FlowGraphEdge> | null
   >(null);
@@ -728,7 +730,8 @@ const GraphEditor = () => {
               plugins={plugins}
               onDragPlugin={onDragPlugin}
               setPluginFilter={(filter) => dispatch(setPluginFilter(filter))}
-              refreshPlugins={() => void dispatch(listPlugins())}
+              refreshPlugins={() => void dispatch(listPlugins({ forceRescan: true }))}
+              onBrowsePlugins={() => navigate("/plugins")}
             />
           </Box>
         </GraphContent>

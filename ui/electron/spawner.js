@@ -1,8 +1,20 @@
 const fs = require("fs");
 const path = require("path");
-const { ipcMain, app } = require("electron");
 const { spawn } = require("child_process");
 const { logger } = require("./logger");
+
+let app = null;
+let ipcMain = null;
+try {
+  const electron = require("electron");
+  if (electron && typeof electron === "object") {
+    app = electron.app || null;
+    ipcMain = electron.ipcMain || null;
+  }
+} catch {
+  app = null;
+  ipcMain = null;
+}
 
 function ensureUserConfigFile(defaultConfigPath) {
   const userConfigPath = path.join(app.getPath("userData"), "ducks.toml");
@@ -58,6 +70,21 @@ function resolveDefaultEnginePaths() {
   };
 }
 
+function getUserVst3Root() {
+  if (process.platform === "win32") {
+    const localAppData =
+      process.env.LOCALAPPDATA ||
+      (app && typeof app.getPath === "function" ? app.getPath("appData") : "");
+    return localAppData
+      ? path.join(localAppData, "Programs", "Common", "VST3")
+      : "";
+  }
+  const userData =
+    app && typeof app.getPath === "function" ? app.getPath("userData") : "";
+  return userData ? path.join(userData, "vst3") : "";
+}
+
+exports.getUserVst3Root = getUserVst3Root;
 exports.resolveDefaultEnginePaths = resolveDefaultEnginePaths;
 
 exports.enableProcessSpawner = (getWindow) => {
@@ -108,6 +135,11 @@ exports.enableProcessSpawner = (getWindow) => {
     const hasConfigArg = args.some((arg) => arg.startsWith("--config"));
     if (!hasConfigArg && defaults.configPath) {
       args.push(`--config=${defaults.configPath}`);
+    }
+    const hasExtraPluginDir = args.some((arg) => arg.startsWith("--extra-plugin-dir"));
+    const userVst3Root = getUserVst3Root();
+    if (!hasExtraPluginDir && userVst3Root) {
+      args.push(`--extra-plugin-dir=${userVst3Root}`);
     }
 
     try {

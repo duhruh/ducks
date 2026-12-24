@@ -494,7 +494,10 @@ message Error {
 message CurrentAudioDeviceRequest {}
 
 // ListPluginsRequest
-message ListPluginsRequest {}
+message ListPluginsRequest {
+  // When true, clears cached plugin descriptions and rescans configured plugin directories.
+  bool forceRescan = 1;
+}
 
 // SetPluginParameterResponse
 message SetPluginParameterResponse {}

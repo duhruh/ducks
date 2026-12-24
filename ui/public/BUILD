@@ -15,9 +15,11 @@ js_library(
         "//ui/electron:ducks",
         "//ui/electron:keybinding",
         "//ui/electron:platform",
+        "//ui/electron:plugin_store",
         "//ui/electron:preload",
         "//ui/electron:spawner",
         "//ui/electron:updater",
         "//ui/electron:window",
+        "//ui/electron:zip_extract",
     ],
 )

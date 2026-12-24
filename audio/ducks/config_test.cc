@@ -1,5 +1,6 @@
 #include "config.h"
 
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -10,6 +11,21 @@ namespace ducks
 {
     namespace
     {
+        void setTestEnv(const char *name, const char *value)
+        {
+#ifdef _WIN32
+            _putenv_s(name, value);
+#else
+            if (value == nullptr || value[0] == '\0')
+            {
+                unsetenv(name);
+            }
+            else
+            {
+                setenv(name, value, 1);
+            }
+#endif
+        }
         TEST(ConfigTest, DefaultConfigUsesSafeDefaults)
         {
             Config cfg;
@@ -142,6 +158,30 @@ extension = ".dll"
             ASSERT_NE(cfg, nullptr) << error;
             EXPECT_EQ(cfg->serverHost(), "localhost:50052");
             EXPECT_EQ(cfg->logLevel(), "warn");
+        }
+
+        TEST(ConfigTest, ExpandsEnvVarsAndSkipsUnsetOnesInPluginDirectories)
+        {
+            setTestEnv("DUCKS_TEST_VST_ROOT", "C:\\CustomUserVST3");
+            setTestEnv("DUCKS_TEST_UNSET_VAR", "");
+
+            const std::string tomlContent = R"(
+[plugin]
+directories = [
+  "%DUCKS_TEST_VST_ROOT%\\Sub",
+  "%DUCKS_TEST_UNSET_VAR%\\Skipped",
+  "C:\\Static\\VST3",
+]
+)";
+            std::string error;
+            auto cfg = Config::fromString(tomlContent, &error);
+
+            ASSERT_NE(cfg, nullptr) << error;
+            const auto dirs = cfg->pluginDirectories();
+            setTestEnv("DUCKS_TEST_VST_ROOT", "");
+            ASSERT_EQ(dirs.size(), 2u);
+            EXPECT_EQ(dirs[0], "C:\\CustomUserVST3\\Sub");
+            EXPECT_EQ(dirs[1], "C:\\Static\\VST3");
         }
     } // namespace
 } // namespace ducks

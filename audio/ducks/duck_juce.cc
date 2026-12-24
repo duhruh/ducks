@@ -6,6 +6,7 @@
 #include "spdlog/spdlog.h"
 
 #include "config.h"
+#include "plugin_registry.h"
 
 namespace ducks
 {
@@ -62,14 +63,36 @@ namespace ducks
 
     void DuckJuce::initialise([[maybe_unused]] const juce::String &commandLine)
     {
-        spdlog::info("{0} v{1}", getApplicationName().toStdString(), getApplicationVersion().toStdString());
-        spdlog::info("Initialising...");
-
         buildArguments();
         const int argc = static_cast<int>(argPointers.size());
         char **argv = argPointers.data();
 
         juce::ArgumentList list(argc, argv);
+
+        // Out-of-process plugin probe mode: validate a single .vst3 bundle and exit cleanly.
+        const auto probePath = list.getValueForOption("--probe-plugin").toStdString();
+        if (!probePath.empty())
+        {
+            std::vector<juce::PluginDescription> found;
+            std::string probeError;
+            const bool ok = PluginRegistry::probePluginFile(probePath, &found, &probeError);
+            if (!ok)
+            {
+                spdlog::error("Plugin probe failed for '{0}': {1}", probePath, probeError);
+                setApplicationReturnValue(1);
+            }
+            else
+            {
+                spdlog::info("Plugin probe succeeded for '{0}': found {1} plugin(s)", probePath, found.size());
+                setApplicationReturnValue(0);
+            }
+            quit();
+            return;
+        }
+
+        spdlog::info("{0} v{1}", getApplicationName().toStdString(), getApplicationVersion().toStdString());
+        spdlog::info("Initialising...");
+
         const auto file = list.getValueForOption("--config").toStdString();
 
         std::shared_ptr<Config> config;
@@ -91,6 +114,34 @@ namespace ducks
             }
         }
 
+        // Collect all --extra-plugin-dir values (supports repeated flags and --extra-plugin-dir=path).
+        std::vector<std::string> extraDirs;
+        const std::string extraPrefix = "--extra-plugin-dir=";
+        for (int i = 1; i < argc; ++i)
+        {
+            const std::string arg(argv[i]);
+            if (arg.rfind(extraPrefix, 0) == 0)
+            {
+                std::string value = arg.substr(extraPrefix.size());
+                if (value.size() >= 2 && value.front() == '"' && value.back() == '"')
+                {
+                    value = value.substr(1, value.size() - 2);
+                }
+                if (!value.empty())
+                {
+                    extraDirs.push_back(std::move(value));
+                }
+            }
+            else if (arg == "--extra-plugin-dir" && i + 1 < argc)
+            {
+                std::string value(argv[++i]);
+                if (!value.empty())
+                {
+                    extraDirs.push_back(std::move(value));
+                }
+            }
+        }
+
         spdlog::cfg::load_argv_levels(argc, argv);
         spdlog::cfg::load_env_levels();
         spdlog::cfg::helpers::load_levels(config->logLevel());
@@ -99,6 +150,7 @@ namespace ducks
 
         ducks->setUseMessageThread(true);
         ducks->setConfig(config);
+        ducks->setExtraPluginDirectories(std::move(extraDirs));
         ducks->StartAndLoad(2, 2);
 
         grpcThread.setDucks(ducks);

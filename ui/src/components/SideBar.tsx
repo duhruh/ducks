@@ -1,5 +1,6 @@
 import EqualizerRoundedIcon from "@mui/icons-material/EqualizerRounded";
 import ExploreRoundedIcon from "@mui/icons-material/ExploreRounded";
+import ExtensionRoundedIcon from "@mui/icons-material/ExtensionRounded";
 import GridViewRoundedIcon from "@mui/icons-material/GridViewRounded";
 import HubRoundedIcon from "@mui/icons-material/HubRounded";
 import PersonRoundedIcon from "@mui/icons-material/PersonRounded";
@@ -81,6 +82,12 @@ const PRIMARY_ITEMS: NavEntry[] = [
     label: "Soundboard",
     ariaLabel: "soundBoard",
     icon: <GridViewRoundedIcon sx={{ fontSize: 22 }} />,
+  },
+  {
+    to: "/plugins",
+    label: "Plugin Store",
+    ariaLabel: "plugins",
+    icon: <ExtensionRoundedIcon sx={{ fontSize: 22 }} />,
   },
   {
     to: "/search",

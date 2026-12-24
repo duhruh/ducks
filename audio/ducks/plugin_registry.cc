@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
+#include <unordered_set>
 
 #include "spdlog/spdlog.h"
 
@@ -15,6 +16,86 @@ namespace ducks
             std::transform(s.begin(), s.end(), s.begin(),
                            [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
             return s;
+        }
+
+        [[nodiscard]] std::string normalizeDirKey(const std::string &dir)
+        {
+            std::filesystem::path p(dir);
+            std::string normalized = p.lexically_normal().string();
+            while (normalized.size() > 1 && (normalized.back() == '\\' || normalized.back() == '/'))
+            {
+                if (normalized.size() == 3 && normalized[1] == ':')
+                {
+                    break;
+                }
+                normalized.pop_back();
+            }
+#ifdef _WIN32
+            std::replace(normalized.begin(), normalized.end(), '/', '\\');
+            return toLowerCopy(std::move(normalized));
+#else
+            return normalized;
+#endif
+        }
+
+        [[nodiscard]] std::vector<std::string> collectPluginFilesFromDirs(
+            const std::vector<std::string> &rawDirectories,
+            const std::vector<std::string> &extensions)
+        {
+            std::vector<std::string> files;
+            std::unordered_set<std::string> seenDirs;
+
+            for (const auto &dir : rawDirectories)
+            {
+                if (dir.empty())
+                {
+                    continue;
+                }
+                const std::string key = normalizeDirKey(dir);
+                if (!seenDirs.insert(key).second)
+                {
+                    continue;
+                }
+
+                std::error_code ec;
+                if (!std::filesystem::exists(dir, ec) || !std::filesystem::is_directory(dir, ec))
+                {
+                    spdlog::warn("Plugin directory does not exist or is not a directory: {0}", dir);
+                    continue;
+                }
+
+                std::filesystem::recursive_directory_iterator it(
+                    dir, std::filesystem::directory_options::skip_permission_denied, ec);
+                std::filesystem::recursive_directory_iterator end;
+
+                for (; !ec && it != end; it.increment(ec))
+                {
+                    const auto &entry = *it;
+                    const std::string ext = toLowerCopy(entry.path().extension().string());
+                    const bool matchesExt =
+                        std::find(extensions.begin(), extensions.end(), ext) != extensions.end();
+
+                    if (entry.is_directory(ec) && PluginRegistry::isBundleExtension(ext))
+                    {
+                        if (matchesExt)
+                        {
+                            files.push_back(entry.path().string());
+                        }
+                        it.disable_recursion_pending();
+                    }
+                    else if (entry.is_regular_file(ec) && matchesExt)
+                    {
+                        files.push_back(entry.path().string());
+                    }
+                }
+
+                if (ec)
+                {
+                    spdlog::error("Problem scanning plugin directory '{0}': {1}", dir, ec.message());
+                }
+            }
+
+            return files;
         }
     } // namespace
 
@@ -33,63 +114,42 @@ namespace ducks
         return pluginDescriptions.isEmpty();
     }
 
-    std::vector<std::string> PluginRegistry::collectPluginFiles(const Config &cfg)
+    std::vector<std::string> PluginRegistry::collectPluginFiles(
+        const Config &cfg,
+        const std::vector<std::string> &extraDirs)
     {
-        std::vector<std::string> files;
-        const auto directories = cfg.pluginDirectories();
-        const auto extensions = cfg.pluginExtensions();
-
-        for (const auto &dir : directories)
-        {
-            std::error_code ec;
-            if (!std::filesystem::exists(dir, ec) || !std::filesystem::is_directory(dir, ec))
-            {
-                spdlog::warn("Plugin directory does not exist or is not a directory: {0}", dir);
-                continue;
-            }
-
-            std::filesystem::recursive_directory_iterator it(
-                dir, std::filesystem::directory_options::skip_permission_denied, ec);
-            std::filesystem::recursive_directory_iterator end;
-
-            for (; !ec && it != end; it.increment(ec))
-            {
-                const auto &entry = *it;
-                const std::string ext = toLowerCopy(entry.path().extension().string());
-                const bool matchesExt = std::find(extensions.begin(), extensions.end(), ext) != extensions.end();
-
-                if (entry.is_directory(ec) && isBundleExtension(ext))
-                {
-                    if (matchesExt)
-                    {
-                        files.push_back(entry.path().string());
-                    }
-                    it.disable_recursion_pending();
-                }
-                else if (entry.is_regular_file(ec) && matchesExt)
-                {
-                    files.push_back(entry.path().string());
-                }
-            }
-
-            if (ec)
-            {
-                spdlog::error("Problem scanning plugin directory '{0}': {1}", dir, ec.message());
-            }
-        }
-
-        return files;
+        std::vector<std::string> directories = cfg.pluginDirectories();
+        directories.insert(directories.end(), extraDirs.begin(), extraDirs.end());
+        return collectPluginFilesFromDirs(directories, cfg.pluginExtensions());
     }
 
-    void PluginRegistry::scanPlugins(const Config *cfg)
+    void PluginRegistry::scanPlugins(const Config *cfg,
+                                     bool forceRescan,
+                                     const std::vector<std::string> &extraDirs)
     {
-        if (cfg == nullptr)
+        if (forceRescan)
+        {
+            spdlog::info("Force rescanning plugins — clearing cached plugin list");
+            pluginList.clear();
+            pluginDescriptions.clear();
+        }
+
+        if (cfg == nullptr && extraDirs.empty())
         {
             return;
         }
 
         spdlog::debug("Loading/Reloading plugins");
-        const auto files = collectPluginFiles(*cfg);
+        std::vector<std::string> files;
+        if (cfg != nullptr)
+        {
+            files = collectPluginFiles(*cfg, extraDirs);
+        }
+        else
+        {
+            files = collectPluginFilesFromDirs(extraDirs, {".vst3"});
+        }
+
         for (const auto &file : files)
         {
             for (int i = 0; i < pluginFormatManager.getNumFormats(); ++i)
@@ -103,6 +163,74 @@ namespace ducks
                 pluginList.scanAndAddFile(file, true, pluginDescriptions, *format);
             }
         }
+    }
+
+    bool PluginRegistry::probePluginFile(std::string_view filePath,
+                                         std::vector<juce::PluginDescription> *descriptionsOut,
+                                         std::string *errorOut)
+    {
+        if (filePath.empty())
+        {
+            if (errorOut != nullptr)
+            {
+                *errorOut = "Plugin path is empty";
+            }
+            return false;
+        }
+
+        const std::string pathStr(filePath);
+        std::error_code ec;
+        if (!std::filesystem::exists(pathStr, ec))
+        {
+            if (errorOut != nullptr)
+            {
+                *errorOut = "Plugin path does not exist: " + pathStr;
+            }
+            return false;
+        }
+
+        juce::AudioPluginFormatManager formatManager;
+        juce::addDefaultFormatsToManager(formatManager);
+        juce::KnownPluginList knownList;
+        juce::OwnedArray<juce::PluginDescription> found;
+        const juce::String jucePath(pathStr);
+
+        bool matchedFormat = false;
+        for (int i = 0; i < formatManager.getNumFormats(); ++i)
+        {
+            auto *format = formatManager.getFormat(i);
+            if (format == nullptr || !format->fileMightContainThisPluginType(jucePath))
+            {
+                continue;
+            }
+            matchedFormat = true;
+            knownList.scanAndAddFile(jucePath, true, found, *format);
+        }
+
+        if (found.isEmpty())
+        {
+            if (errorOut != nullptr)
+            {
+                *errorOut = matchedFormat
+                                ? "No valid plugins discovered inside: " + pathStr
+                                : "Unsupported plugin format: " + pathStr;
+            }
+            return false;
+        }
+
+        if (descriptionsOut != nullptr)
+        {
+            descriptionsOut->clear();
+            descriptionsOut->reserve(static_cast<size_t>(found.size()));
+            for (const auto *desc : found)
+            {
+                if (desc != nullptr)
+                {
+                    descriptionsOut->push_back(*desc);
+                }
+            }
+        }
+        return true;
     }
 
     std::vector<juce::PluginDescription> PluginRegistry::getPluginListCopy() const

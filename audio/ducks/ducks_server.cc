@@ -137,7 +137,7 @@ namespace ducks
     }
 
     grpc::Status DucksServiceImpl::ListPlugins([[maybe_unused]] grpc::ServerContext *context,
-                                               [[maybe_unused]] const audio::proto::v1::audio::ListPluginsRequest *request,
+                                               const audio::proto::v1::audio::ListPluginsRequest *request,
                                                audio::proto::v1::audio::ListPluginsResponse *response)
     {
         if (duck == nullptr)
@@ -145,7 +145,8 @@ namespace ducks
             return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
         }
 
-        const auto plugins = duck->getPluginListCopy();
+        const bool forceRescan = request != nullptr && request->forcerescan();
+        const auto plugins = duck->getPluginListCopy(forceRescan);
         for (const auto &plugin : plugins)
         {
             populatePlugin(response->add_plugins(), plugin);
