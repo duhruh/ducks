@@ -325,7 +325,7 @@
       background: rgba(41, 121, 255, 0.14);
     }
 
-    /* Hardware Bezel Hero Stage */
+    /* Hero App Window Stage */
     .hero-stage {
       width: 100%;
       max-width: 1040px;
@@ -335,10 +335,11 @@
 
     .hardware-frame {
       position: relative;
-      border-radius: 20px;
-      padding: 10px;
-      background: linear-gradient(160deg, #243352 0%, #0e1729 45%, #070b14 100%);
-      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 14px;
+      padding: 0;
+      overflow: hidden;
+      background: var(--oled);
+      border: 1px solid rgba(255, 255, 255, 0.1);
       box-shadow:
         0 40px 100px rgba(0, 0, 0, 0.75),
         0 0 80px rgba(41, 121, 255, 0.16),
@@ -355,40 +356,10 @@
         inset 0 1px 0 rgba(255, 255, 255, 0.2);
     }
 
-    .hardware-bezel-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 4px 10px 10px;
-      font-family: var(--font-mono);
-      font-size: 0.68rem;
-      letter-spacing: 0.12em;
-      color: var(--text-dim);
-      text-transform: uppercase;
-    }
-
-    .bezel-leds {
-      display: flex;
-      align-items: center;
-      gap: 7px;
-    }
-
-    .bezel-led {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-    }
-
-    .hardware-screen {
-      border-radius: 12px;
-      overflow: hidden;
-      background: var(--oled);
-      border: 1px solid rgba(0, 0, 0, 0.8);
-    }
-
-    .hardware-screen img {
+    .hardware-frame img {
       width: 100%;
       height: auto;
+      display: block;
     }
 
     /* Section Commons */
@@ -496,11 +467,6 @@
 
     .deck-stage {
       position: relative;
-      border-radius: 22px;
-      padding: 14px;
-      background: linear-gradient(160deg, #1a2844 0%, #0a101d 100%);
-      border: 1px solid var(--border-hi);
-      box-shadow: 0 32px 90px rgba(0,0,0,0.65);
     }
 
     .deck-viewport {
@@ -509,6 +475,8 @@
       border-radius: 14px;
       overflow: hidden;
       background: var(--oled);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      box-shadow: 0 32px 90px rgba(0, 0, 0, 0.65);
     }
 
     .deck-slide {
@@ -539,7 +507,7 @@
       align-items: center;
       justify-content: space-between;
       gap: 16px;
-      padding: 18px 10px 6px;
+      padding: 20px 4px 0;
     }
 
     .deck-caption {
@@ -927,18 +895,7 @@
 
       <div class="hero-stage">
         <div class="hardware-frame" id="hero-tilt">
-          <div class="hardware-bezel-bar">
-            <div class="bezel-leds">
-              <span class="bezel-led" style="background: var(--led-green); box-shadow: 0 0 8px var(--led-green);"></span>
-              <span class="bezel-led" style="background: var(--gold); box-shadow: 0 0 8px var(--gold);"></span>
-              <span class="bezel-led" style="background: var(--cobalt); box-shadow: 0 0 8px var(--cobalt);"></span>
-              <span style="margin-left: 6px; color: var(--text-muted);">DUCKS ENGINE // 48.0 kHz</span>
-            </div>
-            <span>BUNDLED NATIVE DSP</span>
-          </div>
-          <div class="hardware-screen">
-            <img src="assets/dashboard.png" alt="Ducks Audio Decks and live LED Spectrum Analyzer">
-          </div>
+          <img src="assets/dashboard.png" alt="Ducks Audio Decks and live LED Spectrum Analyzer">
         </div>
       </div>
     </div>
