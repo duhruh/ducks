@@ -92,6 +92,7 @@ const UpdateDialog = ({
       PaperProps={{
         sx: {
           borderRadius: "18px",
+          overflow: "hidden",
           background:
             "linear-gradient(165deg, rgba(29, 63, 115, 0.98) 0%, rgba(16, 37, 68, 0.99) 100%)",
           border: `1px solid ${DECK_COLORS.borderStrong}`,

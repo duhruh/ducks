@@ -1,5 +1,5 @@
 import { Box, Typography } from "@mui/material";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { DECK_COLORS } from "../theme";
 import type { UpdateStatus } from "../types/ducksApi";
 import DucksAnimatedLogo, { type DucksLogoMode } from "./DucksAnimatedLogo";
@@ -54,9 +54,11 @@ const UpdateSplash = () => {
   });
   const [tipIndex, setTipIndex] = useState(0);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    document.documentElement.classList.add("ducks-splash-mode");
     document.body.classList.add("ducks-splash-mode");
     return () => {
+      document.documentElement.classList.remove("ducks-splash-mode");
       document.body.classList.remove("ducks-splash-mode");
     };
   }, []);
@@ -132,7 +134,7 @@ const UpdateSplash = () => {
       sx={{
         width: "100vw",
         height: "100vh",
-        p: "12px",
+        p: "24px",
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
@@ -149,7 +151,7 @@ const UpdateSplash = () => {
           background:
             "linear-gradient(165deg, rgba(29, 63, 115, 0.97) 0%, rgba(16, 37, 68, 0.99) 100%)",
           border: `1px solid ${DECK_COLORS.borderStrong}`,
-          boxShadow: "0 20px 50px rgba(0, 0, 0, 0.6)",
+          boxShadow: "0 10px 24px rgba(0, 0, 0, 0.48)",
           display: "flex",
           flexDirection: "column",
           alignItems: "center",
