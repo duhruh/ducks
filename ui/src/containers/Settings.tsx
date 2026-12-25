@@ -5,7 +5,7 @@ import SpeakerIcon from "@mui/icons-material/Speaker";
 import SystemUpdateAltIcon from "@mui/icons-material/SystemUpdateAlt";
 import { Box, Button, Chip, Paper, Tab, Tabs, TextField, Typography } from "@mui/material";
 import { alpha, styled } from "@mui/material/styles";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { shallowEqual, useSelector } from "react-redux";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import AudioSettings from "../components/AudioSettings";
@@ -15,11 +15,8 @@ import { logoutUser } from "../reducers/auth";
 import {
   setAudioDevice,
   setAudioDevices,
-  toggleDucksIsRunning,
-  toggleDucksIsStarted,
 } from "../reducers/ducks";
 import {
-  addDucksLog,
   clearDucksLogs,
   setAudioEndpoint,
   setAuthEndpoint,
@@ -29,7 +26,6 @@ import {
 } from "../reducers/settings";
 import { services } from "../store";
 import {
-  selectDashboard,
   selectDucks,
   selectSettings,
   useAppDispatch,
@@ -142,7 +138,6 @@ const Settings = ({
 }: SettingsProps = {}) => {
   const settings = useSelector(selectSettings, shallowEqual);
   const ducks = useSelector(selectDucks, shallowEqual);
-  const dashboard = useSelector(selectDashboard, shallowEqual);
   const dispatch = useAppDispatch();
   const location = useLocation();
   const navigate = useNavigate();
@@ -152,66 +147,6 @@ const Settings = ({
   const [isLoadingDevices, setIsLoadingDevices] = useState(false);
   const [deviceError, setDeviceError] = useState<string | null>(null);
   const cloudAccountsEnabled = isCloudAccountsEnabled();
-
-  // Hold latest state in refs so IPC listeners are registered only once on mount.
-  const settingsRef = useRef(settings);
-  const ducksRef = useRef(ducks);
-  const dashboardRef = useRef(dashboard);
-
-  useEffect(() => {
-    settingsRef.current = settings;
-    ducksRef.current = ducks;
-    dashboardRef.current = dashboard;
-  }, [settings, ducks, dashboard]);
-
-  useEffect(() => {
-    services.processRunner.onLogs((line) => {
-      dispatch(addDucksLog(line));
-    });
-    services.processRunner.onStart(() => {
-      dispatch(toggleDucksIsStarted(true));
-    });
-    services.processRunner.onStop(() => {
-      dispatch(toggleDucksIsRunning(false));
-      dispatch(toggleDucksIsStarted(false));
-    });
-    services.processRunner.onRunning(() => {
-      dispatch(toggleDucksIsRunning(true));
-      void (async () => {
-        try {
-          const latestSettings = settingsRef.current;
-          const latestDucks = ducksRef.current;
-          const latestDashboard = dashboardRef.current;
-
-          await services.audio.initialize(latestSettings.ducks.endpoints.audio);
-          const current = latestDucks.currentAudioDevice;
-          if ((current.inputDeviceName || current.outputDeviceName || current.name) && current.type) {
-            const inputName = current.inputDeviceName || current.name;
-            const outputName = current.outputDeviceName || current.name;
-            await services.audio.SetAudioDevice({
-              input: { type: current.type, name: inputName },
-              output: { type: current.type, name: outputName },
-            });
-            const res = await services.audio.CurrentAudioDevice();
-            if (res.device) {
-              dispatch(setAudioDevice(res.device));
-            }
-          }
-          if (latestDashboard.currentlyRunning) {
-            const active = latestDashboard.graphs.find(
-              (g) => g.id === latestDashboard.currentlyRunning
-            );
-            if (active) {
-              await services.audio.CreateGraph({ graph: active });
-              await services.audio.EnableGraph({ graph: { id: active.id } });
-            }
-          }
-        } catch (err) {
-          dispatch(addDucksLog(`Audio engine initialization error: ${String(err)}`));
-        }
-      })();
-    });
-  }, [dispatch]);
 
   const validTabs = cloudAccountsEnabled ? VALID_TABS : LOCAL_VALID_TABS;
   const tabValue = validTabs.has(location.pathname)

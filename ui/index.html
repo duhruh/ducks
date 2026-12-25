@@ -16,7 +16,11 @@
     <link rel="manifest" href="./manifest.json" />
     <title>Ducks</title>
     <script>
-      if (window.location.hash && window.location.hash.startsWith("#/splash")) {
+      if (
+        window.location.hash &&
+        (window.location.hash.startsWith("#/splash") ||
+          window.location.hash.startsWith("#/tray"))
+      ) {
         document.documentElement.classList.add("ducks-splash-mode");
       }
     </script>

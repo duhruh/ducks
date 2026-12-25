@@ -20,32 +20,134 @@ const { AUDIO_SCHEME_PRIVILEGE, registerAudioProtocol } = require("../electron/a
 const { enableKeybinding } = require("../electron/keybinding");
 const { enablePlatform } = require("../electron/platform");
 const { DucksPluginStore } = require("../electron/pluginStore");
-const { createAppTray, getAppIconPath } = require("../electron/tray");
+const { createAppTray, getAppIconPath, positionTrayWindow } = require("../electron/tray");
 
 protocol.registerSchemesAsPrivileged([AUDIO_SCHEME_PRIVILEGE]);
 
 let mainWindow = null;
 let splashWindow = null;
 let splashReadyPromise = null;
+let trayWindow = null;
+let lastTrayBlurAt = 0;
 let appTray = null;
 let isQuitting = false;
 let stopProcess = () => {};
 let stopKeybinding = () => {};
 let closeDucksClient = () => {};
 let handlersRegistered = false;
+let latestTrayState = {
+  isStarted: false,
+  isRunning: false,
+  deviceName: "",
+  sampleRate: 0,
+  activeGraphId: "",
+};
 
 const ducksUpdater = new DucksUpdater();
 const pluginStore = new DucksPluginStore();
 const getWindow = () => mainWindow;
 
+function hideTrayWindow() {
+  if (trayWindow && !trayWindow.isDestroyed() && trayWindow.isVisible()) {
+    trayWindow.hide();
+  }
+}
+
+function destroyTrayWindow() {
+  if (trayWindow && !trayWindow.isDestroyed()) {
+    trayWindow.destroy();
+  }
+  trayWindow = null;
+}
+
 function destroyTray() {
+  destroyTrayWindow();
   if (appTray) {
     appTray.destroy();
     appTray = null;
   }
 }
 
+function createTrayWindow() {
+  if (trayWindow && !trayWindow.isDestroyed()) {
+    return trayWindow;
+  }
+
+  const preloadPath = path.resolve(__dirname, "../electron/preload.js");
+  const iconPath = getAppIconPath();
+  const win = new BrowserWindow({
+    width: 304,
+    height: 344,
+    icon: iconPath || undefined,
+    frame: false,
+    transparent: true,
+    backgroundColor: "#00000000",
+    hasShadow: false,
+    roundedCorners: false,
+    thickFrame: false,
+    resizable: false,
+    maximizable: false,
+    minimizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    show: false,
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: false,
+      preload: preloadPath,
+    },
+  });
+
+  trayWindow = win;
+  win.loadURL(getAppUrl("#/tray"));
+
+  win.on("blur", () => {
+    lastTrayBlurAt = Date.now();
+    if (!win.isDestroyed()) {
+      win.hide();
+    }
+  });
+
+  win.on("close", (event) => {
+    if (!isQuitting) {
+      event.preventDefault();
+      win.hide();
+    }
+  });
+
+  win.on("closed", () => {
+    if (trayWindow === win) {
+      trayWindow = null;
+    }
+  });
+
+  return win;
+}
+
+function toggleTrayWindow(trayBounds) {
+  const win = createTrayWindow();
+  if (win.isVisible()) {
+    win.hide();
+    return;
+  }
+  if (Date.now() - lastTrayBlurAt < 250) {
+    return;
+  }
+  positionTrayWindow(win, trayBounds);
+  win.show();
+  win.focus();
+}
+
+function requestEngineToggle() {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send("tray.toggleEngineRequest");
+  }
+}
+
 function showMainWindow() {
+  hideTrayWindow();
   if (mainWindow && !mainWindow.isDestroyed()) {
     if (mainWindow.isMinimized()) {
       mainWindow.restore();
@@ -280,6 +382,58 @@ function registerPluginStoreHandlers() {
   );
 }
 
+function registerTrayHandlers() {
+  ipcMain.handle("tray.getState", () => latestTrayState);
+
+  ipcMain.on("tray.syncState", (_e, nextState) => {
+    if (!nextState || typeof nextState !== "object") {
+      return;
+    }
+    latestTrayState = {
+      isStarted: Boolean(nextState.isStarted),
+      isRunning: Boolean(nextState.isRunning),
+      deviceName:
+        typeof nextState.deviceName === "string" ? nextState.deviceName : "",
+      sampleRate:
+        typeof nextState.sampleRate === "number" ? nextState.sampleRate : 0,
+      activeGraphId:
+        typeof nextState.activeGraphId === "string"
+          ? nextState.activeGraphId
+          : "",
+    };
+
+    if (appTray) {
+      const tooltip = latestTrayState.isRunning
+        ? "Ducks — Engine Live"
+        : latestTrayState.isStarted
+        ? "Ducks — Starting..."
+        : "Ducks — Standby";
+      appTray.setTooltip(tooltip);
+    }
+
+    if (trayWindow && !trayWindow.isDestroyed()) {
+      trayWindow.webContents.send("tray.state", latestTrayState);
+    }
+  });
+
+  ipcMain.on("tray.toggleEngine", () => {
+    requestEngineToggle();
+  });
+
+  ipcMain.on("tray.openMainWindow", () => {
+    hideTrayWindow();
+    showMainWindow();
+  });
+
+  ipcMain.on("tray.quitApp", () => {
+    quitApp();
+  });
+
+  ipcMain.on("tray.hidePopover", () => {
+    hideTrayWindow();
+  });
+}
+
 function registerIpcAndProtocols() {
   if (handlersRegistered) {
     return;
@@ -294,6 +448,7 @@ function registerIpcAndProtocols() {
   enablePlatform();
   registerUpdaterHandlers();
   registerPluginStoreHandlers();
+  registerTrayHandlers();
 }
 
 function createWindow({ showOnReady = true } = {}) {
@@ -374,9 +529,15 @@ if (gotSingleInstanceLock) {
     }
 
     if (!appTray) {
-      appTray = createAppTray({ onShow: showMainWindow, onQuit: quitApp });
+      appTray = createAppTray({
+        onTogglePopover: toggleTrayWindow,
+        onShowMain: showMainWindow,
+        onToggleEngine: requestEngineToggle,
+        onQuit: quitApp,
+      });
     }
     createWindow({ showOnReady: true });
+    createTrayWindow();
   });
 }
 
