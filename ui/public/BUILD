@@ -1,16 +1,23 @@
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 
 js_library(
-    name = "public",
-    srcs = glob(["*.png", "*.ico", "*.json", "*.txt"]),
+    name = "electron_entry",
+    srcs = ["electron.js"],
     visibility = ["//visibility:public"],
 )
 
 js_library(
+    name = "public",
+    srcs = glob(["*.png", "*.ico", "*.json", "*.txt"]),
+    visibility = ["//visibility:public"],
+    deps = [":electron_entry"],
+)
+
+js_library(
     name = "electron",
-    srcs = ["electron.js"],
     visibility = ["//visibility:public"],
     deps = [
+        ":electron_entry",
         "//ui/electron:audio",
         "//ui/electron:ducks",
         "//ui/electron:keybinding",
