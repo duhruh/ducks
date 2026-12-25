@@ -135,7 +135,11 @@ code,
   animation: ducks-pill-pulse 2.1s ease-in-out infinite;
 }
 
+html.ducks-splash-mode,
+html.ducks-splash-mode body,
+html.ducks-splash-mode #root,
 body.ducks-splash-mode,
 body.ducks-splash-mode #root {
+  background: transparent !important;
   background-color: transparent !important;
 }

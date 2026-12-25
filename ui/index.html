@@ -15,6 +15,11 @@
     <link rel="apple-touch-icon" href="./logo192.png" />
     <link rel="manifest" href="./manifest.json" />
     <title>Ducks</title>
+    <script>
+      if (window.location.hash && window.location.hash.startsWith("#/splash")) {
+        document.documentElement.classList.add("ducks-splash-mode");
+      }
+    </script>
   </head>
   <body>
     <noscript>You need to enable JavaScript to run this app.</noscript>

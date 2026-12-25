@@ -72,6 +72,8 @@ describe("UpdateSplash", () => {
     );
 
     expect(screen.getByTestId("update-splash")).toBeInTheDocument();
+    expect(document.documentElement).toHaveClass("ducks-splash-mode");
+    expect(document.body).toHaveClass("ducks-splash-mode");
     expect(await screen.findByText("Checking for updates...")).toBeInTheDocument();
     expect(screen.getByTestId("splash-progress-indeterminate")).toBeInTheDocument();
 
@@ -92,6 +94,8 @@ describe("UpdateSplash", () => {
     });
 
     unmount();
+    expect(document.documentElement).not.toHaveClass("ducks-splash-mode");
+    expect(document.body).not.toHaveClass("ducks-splash-mode");
     expect(unsubscribe).toHaveBeenCalledTimes(1);
   });
 });

@@ -80,10 +80,14 @@ function createSplashWindow() {
 
   const preloadPath = path.resolve(__dirname, "../electron/preload.js");
   const win = new BrowserWindow({
-    width: 360,
-    height: 416,
+    width: 384,
+    height: 440,
     frame: false,
     transparent: true,
+    backgroundColor: "#00000000",
+    hasShadow: false,
+    roundedCorners: false,
+    thickFrame: false,
     resizable: false,
     maximizable: false,
     minimizable: false,
