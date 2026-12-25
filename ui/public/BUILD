@@ -25,6 +25,7 @@ js_library(
         "//ui/electron:plugin_store",
         "//ui/electron:preload",
         "//ui/electron:spawner",
+        "//ui/electron:tray",
         "//ui/electron:updater",
         "//ui/electron:window",
         "//ui/electron:zip_extract",

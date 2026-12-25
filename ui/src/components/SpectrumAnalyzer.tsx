@@ -10,19 +10,24 @@ import type { AudioDevice } from "../types/models";
 const NUM_BANDS = 32;
 const NUM_SEGMENTS = 28;
 const REFLECTION_SEGMENTS = 3;
-const PEAK_HOLD_FRAMES = 22;
-const PEAK_GRAVITY = 0.008;
+const PEAK_HOLD_SECONDS = 0.36;
+const PEAK_GRAVITY_PER_SEC = 1.8;
+const LIVE_FRAME_TIMEOUT_MS = 300;
+const ATTACK_TIME_CONSTANT_SEC = 0.018;
+const RELEASE_TIME_CONSTANT_SEC = 0.14;
 const UNLIT_COLOR = "rgba(255, 255, 255, 0.055)";
 
-// Frequency tick positions along the 32 log-spaced columns
+export const SPECTRUM_MIN_DB = -72;
+
+// Frequency tick positions along the 32 log-spaced columns (63 Hz .. 18 kHz)
 const FREQ_LABELS: { band: number; label: string }[] = [
   { band: 0, label: "63" },
-  { band: 2, label: "125" },
-  { band: 4, label: "250" },
-  { band: 7, label: "500" },
-  { band: 12, label: "1k" },
-  { band: 17, label: "2k" },
-  { band: 22, label: "4k" },
+  { band: 4, label: "125" },
+  { band: 8, label: "250" },
+  { band: 12, label: "500" },
+  { band: 15, label: "1k" },
+  { band: 19, label: "2k" },
+  { band: 23, label: "4k" },
   { band: 27, label: "8k" },
   { band: 31, label: "18k" },
 ];
@@ -46,27 +51,41 @@ function getSegmentGlow(segIndex: number, total: number): string {
 }
 
 /**
- * Maps an arbitrary FFT magnitude array (e.g. 512 bins from gRPC)
+ * Maps a linear FFT magnitude array (e.g. 1024 bins spanning 0..Nyquist from gRPC)
  * into 32 logarithmic buckets spanning ~63 Hz to 18 kHz.
  */
-function resampleToLogBands(raw: number[], targetCount: number, sampleRate: number): number[] {
+export function resampleToLogBands(raw: number[], targetCount: number, sampleRate: number): number[] {
   const result = new Array<number>(targetCount).fill(0);
   const len = raw.length;
-  if (len === 0) {
+  if (len <= 1 || targetCount <= 0 || sampleRate <= 0) {
     return result;
   }
 
   const minFreq = 63;
-  const maxFreq = Math.min(18000, sampleRate / 2);
   const nyquist = sampleRate / 2;
+  const maxFreq = Math.min(18000, nyquist);
   const logMin = Math.log10(minFreq);
   const logMax = Math.log10(maxFreq);
 
   for (let i = 0; i < targetCount; i++) {
     const f0 = Math.pow(10, logMin + (logMax - logMin) * (i / targetCount));
     const f1 = Math.pow(10, logMin + (logMax - logMin) * ((i + 1) / targetCount));
-    const b0 = Math.max(0, Math.min(len - 1, Math.floor((f0 / nyquist) * len)));
-    const b1 = Math.max(b0, Math.min(len - 1, Math.ceil((f1 / nyquist) * len)));
+    const exactB0 = (f0 / nyquist) * len;
+    const exactB1 = (f1 / nyquist) * len;
+    const b0 = Math.max(1, Math.min(len - 1, Math.floor(exactB0)));
+    const b1 = Math.max(b0, Math.min(len - 1, Math.floor(exactB1)));
+
+    if (b1 <= b0) {
+      // Narrow low-frequency band: linearly interpolate adjacent bins to avoid flat duplicates
+      const exactMid = Math.max(1, Math.min(len - 1, (exactB0 + exactB1) * 0.5));
+      const lo = Math.floor(exactMid);
+      const hi = Math.min(len - 1, lo + 1);
+      const frac = exactMid - lo;
+      const vLo = Math.max(0, raw[lo] ?? 0);
+      const vHi = Math.max(0, raw[hi] ?? 0);
+      result[i] = Math.max(0, Math.min(1, vLo + (vHi - vLo) * frac));
+      continue;
+    }
 
     let peak = 0;
     let sum = 0;
@@ -79,16 +98,17 @@ function resampleToLogBands(raw: number[], targetCount: number, sampleRate: numb
     }
     const avg = count > 0 ? sum / count : 0;
     // Blend peak and average so transients pop without losing musical body
-    result[i] = Math.max(0, Math.min(1, peak * 0.6 + avg * 0.4));
+    result[i] = Math.max(0, Math.min(1, peak * 0.65 + avg * 0.35));
   }
 
   return result;
 }
 
-function levelToDbString(level: number): string {
+export function levelToDbString(level: number): string {
   if (level <= 0.004) return "-inf dB";
-  const db = 20 * Math.log10(Math.min(1, level));
-  return `${db >= 0 ? "0.0" : db.toFixed(1)} dB`;
+  const clamped = Math.max(0, Math.min(1, level));
+  const db = SPECTRUM_MIN_DB * (1 - clamped);
+  return `${db >= -0.05 ? "0.0" : db.toFixed(1)} dB`;
 }
 
 export interface SpectrumAnalyzerProps {
@@ -120,10 +140,14 @@ const SpectrumAnalyzer = ({
   const peakHoldRef = useRef<number[]>(new Array(NUM_BANDS).fill(0));
   const peakVelRef = useRef<number[]>(new Array(NUM_BANDS).fill(0));
   const lastDbUpdateRef = useRef<number>(0);
+  const lastLiveFrameMsRef = useRef<number>(0);
+  const lastRafMsRef = useRef<number>(0);
   const rafRef = useRef<number | null>(null);
   const hasLiveFrameRef = useRef<boolean>(false);
 
   const sampleRate = currentAudioDevice?.sampleRate || 48000;
+  const sampleRateRef = useRef<number>(sampleRate);
+  sampleRateRef.current = sampleRate;
   const shouldAnimateDemo = demoSignalOn;
 
   const shouldAnimateDemoRef = useRef(shouldAnimateDemo);
@@ -152,6 +176,12 @@ const SpectrumAnalyzer = ({
       return;
     }
 
+    const dt =
+      lastRafMsRef.current > 0
+        ? Math.min(0.05, Math.max(0.001, (nowMs - lastRafMsRef.current) / 1000))
+        : 1 / 60;
+    lastRafMsRef.current = nowMs;
+
     // Update target levels from demo generator when demo mode/toggle is active
     const useDemo = shouldAnimateDemoRef.current;
     if (useDemo) {
@@ -159,23 +189,25 @@ const SpectrumAnalyzer = ({
       for (let i = 0; i < NUM_BANDS; i++) {
         targetRef.current[i] = sample[i];
       }
-    } else if (!isRunningRef.current || !hasLiveFrameRef.current) {
+    } else if (
+      !isRunningRef.current ||
+      !hasLiveFrameRef.current ||
+      nowMs - lastLiveFrameMsRef.current > LIVE_FRAME_TIMEOUT_MS
+    ) {
       for (let i = 0; i < NUM_BANDS; i++) {
         targetRef.current[i] = 0;
       }
-    } else {
-      // Gentle decay between incoming gRPC frames
-      for (let i = 0; i < NUM_BANDS; i++) {
-        targetRef.current[i] = Math.max(0, targetRef.current[i] * 0.94);
-      }
     }
 
-    // Smooth ballistics & peak-hold physics
+    // Frame-rate-independent smooth ballistics & peak-hold physics
+    const alphaUp = 1 - Math.exp(-dt / ATTACK_TIME_CONSTANT_SEC);
+    const alphaDown = 1 - Math.exp(-dt / RELEASE_TIME_CONSTANT_SEC);
     let frameMax = 0;
     for (let i = 0; i < NUM_BANDS; i++) {
       const cur = bandsRef.current[i];
       const tgt = targetRef.current[i];
-      const next = tgt > cur ? cur + (tgt - cur) * 0.55 : cur * 0.84;
+      const alpha = tgt > cur ? alphaUp : alphaDown;
+      const next = cur + (tgt - cur) * alpha;
       bandsRef.current[i] = next < 0.002 ? 0 : next;
       if (bandsRef.current[i] > frameMax) {
         frameMax = bandsRef.current[i];
@@ -183,15 +215,15 @@ const SpectrumAnalyzer = ({
 
       if (bandsRef.current[i] >= peakRef.current[i]) {
         peakRef.current[i] = bandsRef.current[i];
-        peakHoldRef.current[i] = PEAK_HOLD_FRAMES;
+        peakHoldRef.current[i] = PEAK_HOLD_SECONDS;
         peakVelRef.current[i] = 0;
       } else if (peakHoldRef.current[i] > 0) {
-        peakHoldRef.current[i]--;
+        peakHoldRef.current[i] = Math.max(0, peakHoldRef.current[i] - dt);
       } else {
-        peakVelRef.current[i] += PEAK_GRAVITY;
+        peakVelRef.current[i] += PEAK_GRAVITY_PER_SEC * dt;
         peakRef.current[i] = Math.max(
           bandsRef.current[i],
-          peakRef.current[i] - peakVelRef.current[i]
+          peakRef.current[i] - peakVelRef.current[i] * dt
         );
       }
     }
@@ -298,9 +330,10 @@ const SpectrumAnalyzer = ({
       onData: (payload: SpectrumData) => {
         if (payload?.data && payload.data.length > 0) {
           hasLiveFrameRef.current = true;
-          const mapped = resampleToLogBands(payload.data, NUM_BANDS, sampleRate);
+          lastLiveFrameMsRef.current = performance.now();
+          const mapped = resampleToLogBands(payload.data, NUM_BANDS, sampleRateRef.current);
           for (let i = 0; i < NUM_BANDS; i++) {
-            targetRef.current[i] = Math.max(targetRef.current[i] * 0.5, mapped[i]);
+            targetRef.current[i] = mapped[i];
           }
         }
       },
@@ -308,11 +341,12 @@ const SpectrumAnalyzer = ({
     if (isRunning) {
       audio.SpectrumAnalyser();
     }
-  }, [audio, isRunning, sampleRate]);
+  }, [audio, isRunning]);
 
   const stopStream = useCallback(() => {
     audio.SpectrumAnalyserStop();
     hasLiveFrameRef.current = false;
+    lastLiveFrameMsRef.current = 0;
   }, [audio]);
 
   useEffect(() => {

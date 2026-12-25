@@ -37,38 +37,6 @@ namespace ducks
         return result;
     }
 
-    std::optional<Device> AudioDeviceController::generateDevice(juce::AudioIODeviceType *type,
-                                                                const juce::String &deviceName)
-    {
-        if (type == nullptr)
-        {
-            return std::nullopt;
-        }
-
-        Device device;
-        device.name = deviceName;
-
-        spdlog::debug("Generating Device: {0}:{1}",
-                      type->getTypeName().toStdString(),
-                      device.name.toStdString());
-
-        std::unique_ptr<juce::AudioIODevice> ioDevice(type->createDevice(device.name, device.name));
-        if (ioDevice == nullptr)
-        {
-            spdlog::error("Cannot create io device: {0}:{1}",
-                          type->getTypeName().toStdString(),
-                          device.name.toStdString());
-            return std::nullopt;
-        }
-
-        device.defaultBufferSize = ioDevice->getDefaultBufferSize();
-        device.inputChannelNames = ioDevice->getInputChannelNames();
-        device.outputChannelNames = ioDevice->getOutputChannelNames();
-        device.availableBufferSizes = ioDevice->getAvailableBufferSizes();
-        device.availableSampleRate = ioDevice->getAvailableSampleRates();
-        return device;
-    }
-
     DeviceType AudioDeviceController::generateDeviceType(juce::AudioIODeviceType *type)
     {
         DeviceType deviceType;
@@ -76,32 +44,34 @@ namespace ducks
         {
             return deviceType;
         }
+        type->scanForDevices();
         deviceType.name = type->getTypeName();
         deviceType.hasSeparateInputsAndOutputs = type->hasSeparateInputsAndOutputs();
-        spdlog::debug("Generating DeviceType: {0} separate In/Out: {1}",
-                      deviceType.name.toStdString(),
-                      deviceType.hasSeparateInputsAndOutputs);
 
         for (const auto &out : type->getDeviceNames(false))
         {
-            if (auto output = generateDevice(type, out))
-            {
-                deviceType.outputs.push_back(std::move(*output));
-            }
+            Device output;
+            output.name = out;
+            deviceType.outputs.push_back(std::move(output));
         }
 
         for (const auto &in : type->getDeviceNames(true))
         {
-            if (auto input = generateDevice(type, in))
-            {
-                deviceType.inputs.push_back(std::move(*input));
-            }
+            Device input;
+            input.name = in;
+            deviceType.inputs.push_back(std::move(input));
         }
+
+        spdlog::debug("Listed DeviceType: {0} separateInOut={1} inputs={2} outputs={3}",
+                      deviceType.name.toStdString(),
+                      deviceType.hasSeparateInputsAndOutputs,
+                      deviceType.inputs.size(),
+                      deviceType.outputs.size());
 
         return deviceType;
     }
 
-    std::vector<DeviceType> AudioDeviceController::listAudioDevices() const
+    std::vector<DeviceType> AudioDeviceController::listAudioDevices(std::string_view typeFilter) const
     {
         std::vector<DeviceType> deviceTypes;
         if (deviceManager == nullptr)
@@ -110,10 +80,15 @@ namespace ducks
         }
         for (auto *type : deviceManager->getAvailableDeviceTypes())
         {
-            if (type != nullptr)
+            if (type == nullptr)
             {
-                deviceTypes.push_back(generateDeviceType(type));
+                continue;
             }
+            if (!typeFilter.empty() && type->getTypeName().toStdString() != typeFilter)
+            {
+                continue;
+            }
+            deviceTypes.push_back(generateDeviceType(type));
         }
         return deviceTypes;
     }
@@ -133,9 +108,30 @@ namespace ducks
 
         deviceManager->setCurrentAudioDeviceType(juceType, true);
 
+        auto *currentType = deviceManager->getCurrentDeviceTypeObject();
+        const bool separateIO = currentType != nullptr && currentType->hasSeparateInputsAndOutputs();
+
         auto setup = deviceManager->getAudioDeviceSetup();
-        setup.inputDeviceName = juceInput;
-        setup.outputDeviceName = juceOutput;
+        if (!separateIO)
+        {
+            const auto unified = juceInput.isNotEmpty() ? juceInput : juceOutput;
+            if (unified.isNotEmpty())
+            {
+                setup.inputDeviceName = unified;
+                setup.outputDeviceName = unified;
+            }
+        }
+        else
+        {
+            if (juceInput.isNotEmpty())
+            {
+                setup.inputDeviceName = juceInput;
+            }
+            if (juceOutput.isNotEmpty())
+            {
+                setup.outputDeviceName = juceOutput;
+            }
+        }
         setup.useDefaultInputChannels = true;
         setup.useDefaultOutputChannels = true;
 
@@ -169,9 +165,16 @@ namespace ducks
             return std::nullopt;
         }
 
+        const auto setup = deviceManager->getAudioDeviceSetup();
         CurrentDeviceInfo info;
         info.type = device->getTypeName().toStdString();
         info.name = device->getName().toStdString();
+        info.inputDeviceName = setup.inputDeviceName.isNotEmpty()
+                                   ? setup.inputDeviceName.toStdString()
+                                   : info.name;
+        info.outputDeviceName = setup.outputDeviceName.isNotEmpty()
+                                    ? setup.outputDeviceName.toStdString()
+                                    : info.name;
         info.sampleRate = device->getCurrentSampleRate();
         info.bufferSize = device->getCurrentBufferSizeSamples();
         for (double sr : device->getAvailableSampleRates())
@@ -181,6 +184,14 @@ namespace ducks
         for (int bs : device->getAvailableBufferSizes())
         {
             info.bufferSizes.push_back(bs);
+        }
+        for (const auto &ch : device->getInputChannelNames())
+        {
+            info.inputChannelNames.push_back(ch.toStdString());
+        }
+        for (const auto &ch : device->getOutputChannelNames())
+        {
+            info.outputChannelNames.push_back(ch.toStdString());
         }
         return info;
     }

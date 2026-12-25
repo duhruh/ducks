@@ -365,6 +365,7 @@ jobs:
             --packVersion "${{ steps.version.outputs.version }}" \
             --packDir "bazel-bin/ui/dist/win-unpacked" \
             --mainExe "Ducks.exe" \
+            --icon "ui/public/favicon.ico" \
             --channel win \
             --outputDir Releases
 

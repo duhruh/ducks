@@ -52,7 +52,7 @@ namespace ducks
         // Audio device operations
         void StartAndLoad(int inputChannels, int outputChannels);
         std::string Start(int inputChannels, int outputChannels);
-        [[nodiscard]] std::vector<DeviceType> ListAudioDevices();
+        [[nodiscard]] std::vector<DeviceType> ListAudioDevices(std::string_view typeFilter = {});
         std::string setAudioDevice(std::string_view type,
                                    std::string_view input,
                                    std::string_view output);

@@ -7,6 +7,8 @@ export type { SerializedKeyEvent };
 export interface AudioDevice {
   type: string;
   name: string;
+  inputDeviceName?: string;
+  outputDeviceName?: string;
   defaultBufferSize?: number;
   bufferSize: number;
   sampleRate: number;

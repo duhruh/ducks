@@ -8,7 +8,7 @@ namespace ducks
 {
     SpectrumAnalyserSlicer::SpectrumAnalyserSlicer()
         : forwardFFT(fftOrder),
-          window(fftSize, juce::dsp::WindowingFunction<float>::rectangular)
+          window(fftSize, juce::dsp::WindowingFunction<float>::hann)
     {
     }
 
@@ -22,17 +22,16 @@ namespace ducks
         window.multiplyWithWindowingTable(fftData.data(), fftSize);
         forwardFFT.performFrequencyOnlyForwardTransform(fftData.data());
 
-        constexpr float mindB = -100.0f;
-        constexpr float maxdB = 0.0f;
+        // Compensate for Hann coherent gain (~0.5) and one-sided real FFT factor (0.5)
+        constexpr float normScale = 1.0f / (static_cast<float>(fftSize) * 0.25f);
 
         std::array<float, scopeSize> localScope{};
-        for (int i = 0; i < scopeSize; ++i)
+        localScope[0] = 0.0f; // Suppress DC offset
+        for (int i = 1; i < scopeSize; ++i)
         {
-            const float skewedProportionX = 1.0f - std::exp(std::log(1.0f - static_cast<float>(i) / static_cast<float>(scopeSize)) * 0.2f);
-            const int fftDataIndex = juce::jlimit(0, fftSize / 2, static_cast<int>(skewedProportionX * static_cast<float>(fftSize) * 0.5f));
-            const float db = juce::Decibels::gainToDecibels(fftData[static_cast<size_t>(fftDataIndex)]) -
-                             juce::Decibels::gainToDecibels(static_cast<float>(fftSize));
-            localScope[static_cast<size_t>(i)] = juce::jmap(juce::jlimit(mindB, maxdB, db), mindB, maxdB, 0.0f, 1.0f);
+            const float magnitude = fftData[static_cast<size_t>(i)] * normScale;
+            const float db = juce::Decibels::gainToDecibels(magnitude, kMinDb);
+            localScope[static_cast<size_t>(i)] = juce::jmap(juce::jlimit(kMinDb, kMaxDb, db), kMinDb, kMaxDb, 0.0f, 1.0f);
         }
 
         {
@@ -59,27 +58,60 @@ namespace ducks
     {
         constexpr int sleepTimeMs = 5;
 
-        if (abstractFifo.getNumReady() < fftSize)
+        const int required = hasInitialFrame ? hopSize : fftSize;
+        int numReady = abstractFifo.getNumReady();
+        if (numReady < required)
         {
             return sleepTimeMs;
         }
 
-        std::fill(fftData.begin(), fftData.end(), 0.0f);
+        // Discard excess oldest samples if consumer fell behind so display stays synced to live audio.
+        if (numReady > fftSize * 2)
+        {
+            const int toDiscard = numReady - fftSize;
+            int dStart1 = 0;
+            int dSize1 = 0;
+            int dStart2 = 0;
+            int dSize2 = 0;
+            abstractFifo.prepareToRead(toDiscard, dStart1, dSize1, dStart2, dSize2);
+            abstractFifo.finishedRead(dSize1 + dSize2);
+            hasInitialFrame = false;
+        }
 
+        const int readCount = hasInitialFrame ? hopSize : fftSize;
         int start1 = 0;
         int size1 = 0;
         int start2 = 0;
         int size2 = 0;
-        abstractFifo.prepareToRead(fftSize, start1, size1, start2, size2);
+        abstractFifo.prepareToRead(readCount, start1, size1, start2, size2);
+        if (size1 + size2 < readCount)
+        {
+            abstractFifo.finishedRead(0);
+            return sleepTimeMs;
+        }
+
+        float *dest = analysisWindow.data();
+        if (hasInitialFrame)
+        {
+            std::memmove(analysisWindow.data(),
+                         analysisWindow.data() + hopSize,
+                         static_cast<size_t>(fftSize - hopSize) * sizeof(float));
+            dest = analysisWindow.data() + (fftSize - hopSize);
+        }
+
         if (size1 > 0)
         {
-            std::memcpy(fftData.data(), fifoBuffer.data() + start1, static_cast<size_t>(size1) * sizeof(float));
+            std::memcpy(dest, fifoBuffer.data() + start1, static_cast<size_t>(size1) * sizeof(float));
         }
         if (size2 > 0)
         {
-            std::memcpy(fftData.data() + size1, fifoBuffer.data() + start2, static_cast<size_t>(size2) * sizeof(float));
+            std::memcpy(dest + size1, fifoBuffer.data() + start2, static_cast<size_t>(size2) * sizeof(float));
         }
         abstractFifo.finishedRead(size1 + size2);
+        hasInitialFrame = true;
+
+        std::fill(fftData.begin(), fftData.end(), 0.0f);
+        std::memcpy(fftData.data(), analysisWindow.data(), static_cast<size_t>(fftSize) * sizeof(float));
 
         drawNextFrameOfSpectrum();
 

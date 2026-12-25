@@ -482,6 +482,10 @@ message Device {
   // The list of all the buffer sizes this device
   // supports
   repeated int32 bufferSizes = 10;
+  // The active input device name (useful when input and output devices differ).
+  string inputDeviceName = 11;
+  // The active output device name (useful when input and output devices differ).
+  string outputDeviceName = 12;
 }
 
 // Generic error message

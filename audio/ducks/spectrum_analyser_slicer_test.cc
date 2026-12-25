@@ -68,19 +68,78 @@ namespace ducks
             ASSERT_EQ(raw->lastFrame.size(), static_cast<size_t>(SpectrumAnalyserSlicer::scopeSize));
 
             float maxLevel = 0.0f;
-            for (float v : raw->lastFrame)
+            int maxBin = -1;
+            for (int i = 0; i < SpectrumAnalyserSlicer::scopeSize; ++i)
             {
+                const float v = raw->lastFrame[static_cast<size_t>(i)];
                 EXPECT_GE(v, 0.0f);
                 EXPECT_LE(v, 1.0f);
                 if (v > maxLevel)
                 {
                     maxLevel = v;
+                    maxBin = i;
                 }
             }
-            EXPECT_GT(maxLevel, 0.5f);
+
+            const int expectedBin = static_cast<int>(std::lround(freq * static_cast<float>(SpectrumAnalyserSlicer::fftSize) / sampleRate));
+            EXPECT_NEAR(maxBin, expectedBin, 1);
+            EXPECT_GT(maxLevel, 0.90f);
+            EXPECT_FLOAT_EQ(raw->lastFrame[0], 0.0f);
+            EXPECT_LT(raw->lastFrame[500], 0.05f);
 
             const auto scope = slicer.getScopeData();
-            EXPECT_FLOAT_EQ(scope[0], raw->lastFrame[0]);
+            EXPECT_FLOAT_EQ(scope[static_cast<size_t>(maxBin)], raw->lastFrame[static_cast<size_t>(maxBin)]);
+        }
+
+        TEST(SpectrumAnalyserSlicerTest, QuietNoiseFloorStaysZero)
+        {
+            SpectrumAnalyserSlicer slicer;
+            auto streamer = std::make_unique<RecordingStreamer>();
+            auto *raw = streamer.get();
+            slicer.addStreamer(std::move(streamer));
+
+            constexpr float sampleRate = 48000.0f;
+            constexpr float freq = 1000.0f;
+            constexpr float twoPi = 6.28318530717958647692f;
+            constexpr float amplitude = 0.0001f; // -80 dBFS
+
+            for (int i = 0; i < SpectrumAnalyserSlicer::fftSize; ++i)
+            {
+                slicer.pushNextSampleIntoFifo(amplitude * std::sin(twoPi * freq * static_cast<float>(i) / sampleRate));
+            }
+
+            slicer.useTimeSlice();
+            ASSERT_EQ(raw->callCount.load(), 1);
+            for (float v : raw->lastFrame)
+            {
+                EXPECT_FLOAT_EQ(v, 0.0f);
+            }
+        }
+
+        TEST(SpectrumAnalyserSlicerTest, EmitsOverlappingFramesEveryHopSize)
+        {
+            SpectrumAnalyserSlicer slicer;
+            auto streamer = std::make_unique<RecordingStreamer>();
+            auto *raw = streamer.get();
+            slicer.addStreamer(std::move(streamer));
+
+            for (int i = 0; i < SpectrumAnalyserSlicer::fftSize; ++i)
+            {
+                slicer.pushNextSampleIntoFifo(0.0f);
+            }
+            slicer.useTimeSlice();
+            EXPECT_EQ(raw->callCount.load(), 1);
+
+            for (int i = 0; i < SpectrumAnalyserSlicer::hopSize - 1; ++i)
+            {
+                slicer.pushNextSampleIntoFifo(0.0f);
+            }
+            slicer.useTimeSlice();
+            EXPECT_EQ(raw->callCount.load(), 1);
+
+            slicer.pushNextSampleIntoFifo(0.0f);
+            slicer.useTimeSlice();
+            EXPECT_EQ(raw->callCount.load(), 2);
         }
 
         TEST(SpectrumAnalyserSlicerTest, ConcurrentAddRemoveAndProcessIsSafe)

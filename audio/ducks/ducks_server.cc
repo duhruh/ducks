@@ -105,7 +105,8 @@ namespace ducks
             return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
         }
 
-        const auto devices = duck->ListAudioDevices();
+        const std::string typeFilter = request->has_filter() ? request->filter().type() : std::string{};
+        const auto devices = duck->ListAudioDevices(typeFilter);
         for (const auto &type : devices)
         {
             if (shouldSkipType(request, type))
@@ -266,6 +267,8 @@ namespace ducks
         auto *deviceToAdd = response->mutable_device();
         deviceToAdd->set_type(device->type);
         deviceToAdd->set_name(device->name);
+        deviceToAdd->set_inputdevicename(device->inputDeviceName);
+        deviceToAdd->set_outputdevicename(device->outputDeviceName);
         deviceToAdd->set_samplerate(static_cast<int32_t>(device->sampleRate));
         deviceToAdd->set_buffersize(device->bufferSize);
 
@@ -276,6 +279,14 @@ namespace ducks
         for (int bs : device->bufferSizes)
         {
             deviceToAdd->add_buffersizes(bs);
+        }
+        for (const auto &ch : device->inputChannelNames)
+        {
+            deviceToAdd->add_inputchannelnames(ch);
+        }
+        for (const auto &ch : device->outputChannelNames)
+        {
+            deviceToAdd->add_outputchannelnames(ch);
         }
         return grpc::Status::OK;
     }

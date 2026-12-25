@@ -274,7 +274,7 @@ const TopBar = ({ updateStatus, onOpenUpdateDialog }: TopBarProps) => {
           size="small"
           isClose
           onClick={() => dispatch(closeWindow())}
-          title="Close"
+          title="Minimize to tray"
           data-testid="close-button"
         >
           <CloseRoundedIcon sx={{ fontSize: 18 }} />
