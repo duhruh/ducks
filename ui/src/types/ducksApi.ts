@@ -136,6 +136,14 @@ export interface PluginCatalogResponse {
   managedDir?: string;
 }
 
+export interface TrayEngineState {
+  isStarted: boolean;
+  isRunning: boolean;
+  deviceName: string;
+  sampleRate: number;
+  activeGraphId: string;
+}
+
 export interface DucksApi {
   platform: {
     getPlatform: () => string;
@@ -195,6 +203,16 @@ export interface DucksApi {
     openPluginsFolder: () => Promise<string>;
     openExternal: (url: string) => Promise<{ ok: boolean }>;
     onProgress: (cb: (event: PluginStoreProgress) => void) => () => void;
+  };
+  tray?: {
+    getState: () => Promise<TrayEngineState>;
+    syncState: (state: TrayEngineState) => void;
+    toggleEngine: () => void;
+    openMainWindow: () => void;
+    quitApp: () => void;
+    hidePopover: () => void;
+    onStateChange: (cb: (state: TrayEngineState) => void) => () => void;
+    onToggleEngineRequest: (cb: () => void) => () => void;
   };
 }
 

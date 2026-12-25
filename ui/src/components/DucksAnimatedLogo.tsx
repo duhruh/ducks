@@ -2,7 +2,7 @@ import { Box } from "@mui/material";
 import { DECK_COLORS } from "../theme";
 import DuckSvg from "./ducksStroke.svg?react";
 
-export type DucksLogoMode = "indeterminate" | "determinate" | "ready" | "error";
+export type DucksLogoMode = "idle" | "indeterminate" | "determinate" | "ready" | "error";
 
 export interface DucksAnimatedLogoProps {
   size?: number;
@@ -28,6 +28,8 @@ const DucksAnimatedLogo = ({
       ? DECK_COLORS.ledGreen
       : mode === "error"
       ? DECK_COLORS.ledOrange
+      : mode === "idle"
+      ? "#64748b"
       : DECK_COLORS.yellow;
 
   const secondaryColor =
@@ -35,6 +37,8 @@ const DucksAnimatedLogo = ({
       ? "#4ade80"
       : mode === "error"
       ? DECK_COLORS.red
+      : mode === "idle"
+      ? "#475569"
       : DECK_COLORS.blue;
 
   const gradId = `ducks-ring-grad-${mode}`;
@@ -65,6 +69,8 @@ const DucksAnimatedLogo = ({
               ? "radial-gradient(circle, rgba(0,230,57,0.22) 0%, rgba(0,230,57,0) 70%)"
               : mode === "error"
               ? "radial-gradient(circle, rgba(255,123,0,0.22) 0%, rgba(255,123,0,0) 70%)"
+              : mode === "idle"
+              ? "radial-gradient(circle, rgba(100,116,139,0.14) 0%, rgba(15,23,42,0) 70%)"
               : "radial-gradient(circle, rgba(255,212,59,0.2) 0%, rgba(41,121,255,0.12) 45%, rgba(0,0,0,0) 72%)",
           pointerEvents: "none",
         }}
@@ -126,7 +132,7 @@ const DucksAnimatedLogo = ({
           />
         )}
 
-        {(mode === "ready" || mode === "error") && (
+        {(mode === "ready" || mode === "error" || mode === "idle") && (
           <circle
             cx={center}
             cy={center}
@@ -134,8 +140,8 @@ const DucksAnimatedLogo = ({
             fill="none"
             stroke={primaryColor}
             strokeWidth={strokeWidth}
-            opacity={mode === "ready" ? 0.95 : 0.75}
-            style={{ transition: "stroke 260ms ease" }}
+            opacity={mode === "ready" ? 0.95 : mode === "idle" ? 0.45 : 0.75}
+            style={{ transition: "stroke 260ms ease, opacity 260ms ease" }}
           />
         )}
       </svg>
@@ -157,6 +163,8 @@ const DucksAnimatedLogo = ({
                 ? "drop-shadow(0 0 10px rgba(0, 230, 57, 0.65))"
                 : mode === "error"
                 ? "drop-shadow(0 0 10px rgba(255, 123, 0, 0.55))"
+                : mode === "idle"
+                ? "none"
                 : "drop-shadow(0 0 12px rgba(255, 212, 59, 0.6))",
             transition: "filter 260ms ease",
           },
@@ -166,6 +174,8 @@ const DucksAnimatedLogo = ({
                 ? DECK_COLORS.ledGreen
                 : mode === "error"
                 ? DECK_COLORS.ledOrange
+                : mode === "idle"
+                ? "#64748b"
                 : DECK_COLORS.yellowLight,
             transition: "stroke 260ms ease",
           },
@@ -178,6 +188,8 @@ const DucksAnimatedLogo = ({
                 ? DECK_COLORS.ledGreen
                 : mode === "error"
                 ? DECK_COLORS.ledOrange
+                : mode === "idle"
+                ? "#64748b"
                 : DECK_COLORS.yellowLight,
             strokeWidth: "0",
           },

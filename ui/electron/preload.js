@@ -89,6 +89,16 @@ const ducksApi = {
     openExternal: (url) => ipcRenderer.invoke("pluginStore.openExternal", { url }),
     onProgress: (cb) => subscribe("pluginStore.progress", cb),
   },
+  tray: {
+    getState: () => ipcRenderer.invoke("tray.getState"),
+    syncState: (state) => ipcRenderer.send("tray.syncState", state),
+    toggleEngine: () => ipcRenderer.send("tray.toggleEngine"),
+    openMainWindow: () => ipcRenderer.send("tray.openMainWindow"),
+    quitApp: () => ipcRenderer.send("tray.quitApp"),
+    hidePopover: () => ipcRenderer.send("tray.hidePopover"),
+    onStateChange: (cb) => subscribe("tray.state", cb),
+    onToggleEngineRequest: (cb) => subscribe("tray.toggleEngineRequest", cb),
+  },
 };
 
 contextBridge.exposeInMainWorld("ducksApi", ducksApi);
