@@ -24,13 +24,33 @@ namespace ducks
 
     void SpectrumAnalyserProcessor::processBlock(juce::AudioSampleBuffer &buffer, juce::MidiBuffer &)
     {
-        if (buffer.getNumChannels() > 0)
+        const int numChannels = buffer.getNumChannels();
+        const int numSamples = buffer.getNumSamples();
+        if (numChannels <= 0 || numSamples <= 0)
+        {
+            return;
+        }
+
+        if (numChannels == 1)
         {
             const auto *channelData = buffer.getReadPointer(0);
-            for (int i = 0; i < buffer.getNumSamples(); ++i)
+            for (int i = 0; i < numSamples; ++i)
             {
                 slicer->pushNextSampleIntoFifo(channelData[i]);
             }
+            return;
+        }
+
+        const float *const *channels = buffer.getArrayOfReadPointers();
+        const float inv = 1.0f / static_cast<float>(numChannels);
+        for (int i = 0; i < numSamples; ++i)
+        {
+            float sum = 0.0f;
+            for (int ch = 0; ch < numChannels; ++ch)
+            {
+                sum += channels[ch][i];
+            }
+            slicer->pushNextSampleIntoFifo(sum * inv);
         }
     }
 

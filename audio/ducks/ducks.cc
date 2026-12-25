@@ -112,12 +112,13 @@ namespace ducks
         return result;
     }
 
-    std::vector<DeviceType> Ducks::ListAudioDevices()
+    std::vector<DeviceType> Ducks::ListAudioDevices(std::string_view typeFilter)
     {
         std::vector<DeviceType> deviceTypes;
-        runOnMessageThread([this, &deviceTypes]() {
+        std::string filterCopy(typeFilter);
+        runOnMessageThread([this, filterCopy = std::move(filterCopy), &deviceTypes]() {
             std::lock_guard<std::mutex> lock(mutex);
-            deviceTypes = deviceController.listAudioDevices();
+            deviceTypes = deviceController.listAudioDevices(filterCopy);
         });
         return deviceTypes;
     }

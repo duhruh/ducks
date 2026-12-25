@@ -121,6 +121,16 @@ js_library(
 )
 
 js_library(
+    name = "tray",
+    srcs = ["tray.js"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":logger",
+        "//ui:node_modules/electron",
+    ],
+)
+
+js_library(
     name = "window",
     srcs = ["window.js"],
     visibility = ["//visibility:public"],

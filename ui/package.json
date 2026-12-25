@@ -79,7 +79,7 @@
       "target": [
         "dir"
       ],
-      "icon": "public/logo512.png"
+      "icon": "public/favicon.ico"
     },
     "extraResources": [
       {

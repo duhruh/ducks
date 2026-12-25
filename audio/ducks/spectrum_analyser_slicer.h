@@ -19,9 +19,13 @@ namespace ducks
         {
             fftOrder = 11,
             fftSize = 1 << fftOrder,
-            scopeSize = 512,
+            hopSize = fftSize / 2,
+            scopeSize = fftSize / 2,
             fifoCapacity = fftSize * 4
         };
+
+        static constexpr float kMinDb = -72.0f;
+        static constexpr float kMaxDb = 0.0f;
 
         SpectrumAnalyserSlicer();
         ~SpectrumAnalyserSlicer() override;
@@ -41,6 +45,8 @@ namespace ducks
 
         juce::AbstractFifo abstractFifo{fifoCapacity};
         std::array<float, fifoCapacity> fifoBuffer{};
+        std::array<float, fftSize> analysisWindow{};
+        bool hasInitialFrame = false;
         std::array<float, 2 * fftSize> fftData{};
         std::array<float, scopeSize> scopeData{};
 

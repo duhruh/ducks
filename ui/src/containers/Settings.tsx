@@ -5,7 +5,7 @@ import SpeakerIcon from "@mui/icons-material/Speaker";
 import SystemUpdateAltIcon from "@mui/icons-material/SystemUpdateAlt";
 import { Box, Button, Chip, Paper, Tab, Tabs, TextField, Typography } from "@mui/material";
 import { alpha, styled } from "@mui/material/styles";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { shallowEqual, useSelector } from "react-redux";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import AudioSettings from "../components/AudioSettings";
@@ -35,7 +35,6 @@ import {
   useAppDispatch,
 } from "../store/hooks";
 import type { EngineDefaults, UpdateStatus } from "../types/ducksApi";
-import type { AudioDevice } from "../types/models";
 
 const SettingsShell = styled(Box)({
   flexGrow: 1,
@@ -150,6 +149,8 @@ const Settings = ({
   const [engineDefaults] = useState<EngineDefaults | null>(
     () => window.ducksApi?.process?.getDefaults?.() ?? null
   );
+  const [isLoadingDevices, setIsLoadingDevices] = useState(false);
+  const [deviceError, setDeviceError] = useState<string | null>(null);
   const cloudAccountsEnabled = isCloudAccountsEnabled();
 
   // Hold latest state in refs so IPC listeners are registered only once on mount.
@@ -184,10 +185,12 @@ const Settings = ({
 
           await services.audio.initialize(latestSettings.ducks.endpoints.audio);
           const current = latestDucks.currentAudioDevice;
-          if (current.name && current.type) {
+          if ((current.inputDeviceName || current.outputDeviceName || current.name) && current.type) {
+            const inputName = current.inputDeviceName || current.name;
+            const outputName = current.outputDeviceName || current.name;
             await services.audio.SetAudioDevice({
-              input: current,
-              output: current,
+              input: { type: current.type, name: inputName },
+              output: { type: current.type, name: outputName },
             });
             const res = await services.audio.CurrentAudioDevice();
             if (res.device) {
@@ -224,20 +227,73 @@ const Settings = ({
     navigate("/login");
   };
 
-  const onListDevices = async () => {
-    const response = await services.audio.ListAudioDevices();
-    dispatch(setAudioDevices(response.devices ?? []));
-  };
+  const onListDevices = useCallback(async () => {
+    setIsLoadingDevices(true);
+    setDeviceError(null);
+    try {
+      const response = await services.audio.ListAudioDevices();
+      dispatch(setAudioDevices(response.devices ?? []));
+      try {
+        const currentRes = await services.audio.CurrentAudioDevice();
+        if (currentRes.device) {
+          dispatch(setAudioDevice(currentRes.device));
+        }
+      } catch {
+        // Ignore when no audio device is selected yet.
+      }
+    } catch (err) {
+      setDeviceError(`Failed to list audio devices: ${String(err)}`);
+    } finally {
+      setIsLoadingDevices(false);
+    }
+  }, [dispatch]);
 
-  const onSetAudioDevice = async (device: AudioDevice) => {
-    if (device.type && device.name) {
-      await services.audio.SetAudioDevice({ output: device, input: device });
+  const onSetAudioDevice = async (selection: {
+    type: string;
+    inputName?: string;
+    outputName?: string;
+  }) => {
+    setDeviceError(null);
+    const inputName = selection.inputName ?? "";
+    const outputName = selection.outputName ?? "";
+    if (!selection.type || (!inputName && !outputName)) {
+      dispatch(
+        setAudioDevice({
+          type: selection.type,
+          name: "",
+          inputDeviceName: "",
+          outputDeviceName: "",
+          bufferSize: 0,
+          sampleRate: 0,
+        })
+      );
+      return;
+    }
+
+    try {
+      await services.audio.SetAudioDevice({
+        input: { type: selection.type, name: inputName },
+        output: { type: selection.type, name: outputName },
+      });
       const response = await services.audio.CurrentAudioDevice();
-      dispatch(setAudioDevice(response.device));
-    } else {
-      dispatch(setAudioDevice(device));
+      if (response.device) {
+        dispatch(setAudioDevice(response.device));
+      }
+    } catch (err) {
+      setDeviceError(`Failed to switch audio device: ${String(err)}`);
     }
   };
+
+  useEffect(() => {
+    if (
+      location.pathname === "/settings/audio" &&
+      ducks.isRunning &&
+      ducks.audioDevices.length === 0 &&
+      !isLoadingDevices
+    ) {
+      void onListDevices();
+    }
+  }, [location.pathname, ducks.isRunning, ducks.audioDevices.length, isLoadingDevices, onListDevices]);
 
   return (
     <SettingsShell>
@@ -332,7 +388,11 @@ const Settings = ({
                 onListDevices={() => void onListDevices()}
                 audioDevices={ducks.audioDevices}
                 currentAudioDevice={ducks.currentAudioDevice}
-                onSetAudioDevice={(d) => void onSetAudioDevice(d)}
+                onSetAudioDevice={(selection) => void onSetAudioDevice(selection)}
+                isEngineRunning={ducks.isRunning}
+                isLoadingDevices={isLoadingDevices}
+                deviceError={deviceError}
+                onStartEngine={services.processRunner.start}
               />
             }
           />

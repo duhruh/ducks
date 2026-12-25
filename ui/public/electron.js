@@ -9,6 +9,10 @@ const {
 // Must run before any other Electron startup logic so Velopack can intercept install/update hooks.
 initVelopackApp();
 
+if (process.platform === "win32") {
+  app.setAppUserModelId("dev.ducksapp");
+}
+
 const { enableWindowEvents, attachWindowListeners } = require("../electron/window");
 const { enableDucksProxy } = require("../electron/ducks");
 const { enableProcessSpawner } = require("../electron/spawner");
@@ -16,12 +20,15 @@ const { AUDIO_SCHEME_PRIVILEGE, registerAudioProtocol } = require("../electron/a
 const { enableKeybinding } = require("../electron/keybinding");
 const { enablePlatform } = require("../electron/platform");
 const { DucksPluginStore } = require("../electron/pluginStore");
+const { createAppTray, getAppIconPath } = require("../electron/tray");
 
 protocol.registerSchemesAsPrivileged([AUDIO_SCHEME_PRIVILEGE]);
 
 let mainWindow = null;
 let splashWindow = null;
 let splashReadyPromise = null;
+let appTray = null;
+let isQuitting = false;
 let stopProcess = () => {};
 let stopKeybinding = () => {};
 let closeDucksClient = () => {};
@@ -30,6 +37,41 @@ let handlersRegistered = false;
 const ducksUpdater = new DucksUpdater();
 const pluginStore = new DucksPluginStore();
 const getWindow = () => mainWindow;
+
+function destroyTray() {
+  if (appTray) {
+    appTray.destroy();
+    appTray = null;
+  }
+}
+
+function showMainWindow() {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow.isMinimized()) {
+      mainWindow.restore();
+    }
+    mainWindow.show();
+    mainWindow.focus();
+    return;
+  }
+  if (app.isReady()) {
+    createWindow({ showOnReady: true });
+  }
+}
+
+function quitApp() {
+  isQuitting = true;
+  app.quit();
+}
+
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on("second-instance", () => {
+    showMainWindow();
+  });
+}
 
 function broadcastUpdateStatus(status) {
   const targets = [splashWindow, mainWindow];
@@ -79,9 +121,11 @@ function createSplashWindow() {
   }
 
   const preloadPath = path.resolve(__dirname, "../electron/preload.js");
+  const iconPath = getAppIconPath();
   const win = new BrowserWindow({
     width: 384,
     height: 440,
+    icon: iconPath || undefined,
     frame: false,
     transparent: true,
     backgroundColor: "#00000000",
@@ -155,6 +199,8 @@ function closeSplashWindow() {
 }
 
 async function prepareSplashForUpdateRestart() {
+  isQuitting = true;
+  destroyTray();
   teardownNativeResources();
   createSplashWindow();
   if (splashReadyPromise) {
@@ -253,10 +299,12 @@ function registerIpcAndProtocols() {
 function createWindow({ showOnReady = true } = {}) {
   const isDev = !app.isPackaged;
   const preloadPath = path.resolve(__dirname, "../electron/preload.js");
+  const iconPath = getAppIconPath();
 
   const win = new BrowserWindow({
     width: 1422,
     height: 800,
+    icon: iconPath || undefined,
     frame: false,
     show: false,
     backgroundColor: "#102544",
@@ -270,6 +318,13 @@ function createWindow({ showOnReady = true } = {}) {
 
   mainWindow = win;
   attachWindowListeners(win);
+
+  win.on("close", (event) => {
+    if (!isQuitting) {
+      event.preventDefault();
+      win.hide();
+    }
+  });
 
   win.on("closed", () => {
     if (mainWindow === win) {
@@ -291,47 +346,56 @@ function createWindow({ showOnReady = true } = {}) {
   }
 }
 
-app.whenReady().then(async () => {
-  registerIpcAndProtocols();
+if (gotSingleInstanceLock) {
+  app.whenReady().then(async () => {
+    registerIpcAndProtocols();
 
-  const shouldShowSplash =
-    app.isPackaged ||
-    process.env.DUCKS_DEBUG_UPDATE === "true" ||
-    process.argv.includes("--post-update");
+    const shouldShowSplash =
+      app.isPackaged ||
+      process.env.DUCKS_DEBUG_UPDATE === "true" ||
+      process.argv.includes("--post-update");
 
-  if (shouldShowSplash) {
-    createSplashWindow();
-    const isPostUpdate =
-      wasLaunchedAfterVelopackUpdate() || process.argv.includes("--post-update");
-    const bootResult = await ducksUpdater.runBootUpdateCheck({
-      waitForSplashVisible: () => splashReadyPromise ?? Promise.resolve(),
-      isPostUpdate,
-      beforeRestart: () => {
-        teardownNativeResources();
-      },
-    });
-    if (bootResult.shouldRestart) {
-      return;
+    if (shouldShowSplash) {
+      createSplashWindow();
+      const isPostUpdate =
+        wasLaunchedAfterVelopackUpdate() || process.argv.includes("--post-update");
+      const bootResult = await ducksUpdater.runBootUpdateCheck({
+        waitForSplashVisible: () => splashReadyPromise ?? Promise.resolve(),
+        isPostUpdate,
+        beforeRestart: () => {
+          isQuitting = true;
+          destroyTray();
+          teardownNativeResources();
+        },
+      });
+      if (bootResult.shouldRestart) {
+        return;
+      }
     }
-  }
 
-  createWindow({ showOnReady: true });
-});
+    if (!appTray) {
+      appTray = createAppTray({ onShow: showMainWindow, onQuit: quitApp });
+    }
+    createWindow({ showOnReady: true });
+  });
+}
 
 app.on("before-quit", () => {
+  isQuitting = true;
+  destroyTray();
   teardownNativeResources();
   ducksUpdater.applyUpdateOnQuitIfPending();
 });
 
 app.on("window-all-closed", () => {
-  stopProcess();
-  if (process.platform !== "darwin") {
-    app.quit();
+  if (isQuitting || !appTray) {
+    stopProcess();
+    if (process.platform !== "darwin") {
+      app.quit();
+    }
   }
 });
 
 app.on("activate", () => {
-  if (BrowserWindow.getAllWindows().length === 0) {
-    createWindow({ showOnReady: true });
-  }
+  showMainWindow();
 });

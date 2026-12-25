@@ -34,10 +34,14 @@ namespace ducks
     {
         std::string type;
         std::string name;
+        std::string inputDeviceName;
+        std::string outputDeviceName;
         double sampleRate = 0.0;
         int bufferSize = 0;
         std::vector<double> sampleRates;
         std::vector<int> bufferSizes;
+        std::vector<std::string> inputChannelNames;
+        std::vector<std::string> outputChannelNames;
     };
 
     class AudioDeviceController final
@@ -57,7 +61,7 @@ namespace ducks
         [[nodiscard]] bool isInitialised() const noexcept;
 
         std::string initialiseDefaultDevices(int inputChannels, int outputChannels);
-        [[nodiscard]] std::vector<DeviceType> listAudioDevices() const;
+        [[nodiscard]] std::vector<DeviceType> listAudioDevices(std::string_view typeFilter = {}) const;
         std::string setAudioDevice(std::string_view type,
                                    std::string_view input,
                                    std::string_view output);
@@ -76,8 +80,6 @@ namespace ducks
                       juce::MidiInputCallback *midiCallback);
 
     private:
-        [[nodiscard]] static std::optional<Device> generateDevice(juce::AudioIODeviceType *type,
-                                                                  const juce::String &deviceName);
         [[nodiscard]] static DeviceType generateDeviceType(juce::AudioIODeviceType *type);
         [[nodiscard]] static juce::String toJuceString(std::string_view sv);
 

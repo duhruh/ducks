@@ -43,6 +43,7 @@ TEST_DEPS = UI_DEPS + [
     "//ui/electron:logger",
     "//ui/electron:plugin_store",
     "//ui/electron:spawner",
+    "//ui/electron:tray",
     "//ui/electron:updater",
     "//ui/electron:zip_extract",
     ":vitest_case_fix",
@@ -64,6 +65,7 @@ ELECTRON_DEPS = [
     "//ui/electron:plugin_store",
     "//ui/electron:preload",
     "//ui/electron:spawner",
+    "//ui/electron:tray",
     "//ui/electron:updater",
     "//ui/electron:window",
     "//ui/electron:zip_extract",
@@ -137,6 +139,7 @@ eslint_bin.eslint_test(
 electron_builder_bin.electron_builder(
     name = "package",
     srcs = ELECTRON_DEPS + PACKAGE_RESOURCES + [
+        "//ui/public",
         ":build",
         ":package_json",
     ],
