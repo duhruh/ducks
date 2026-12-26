@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <string>
 #include <string_view>
 
@@ -35,6 +36,9 @@ namespace ducks::builtin
 
         [[nodiscard]] static int computeUniqueId(std::string_view name) noexcept;
 
+        void setGainReductionDb(float db) noexcept { gainReductionDb_.store(db, std::memory_order_relaxed); }
+        [[nodiscard]] float getGainReductionDb() const noexcept { return gainReductionDb_.load(std::memory_order_relaxed); }
+
     protected:
         void addNodeParameter(juce::AudioProcessorParameter *param) { juce::AudioProcessor::addParameter(param); }
         [[nodiscard]] double currentSampleRate() const noexcept { return sampleRateHz; }
@@ -46,6 +50,7 @@ namespace ducks::builtin
         std::string nodeCategory;
         int nodeUniqueId = 0;
         double sampleRateHz = 48000.0;
+        std::atomic<float> gainReductionDb_{0.0f};
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(BuiltinDspNode)
     };

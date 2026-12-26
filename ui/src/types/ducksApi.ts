@@ -136,12 +136,22 @@ export interface PluginCatalogResponse {
   managedDir?: string;
 }
 
+export interface TrayPresetOption {
+  id: string;
+  name: string;
+}
+
 export interface TrayEngineState {
   isStarted: boolean;
   isRunning: boolean;
   deviceName: string;
   sampleRate: number;
   activeGraphId: string;
+  isMuted?: boolean;
+  isFxBypassed?: boolean;
+  mixerEnabled?: boolean;
+  peakDb?: number;
+  presets?: TrayPresetOption[];
 }
 
 export interface DucksApi {
@@ -208,11 +218,24 @@ export interface DucksApi {
     getState: () => Promise<TrayEngineState>;
     syncState: (state: TrayEngineState) => void;
     toggleEngine: () => void;
+    toggleMute?: () => void;
+    toggleBypass?: () => void;
+    selectPreset?: (presetId: string) => void;
     openMainWindow: () => void;
     quitApp: () => void;
     hidePopover: () => void;
     onStateChange: (cb: (state: TrayEngineState) => void) => () => void;
     onToggleEngineRequest: (cb: () => void) => () => void;
+    onToggleMuteRequest?: (cb: () => void) => () => void;
+    onToggleBypassRequest?: (cb: () => void) => () => void;
+    onSelectPresetRequest?: (cb: (presetId: string) => void) => () => void;
+  };
+  app?: {
+    getLoginItem: () => Promise<{ openAtLogin: boolean; startMinimized: boolean }>;
+    setLoginItem: (options: {
+      openAtLogin: boolean;
+      startMinimized: boolean;
+    }) => Promise<{ ok: boolean; error?: string }>;
   };
 }
 

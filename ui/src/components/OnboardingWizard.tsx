@@ -42,6 +42,7 @@ import { setAutoStartEngine, setOnboardingCompleted } from "../reducers/settings
 import { services } from "../store";
 import { selectDucks, selectSettings, useAppDispatch } from "../store/hooks";
 import { DECK_COLORS } from "../theme";
+import MicCheckCard from "./MicCheckCard";
 
 const VOICEMEETER_INSERT_PATTERN = /voicemeeter.*insert.*asio/i;
 
@@ -783,6 +784,12 @@ const OnboardingWizard = ({ open, onClose }: OnboardingWizardProps) => {
                 );
               })}
             </Box>
+
+            <MicCheckCard
+              compact
+              isEngineRunning={ducks.isRunning}
+              activeGraphId={selectedPreset.graph.id}
+            />
           </Box>
         )}
 

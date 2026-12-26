@@ -10,8 +10,16 @@ import TrayPopover from "../components/TrayPopover";
 import UpdateDialog from "../components/UpdateDialog";
 import UpdateSplash from "../components/UpdateSplash";
 import { isCloudAccountsEnabled } from "../config/features";
+import { isBuiltinDucksPlugin } from "../data/builtinPlugins";
+import { STARTER_PRESETS } from "../data/starterPresets";
 import { continueOffline } from "../reducers/auth";
-import { fetchGraphs } from "../reducers/dashboard";
+import {
+  createAndEnable,
+  fetchGraphs,
+  setCurrentlyRunningGraph,
+  updateSavedGraphNodeParameter,
+  upsertSavedGraph,
+} from "../reducers/dashboard";
 import {
   setAudioDevice,
   toggleDucksIsRunning,
@@ -183,6 +191,20 @@ const Root = () => {
     if (isAuxiliaryWindow) {
       return;
     }
+    const activeGraph = dashboard.graphs.find(
+      (g) => g.id === dashboard.currentlyRunning
+    );
+    const activeBuiltins = (activeGraph?.nodes ?? []).filter((n) =>
+      isBuiltinDucksPlugin(n.instance)
+    );
+    const isFxBypassed =
+      activeBuiltins.length > 0 &&
+      activeBuiltins.every((n) => {
+        const bp = n.instance?.parameters?.find((p) => p.name === "Bypass");
+        return (bp?.value ?? 0) >= 0.5;
+      });
+    const micStrip = mixer.strips[0];
+
     window.ducksApi?.tray?.syncState({
       isStarted: ducks.isStarted,
       isRunning: ducks.isRunning,
@@ -192,6 +214,14 @@ const Root = () => {
         "",
       sampleRate: ducks.currentAudioDevice.sampleRate || 0,
       activeGraphId: dashboard.currentlyRunning || "",
+      isMuted: Boolean(mixer.enabled && micStrip?.muted),
+      isFxBypassed,
+      mixerEnabled: mixer.enabled,
+      peakDb: -100,
+      presets: STARTER_PRESETS.slice(0, 4).map((p) => ({
+        id: p.graph.id,
+        name: p.name,
+      })),
     });
   }, [
     isAuxiliaryWindow,
@@ -201,6 +231,9 @@ const Root = () => {
     ducks.currentAudioDevice.name,
     ducks.currentAudioDevice.sampleRate,
     dashboard.currentlyRunning,
+    dashboard.graphs,
+    mixer.enabled,
+    mixer.strips,
   ]);
 
   const handleToggleEngine = useCallback(() => {
@@ -215,13 +248,156 @@ const Root = () => {
     }
   }, []);
 
-  // Handle engine start/stop toggle requests originating from the system tray.
+  const handleToggleBypassActive = useCallback(() => {
+    const latestDashboard = dashboardRef.current;
+    const latestDucks = ducksRef.current;
+    const active = latestDashboard.graphs.find(
+      (g) => g.id === latestDashboard.currentlyRunning
+    );
+    if (!active) return;
+    const builtins = (active.nodes ?? []).filter((n) =>
+      isBuiltinDucksPlugin(n.instance)
+    );
+    if (builtins.length === 0) return;
+    const currentlyBypassed = builtins.every((n) => {
+      const bp = n.instance?.parameters?.find((p) => p.name === "Bypass");
+      return (bp?.value ?? 0) >= 0.5;
+    });
+    const nextVal = currentlyBypassed ? 0 : 1;
+    for (const node of builtins) {
+      dispatch(
+        updateSavedGraphNodeParameter({
+          graphId: active.id,
+          nodeId: node.id,
+          paramName: "Bypass",
+          value: nextVal,
+        })
+      );
+      if (latestDucks.isRunning) {
+        void services.audio.SetPluginParameter({
+          nodeId: `${active.id}.${node.id}`,
+          parameter: { name: "Bypass", value: nextVal },
+        });
+      }
+    }
+  }, [dispatch]);
+
+  const handleToggleMuteActive = useCallback(() => {
+    const latestDucks = ducksRef.current;
+    if (latestDucks.isRunning) {
+      void services.audio.SetMasterGain(0);
+    }
+  }, []);
+
+  const handleSelectPresetById = useCallback(
+    (presetId: string) => {
+      const preset = STARTER_PRESETS.find((p) => p.graph.id === presetId);
+      if (!preset) return;
+      dispatch(upsertSavedGraph(preset.graph));
+      if (ducksRef.current.isRunning) {
+        void dispatch(createAndEnable(preset.graph));
+      } else {
+        dispatch(setCurrentlyRunningGraph(preset.graph.id));
+      }
+    },
+    [dispatch]
+  );
+
+  // Handle engine start/stop/mute/bypass/preset requests from the system tray.
   useEffect(() => {
-    if (isAuxiliaryWindow || !window.ducksApi?.tray?.onToggleEngineRequest) {
+    if (isAuxiliaryWindow || !window.ducksApi?.tray) {
       return;
     }
-    return window.ducksApi.tray.onToggleEngineRequest(handleToggleEngine);
-  }, [isAuxiliaryWindow, handleToggleEngine]);
+    const cleanups: Array<() => void> = [];
+    if (window.ducksApi.tray.onToggleEngineRequest) {
+      cleanups.push(
+        window.ducksApi.tray.onToggleEngineRequest(handleToggleEngine)
+      );
+    }
+    if (window.ducksApi.tray.onToggleMuteRequest) {
+      cleanups.push(
+        window.ducksApi.tray.onToggleMuteRequest(handleToggleMuteActive)
+      );
+    }
+    if (window.ducksApi.tray.onToggleBypassRequest) {
+      cleanups.push(
+        window.ducksApi.tray.onToggleBypassRequest(handleToggleBypassActive)
+      );
+    }
+    if (window.ducksApi.tray.onSelectPresetRequest) {
+      cleanups.push(
+        window.ducksApi.tray.onSelectPresetRequest(handleSelectPresetById)
+      );
+    }
+    return () => {
+      for (const cleanup of cleanups) {
+        cleanup();
+      }
+    };
+  }, [
+    isAuxiliaryWindow,
+    handleToggleEngine,
+    handleToggleMuteActive,
+    handleToggleBypassActive,
+    handleSelectPresetById,
+  ]);
+
+  // Register global voice hotkeys via bundled uiohook addon.
+  useEffect(() => {
+    const kb = window.ducksApi?.keybinding;
+    if (isAuxiliaryWindow || !kb) {
+      return;
+    }
+    const hotkeys = settings.ducks.globalHotkeys;
+    if (!hotkeys) return;
+
+    const toCodes = (binding: { events?: Array<{ keyCode: number }> } | null) =>
+      (binding?.events ?? []).map((e) => e.keyCode).filter((c) => c > 0);
+
+    const muteCodes = toCodes(hotkeys.muteMic);
+    const bypassCodes = toCodes(hotkeys.toggleBypass);
+    const cycleCodes = toCodes(hotkeys.cyclePreset);
+
+    if (muteCodes.length > 0 && hotkeys.muteMic) {
+      kb.register(muteCodes, hotkeys.muteMic.events);
+    }
+    if (bypassCodes.length > 0 && hotkeys.toggleBypass) {
+      kb.register(bypassCodes, hotkeys.toggleBypass.events);
+    }
+    if (cycleCodes.length > 0 && hotkeys.cyclePreset) {
+      kb.register(cycleCodes, hotkeys.cyclePreset.events);
+    }
+
+    const unsubscribe = kb.onEvent((payload) => {
+      const pressed = payload.webEvents?.map((e) => e.keyCode).join(",");
+      if (muteCodes.length > 0 && pressed === muteCodes.join(",")) {
+        handleToggleMuteActive();
+      } else if (bypassCodes.length > 0 && pressed === bypassCodes.join(",")) {
+        handleToggleBypassActive();
+      } else if (cycleCodes.length > 0 && pressed === cycleCodes.join(",")) {
+        const idx = STARTER_PRESETS.findIndex(
+          (p) => p.graph.id === dashboardRef.current.currentlyRunning
+        );
+        const next = STARTER_PRESETS[(idx + 1) % STARTER_PRESETS.length];
+        if (next) {
+          handleSelectPresetById(next.graph.id);
+        }
+      }
+    });
+
+    return () => {
+      unsubscribe();
+      if (muteCodes.length > 0) kb.unregister(muteCodes);
+      if (bypassCodes.length > 0) kb.unregister(bypassCodes);
+      if (cycleCodes.length > 0) kb.unregister(cycleCodes);
+    };
+  }, [
+    isAuxiliaryWindow,
+    settings.ducks.globalHotkeys,
+    handleToggleMuteActive,
+    handleToggleBypassActive,
+    handleSelectPresetById,
+  ]);
 
   // Auto-open the onboarding wizard once on first launch in Electron.
   useEffect(() => {

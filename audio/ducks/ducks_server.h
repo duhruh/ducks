@@ -59,5 +59,11 @@ namespace ducks
         grpc::Status SetMixerState(grpc::ServerContext *context, const audio::proto::v1::audio::SetMixerStateRequest *request, audio::proto::v1::audio::SetMixerStateResponse *response) override;
         grpc::Status GetMixerState(grpc::ServerContext *context, const audio::proto::v1::audio::GetMixerStateRequest *request, audio::proto::v1::audio::GetMixerStateResponse *response) override;
         grpc::Status StreamMixerMeters(grpc::ServerContext *context, const audio::proto::v1::audio::StreamMixerMetersRequest *request, grpc::ServerWriter<audio::proto::v1::audio::MixerMetersResponse> *writer) override;
+        grpc::Status GetNodeMeters(grpc::ServerContext *context, const audio::proto::v1::audio::GetNodeMetersRequest *request, audio::proto::v1::audio::NodeMetersResponse *response) override;
+        grpc::Status MicCheckControl(grpc::ServerContext *context, const audio::proto::v1::audio::MicCheckRequest *request, audio::proto::v1::audio::MicCheckResponse *response) override;
+        grpc::Status PlaySoundboardClip(grpc::ServerContext *context, const audio::proto::v1::audio::PlaySoundboardClipRequest *request, audio::proto::v1::audio::PlaySoundboardClipResponse *response) override;
+        grpc::Status StopSoundboardClips(grpc::ServerContext *context, const audio::proto::v1::audio::StopSoundboardClipsRequest *request, audio::proto::v1::audio::StopSoundboardClipsResponse *response) override;
+        grpc::Status RouteAppToDevice(grpc::ServerContext *context, const audio::proto::v1::audio::RouteAppToDeviceRequest *request, audio::proto::v1::audio::RouteAppToDeviceResponse *response) override;
+        grpc::Status GetVirtualDriverStatus(grpc::ServerContext *context, const audio::proto::v1::audio::GetVirtualDriverStatusRequest *request, audio::proto::v1::audio::GetVirtualDriverStatusResponse *response) override;
     };
 } // namespace ducks

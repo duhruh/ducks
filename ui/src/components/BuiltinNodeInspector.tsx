@@ -13,17 +13,27 @@ import {
   Typography,
 } from "@mui/material";
 import { alpha } from "@mui/material/styles";
+import { useEffect, useState } from "react";
 import {
   formatParamValue,
   getBuiltinPluginSpec,
   rawToNormalized,
   type BuiltinParamSpec,
 } from "../data/builtinPlugins";
+import { services } from "../store";
 import type { FlowGraphNode } from "../types/models";
+
+const DYNAMICS_PLUGINS = new Set([
+  "Ducks Gate",
+  "Ducks Comp",
+  "Ducks De-Esser",
+  "Ducks Limiter",
+]);
 
 export interface BuiltinNodeInspectorProps {
   node: FlowGraphNode;
   isLive: boolean;
+  graphId?: string;
   onChangeParameter: (nodeId: string, paramName: string, value: number) => void;
   onClose: () => void;
 }
@@ -31,15 +41,57 @@ export interface BuiltinNodeInspectorProps {
 const BuiltinNodeInspector = ({
   node,
   isLive,
+  graphId,
   onChangeParameter,
   onClose,
 }: BuiltinNodeInspectorProps) => {
   const pluginName = node.data.instance?.name ?? node.data.name ?? "";
   const spec = getBuiltinPluginSpec(pluginName);
+  const isDynamics = DYNAMICS_PLUGINS.has(spec?.name ?? pluginName);
+  const [gainReductionDb, setGainReductionDb] = useState(0);
+
+  useEffect(() => {
+    if (!isLive || !graphId || !isDynamics) {
+      setGainReductionDb(0);
+      return;
+    }
+
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const res = await services.audio.GetNodeMeters({ graphId });
+        if (cancelled) {
+          return;
+        }
+        const match = res?.nodes?.find((m) => m.nodeId === node.id);
+        if (match && Number.isFinite(match.gainReductionDb)) {
+          const normalizedGr =
+            match.gainReductionDb > 0
+              ? -match.gainReductionDb
+              : match.gainReductionDb;
+          setGainReductionDb(Math.max(-24, Math.min(0, normalizedGr)));
+        }
+      } catch {
+        // Swallow polling errors cleanly while engine transitions
+      }
+    };
+
+    void poll();
+    const timer = window.setInterval(() => {
+      void poll();
+    }, 80);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [isLive, graphId, isDynamics, node.id]);
 
   if (!spec) {
     return null;
   }
+
+  const grPercent = Math.max(0, Math.min(100, (Math.abs(gainReductionDb) / 24) * 100));
 
   const paramValueMap = new Map<string, number>();
   for (const param of node.data.instance?.parameters ?? []) {
@@ -158,6 +210,77 @@ const BuiltinNodeInspector = ({
           {spec.tagline}
         </Typography>
       </Box>
+
+      {/* Gain Reduction Meter (dynamics nodes only) */}
+      {isDynamics && isLive && graphId && (
+        <Box
+          data-testid="inspector-gr-meter"
+          sx={{
+            px: 1.75,
+            py: 1,
+            borderBottom: "1px solid rgba(147, 197, 253, 0.14)",
+            bgcolor: "#102544",
+            display: "flex",
+            flexDirection: "column",
+            gap: 0.5,
+          }}
+        >
+          <Box
+            sx={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+            }}
+          >
+            <Typography
+              variant="caption"
+              sx={{
+                fontSize: "0.66rem",
+                fontWeight: 700,
+                letterSpacing: "0.06em",
+                color: "#94a3b8",
+              }}
+            >
+              GAIN REDUCTION
+            </Typography>
+            <Typography
+              className="font-mono"
+              data-testid="inspector-gr-readout"
+              sx={{
+                fontSize: "0.72rem",
+                fontWeight: 700,
+                color: Math.abs(gainReductionDb) > 0.2 ? "#fb7185" : "#cbd5e1",
+              }}
+            >
+              {gainReductionDb < -0.05 ? `${gainReductionDb.toFixed(1)} dB` : "0.0 dB"}
+            </Typography>
+          </Box>
+          <Box
+            sx={{
+              height: 6,
+              width: "100%",
+              borderRadius: "999px",
+              bgcolor: "#071122",
+              overflow: "hidden",
+              display: "flex",
+              justifyContent: "flex-end",
+              border: "1px solid rgba(148, 163, 184, 0.16)",
+            }}
+          >
+            <Box
+              data-testid="inspector-gr-bar"
+              sx={{
+                height: "100%",
+                width: `${grPercent}%`,
+                borderRadius: "999px",
+                background:
+                  "linear-gradient(90deg, #f43f5e 0%, #f59e0b 60%, #ffd43b 100%)",
+                transition: "width 70ms linear",
+              }}
+            />
+          </Box>
+        </Box>
+      )}
 
       {/* Parameter Controls */}
       <Box

@@ -6,6 +6,7 @@ import {
   Backdrop,
   Box,
   Button,
+  Chip,
   FormControl,
   IconButton,
   InputAdornment,
@@ -38,7 +39,13 @@ import {
   unregisterSoundKeybinding,
 } from "../reducers/soundboard";
 import { soundboardEngine } from "../services/SoundboardEngine";
-import { selectSoundboard, useAppDispatch } from "../store/hooks";
+import { services } from "../store";
+import {
+  selectDucks,
+  selectMixer,
+  selectSoundboard,
+  useAppDispatch,
+} from "../store/hooks";
 import type { KeyBinding, SoundItem } from "../types/models";
 
 const CondensedMenuItem = styled(MenuItem)(({ theme }) => ({
@@ -53,7 +60,26 @@ const EMPTY_STOP_BINDING: KeyBinding = {
 
 const Soundboard = () => {
   const soundboard = useSelector(selectSoundboard, shallowEqual);
+  const mixer = useSelector(selectMixer, shallowEqual);
+  const ducks = useSelector(selectDucks, shallowEqual);
   const dispatch = useAppDispatch();
+  const routeViaMixer = mixer.enabled && ducks.isRunning;
+
+  const handleNativePlay = useCallback((sound: SoundItem) => {
+    void services.audio.PlaySoundboardClip({
+      clipId: sound.uuid,
+      filePath: sound.path,
+      volume: sound.volume,
+    });
+  }, []);
+
+  const handleNativeStop = useCallback((uuid: string) => {
+    void services.audio.StopSoundboardClips({ clipId: uuid });
+  }, []);
+
+  const handleNativeStopAll = useCallback(() => {
+    void services.audio.StopSoundboardClips({ clipId: "" });
+  }, []);
   const [isDragActive, setIsDragActive] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const dragDepthRef = useRef(0);
@@ -296,6 +322,20 @@ const Soundboard = () => {
         />
 
         <Box sx={{ display: "flex", alignItems: "center", gap: 1.25, ml: "auto", flexWrap: "wrap" }}>
+          {routeViaMixer && (
+            <Chip
+              size="small"
+              label="Routed via Studio Mixer"
+              sx={{
+                height: 24,
+                fontSize: "0.7rem",
+                fontWeight: 700,
+                bgcolor: "rgba(34, 197, 94, 0.14)",
+                color: "#4ade80",
+                border: "1px solid rgba(34, 197, 94, 0.35)",
+              }}
+            />
+          )}
           <Button
             onClick={() => fileInputRef.current?.click()}
             variant="contained"
@@ -372,6 +412,9 @@ const Soundboard = () => {
             stopAllRef.current = fn;
           }}
           currentSoundDevice={soundboard.playbackDevice}
+          onNativePlay={routeViaMixer ? handleNativePlay : undefined}
+          onNativeStop={routeViaMixer ? handleNativeStop : undefined}
+          onNativeStopAll={routeViaMixer ? handleNativeStopAll : undefined}
           onSoundVolumeChange={(uuid, volume) =>
             dispatch(setSoundVolume({ uuid, volume }))
           }

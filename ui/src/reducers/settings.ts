@@ -1,4 +1,11 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
+import type { GlobalVoiceHotkeys, KeyBinding } from "../types/models";
+
+const DEFAULT_GLOBAL_HOTKEYS: GlobalVoiceHotkeys = {
+  muteMic: null,
+  toggleBypass: null,
+  cyclePreset: null,
+};
 
 export interface SettingsState {
   ducks: {
@@ -6,6 +13,9 @@ export interface SettingsState {
     configPath: string;
     autoStartEngine?: boolean;
     onboardingCompleted?: boolean;
+    launchAtStartup?: boolean;
+    startMinimized?: boolean;
+    globalHotkeys?: GlobalVoiceHotkeys;
     logs: string[];
     endpoints: {
       audio: string;
@@ -24,6 +34,9 @@ const initialState: SettingsState = {
     configPath: "",
     autoStartEngine: true,
     onboardingCompleted: false,
+    launchAtStartup: false,
+    startMinimized: false,
+    globalHotkeys: { ...DEFAULT_GLOBAL_HOTKEYS },
     logs: [],
     endpoints: {
       audio: import.meta.env.VITE_DUCKS_URL ?? "127.0.0.1:50051",
@@ -51,6 +64,33 @@ const settingsSlice = createSlice({
     },
     setOnboardingCompleted: (state, action: PayloadAction<boolean>) => {
       state.ducks.onboardingCompleted = action.payload;
+    },
+    setLaunchAtStartup: (state, action: PayloadAction<boolean>) => {
+      state.ducks.launchAtStartup = action.payload;
+    },
+    setStartMinimized: (state, action: PayloadAction<boolean>) => {
+      state.ducks.startMinimized = action.payload;
+    },
+    setGlobalHotkey: (
+      state,
+      action: PayloadAction<{
+        action: keyof GlobalVoiceHotkeys;
+        binding: KeyBinding | null;
+      }>
+    ) => {
+      if (!state.ducks.globalHotkeys) {
+        state.ducks.globalHotkeys = { ...DEFAULT_GLOBAL_HOTKEYS };
+      }
+      state.ducks.globalHotkeys[action.payload.action] = action.payload.binding;
+    },
+    clearGlobalHotkey: (
+      state,
+      action: PayloadAction<keyof GlobalVoiceHotkeys>
+    ) => {
+      if (!state.ducks.globalHotkeys) {
+        state.ducks.globalHotkeys = { ...DEFAULT_GLOBAL_HOTKEYS };
+      }
+      state.ducks.globalHotkeys[action.payload] = null;
     },
     setAudioEndpoint: (state, action: PayloadAction<string>) => {
       state.ducks.endpoints.audio = action.payload;
@@ -81,6 +121,10 @@ export const {
   setConfigPath,
   setAutoStartEngine,
   setOnboardingCompleted,
+  setLaunchAtStartup,
+  setStartMinimized,
+  setGlobalHotkey,
+  clearGlobalHotkey,
   setAudioEndpoint,
   setAuthEndpoint,
   setGraphEndpoint,

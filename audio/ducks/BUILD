@@ -48,11 +48,23 @@ cc_library(
 )
 
 cc_library(
+    name = "mic_check",
+    srcs = ["mic_check.cc"],
+    hdrs = ["mic_check.h"],
+    deps = [
+        "@juce//:audio_basics",
+        "@juce//:audio_processors",
+        "@juce//:core",
+    ],
+)
+
+cc_library(
     name = "graph_builder",
     srcs = ["graph_builder.cc"],
     hdrs = ["graph_builder.h"],
     deps = [
         ":gain_processor",
+        ":mic_check",
         ":plugin_registry",
         ":spectrum_analyser_processor",
         "//audio/proto/v1/audio:audio_cc_proto",
@@ -190,11 +202,15 @@ cc_library(
         ":config",
         ":device_controller",
         ":graph_builder",
+        ":mic_check",
         ":plugin_registry",
         ":plugin_window",
         ":spectrum_analyser_processor",
         ":spectrum_analyser_slicer",
+        "//audio/ducks/builtin",
+        "//audio/ducks/mixer:app_audio_router",
         "//audio/ducks/mixer:mixer_engine",
+        "//audio/ducks/mixer:virtual_driver_bridge",
         "//audio/ducks/mixer:wasapi_app_capture",
         "//audio/proto/v1/audio:audio_cc_proto",
         "@com_google_protobuf//:protobuf",
@@ -252,5 +268,15 @@ cc_test(
         ":ducks",
         "//audio/proto/v1/audio:audio_cc_proto",
         "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "mic_check_test",
+    srcs = ["mic_check_test.cc"],
+    deps = [
+        ":mic_check",
+        "@googletest//:gtest_main",
+        "@juce//:audio_basics",
     ],
 )

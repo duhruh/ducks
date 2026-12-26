@@ -8,6 +8,7 @@
 #include "audio/ducks/builtin/utility_processor.h"
 #include "audio/ducks/mixer/mixer_engine.h"
 #include "audio/ducks/mixer/stereo_ring_buffer.h"
+#include "audio/ducks/mixer/virtual_driver_bridge.h"
 
 namespace ducks
 {
@@ -225,5 +226,147 @@ namespace ducks
         engine.renderBlock(N);
         engine.popTestBusOutput("A1", outL.data(), outR.data(), N);
         EXPECT_NEAR(outL[N - 1], 0.8f, 1e-4f);
+    }
+
+    TEST(MixerEngineTest, SoundboardRoutesToConfiguredBuses)
+    {
+        MixerEngine engine;
+        engine.setOpenEndpoints(false);
+
+        audio::proto::v1::audio::MixerState state;
+        state.set_enabled(true);
+
+        auto *busA1 = state.add_buses();
+        busA1->set_id("A1");
+        auto *busB1 = state.add_buses();
+        busB1->set_id("B1");
+
+        auto *sb = state.add_strips();
+        sb->set_id("soundboard");
+        sb->set_name("Soundboard");
+        sb->set_sourcekind(audio::proto::v1::audio::MIXER_SOURCE_SOUNDBOARD);
+        sb->add_routes("A1");
+        sb->add_routes("B1");
+
+        ASSERT_TRUE(engine.applyState(state));
+
+        constexpr int N = MixerEngine::kMixerBlockSize;
+        std::vector<float> clipL(N, 0.25f);
+        std::vector<float> clipR(N, -0.5f);
+        engine.playSoundboardTestBuffer("horn", clipL.data(), clipR.data(), N, 0.8f);
+
+        engine.renderBlock(N);
+
+        std::vector<float> outA1L(N), outA1R(N), outB1L(N), outB1R(N);
+        EXPECT_EQ(engine.popTestBusOutput("A1", outA1L.data(), outA1R.data(), N), N);
+        EXPECT_EQ(engine.popTestBusOutput("B1", outB1L.data(), outB1R.data(), N), N);
+        EXPECT_NEAR(outA1L[10], 0.2f, 1e-5f);
+        EXPECT_NEAR(outA1R[10], -0.4f, 1e-5f);
+        EXPECT_NEAR(outB1L[10], 0.2f, 1e-5f);
+        EXPECT_NEAR(outB1R[10], -0.4f, 1e-5f);
+
+        const auto meters = engine.getMeters();
+        ASSERT_EQ(meters.strips_size(), 1);
+        EXPECT_TRUE(meters.strips(0).active());
+
+        // Clip finished after one block -> subsequent block is silent.
+        EXPECT_FALSE(engine.soundboardPlayer().hasActiveClips());
+        engine.playSoundboardTestBuffer("loop2", clipL.data(), clipR.data(), N, 1.0f);
+        engine.stopSoundboardClips("loop2");
+        engine.renderBlock(N);
+        engine.popTestBusOutput("A1", outA1L.data(), outA1R.data(), N);
+        EXPECT_FLOAT_EQ(outA1L[10], 0.0f);
+        EXPECT_FLOAT_EQ(outA1R[10], 0.0f);
+    }
+
+    TEST(MixerEngineTest, SpectrumCallbackTapsPreferredBus)
+    {
+        MixerEngine engine;
+        engine.setOpenEndpoints(false);
+
+        audio::proto::v1::audio::MixerState state;
+        state.set_enabled(true);
+        state.add_buses()->set_id("B1");
+        state.add_buses()->set_id("A1");
+
+        auto *s1 = state.add_strips();
+        s1->set_id("s1");
+        s1->add_routes("A1");
+
+        auto *s2 = state.add_strips();
+        s2->set_id("s2");
+        s2->add_routes("B1");
+
+        ASSERT_TRUE(engine.applyState(state));
+
+        std::vector<float> capturedL;
+        std::vector<float> capturedR;
+        engine.setSpectrumCallback([&](const float *left, const float *right, int numFrames) {
+            capturedL.assign(left, left + numFrames);
+            capturedR.assign(right, right + numFrames);
+        });
+
+        constexpr int N = MixerEngine::kMixerBlockSize;
+        std::vector<float> a1In(N, 0.35f);
+        std::vector<float> b1In(N, 0.15f);
+        ASSERT_TRUE(engine.pushTestInput("s1", a1In.data(), a1In.data(), N));
+        ASSERT_TRUE(engine.pushTestInput("s2", b1In.data(), b1In.data(), N));
+        engine.renderBlock(N);
+
+        ASSERT_EQ(capturedL.size(), static_cast<std::size_t>(N));
+        EXPECT_NEAR(capturedL[10], 0.35f, 1e-5f);
+        EXPECT_NEAR(capturedR[10], 0.35f, 1e-5f);
+
+        // Remove A1 -> callback should fall back to B1.
+        state.clear_buses();
+        state.add_buses()->set_id("B1");
+        ASSERT_TRUE(engine.applyState(state));
+        ASSERT_TRUE(engine.pushTestInput("s2", b1In.data(), b1In.data(), N));
+        engine.renderBlock(N);
+        ASSERT_EQ(capturedL.size(), static_cast<std::size_t>(N));
+        EXPECT_NEAR(capturedL[10], 0.15f, 1e-5f);
+    }
+
+    TEST(VirtualDriverBridgeTest, RoundTripStereoAndDetection)
+    {
+        VirtualDriverBridge bridge;
+        ASSERT_TRUE(bridge.openOrCreate("unit_test_ring"));
+        EXPECT_TRUE(bridge.isOpen());
+
+        constexpr int N = 128;
+        std::vector<float> inL(N), inR(N), outL(N), outR(N);
+        for (int i = 0; i < N; ++i)
+        {
+            inL[static_cast<std::size_t>(i)] = static_cast<float>(i) / 256.0f;
+            inR[static_cast<std::size_t>(i)] = -static_cast<float>(i) / 256.0f;
+        }
+
+        EXPECT_EQ(bridge.writeStereo(inL.data(), inR.data(), N), N);
+        EXPECT_EQ(bridge.readStereo(outL.data(), outR.data(), N), N);
+        for (int i = 0; i < N; ++i)
+        {
+            EXPECT_FLOAT_EQ(outL[static_cast<std::size_t>(i)], inL[static_cast<std::size_t>(i)]);
+            EXPECT_FLOAT_EQ(outR[static_cast<std::size_t>(i)], inR[static_cast<std::size_t>(i)]);
+        }
+
+        // Mono duplication when right == nullptr.
+        EXPECT_EQ(bridge.writeStereo(inL.data(), nullptr, 16), 16);
+        EXPECT_EQ(bridge.readStereo(outL.data(), outR.data(), 16), 16);
+        EXPECT_FLOAT_EQ(outL[5], inL[5]);
+        EXPECT_FLOAT_EQ(outR[5], inL[5]);
+
+        bridge.close();
+        EXPECT_FALSE(bridge.isOpen());
+
+        const auto detection = VirtualDriverBridge::detectVirtualDevices({
+            "Realtek Audio",
+            "Ducks Microphone (Virtual)",
+            "ducks microphone (virtual)",
+            "VB-Audio Virtual Cable",
+            "VoiceMeeter Input",
+        });
+        EXPECT_TRUE(detection.driverInstalled);
+        EXPECT_EQ(detection.sharedMemoryPrefix, kSharedMemoryPrefix);
+        ASSERT_EQ(detection.detectedVirtualDevices.size(), 3u);
     }
 } // namespace ducks

@@ -14,6 +14,7 @@
 
 #include "audio/proto/v1/audio/audio.pb.h"
 #include "device_endpoint.h"
+#include "soundboard_player.h"
 #include "stereo_ring_buffer.h"
 #include "wasapi_app_capture.h"
 
@@ -31,6 +32,7 @@ namespace ducks
             std::string_view graphId,
             double sampleRate,
             int blockSize)>;
+        using SpectrumCallback = std::function<void(const float *left, const float *right, int numFrames)>;
 
         MixerEngine() = default;
         ~MixerEngine();
@@ -39,7 +41,21 @@ namespace ducks
         MixerEngine &operator=(const MixerEngine &) = delete;
 
         void setGraphFactory(GraphFactory factory);
+        void setSpectrumCallback(SpectrumCallback cb);
         void setOpenEndpoints(bool openEndpoints) noexcept;
+
+        bool playSoundboardClip(std::string_view clipId,
+                                std::string_view filePath,
+                                float volume,
+                                std::string *errorOut = nullptr);
+        void playSoundboardTestBuffer(std::string_view clipId,
+                                      const float *left,
+                                      const float *right,
+                                      int numFrames,
+                                      float volume);
+        void stopSoundboardClips(std::string_view clipId = {});
+        [[nodiscard]] SoundboardPlayer &soundboardPlayer() noexcept { return soundboardPlayer_; }
+        [[nodiscard]] const SoundboardPlayer &soundboardPlayer() const noexcept { return soundboardPlayer_; }
 
         bool applyState(const audio::proto::v1::audio::MixerState &state, std::string *errorOut = nullptr);
         [[nodiscard]] audio::proto::v1::audio::MixerState getState() const;
@@ -110,6 +126,8 @@ namespace ducks
 
         mutable std::mutex mutex_;
         GraphFactory graphFactory_;
+        SpectrumCallback spectrumCallback_;
+        SoundboardPlayer soundboardPlayer_;
         bool openEndpoints_ = true;
         bool enabled_ = false;
 

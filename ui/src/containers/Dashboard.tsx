@@ -31,10 +31,13 @@ import { useMemo, useState } from "react";
 import { shallowEqual, useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import { protoToGraph } from "../components/graph/types";
+import MicCheckCard from "../components/MicCheckCard";
 import SpectrumAnalyzer from "../components/SpectrumAnalyzer";
 import {
   formatBuiltinParamValue,
+  getBuiltinPluginSpec,
   isBuiltinDucksPlugin,
+  rawToNormalized,
 } from "../data/builtinPlugins";
 import { STARTER_PRESETS, type StarterPreset } from "../data/starterPresets";
 import {
@@ -57,7 +60,11 @@ import {
   useAppDispatch,
 } from "../store/hooks";
 import { DECK_COLORS } from "../theme";
-import type { AudioGraphNodeProto, AudioGraphProto } from "../types/models";
+import type {
+  AudioGraphNodeProto,
+  AudioGraphProto,
+  MicCheckResponse,
+} from "../types/models";
 
 const StyledSwitch = styled(Switch)({
   "& .MuiSwitch-switchBase.Mui-checked": {
@@ -218,6 +225,22 @@ const Dashboard = ({ onOpenSetupWizard }: DashboardProps = {}) => {
     for (const node of activeBuiltinNodes) {
       applyActiveNodeParam(node, "Bypass", nextValue);
     }
+  };
+
+  const handleApplyCalibration = (res: MicCheckResponse) => {
+    if (!activeGraph) return;
+    const applyRaw = (pluginName: string, paramName: string, rawVal: number) => {
+      const node = activeBuiltinNodes.find((n) => n.instance?.name === pluginName);
+      const spec = getBuiltinPluginSpec(pluginName)?.parameters.find(
+        (p) => p.name === paramName
+      );
+      if (!node || !spec) return;
+      applyActiveNodeParam(node, paramName, rawToNormalized(spec, rawVal));
+    };
+    applyRaw("Ducks Gate", "Threshold", res.suggestedGateThresholdDb);
+    applyRaw("Ducks Comp", "Threshold", res.suggestedCompThresholdDb);
+    applyRaw("Ducks Comp", "Makeup", res.suggestedCompMakeupDb);
+    applyRaw("Ducks Denoise", "Strength", res.suggestedDenoiseStrength);
   };
 
   const filteredGraphs = useMemo(() => {
@@ -638,6 +661,15 @@ const Dashboard = ({ onOpenSetupWizard }: DashboardProps = {}) => {
             ))}
           </Box>
         </Paper>
+      )}
+
+      {ducks.isRunning && (
+        <MicCheckCard
+          compact
+          isEngineRunning={ducks.isRunning}
+          activeGraphId={activeGraph?.id}
+          onApplyCalibration={handleApplyCalibration}
+        />
       )}
 
       <Box

@@ -29,7 +29,7 @@ import {
 } from "../components/graph/types";
 import GraphToolbar from "../components/GraphToolbar";
 import PluginList from "../components/PluginList";
-import { deepCopy } from "../core/utils";
+import { deepCopy, generateId } from "../core/utils";
 import { isBuiltinDucksPlugin } from "../data/builtinPlugins";
 import { STARTER_PRESETS, type StarterPreset } from "../data/starterPresets";
 import {
@@ -48,12 +48,15 @@ import {
   dismissGraphMessage,
   launchPluginEditor,
   newGraph,
+  redoGraph,
   removeGraphConnection,
   saveGraphToAudioServer,
   setEditGraph,
   setOwnedGraphName,
   setPluginParameter,
+  spliceGraphConnections,
   toggleGraphNodeLock,
+  undoGraph,
   updateGraphNodePosition,
   updateOwnedGraph,
 } from "../reducers/graph";
@@ -71,8 +74,9 @@ import {
   selectSettings,
   useAppDispatch,
 } from "../store/hooks";
-import { services } from "../store";
+import { services, store } from "../store";
 import type {
+  AudioGraphProto,
   FlowGraphEdge,
   FlowGraphNode,
   GraphMessage,
@@ -266,6 +270,158 @@ const GraphEditor = () => {
     (ducks.isRunning || auth.isDemo);
 
   const running = isGraphVisuallyLive();
+  const canUndo = (graph.history?.past?.length ?? 0) > 0;
+  const canRedo = (graph.history?.future?.length ?? 0) > 0;
+
+  const onUndo = useCallback(() => {
+    dispatch(undoGraph());
+  }, [dispatch]);
+
+  const onRedo = useCallback(() => {
+    dispatch(redoGraph());
+  }, [dispatch]);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey)) {
+        return;
+      }
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      const key = event.key.toLowerCase();
+      if (key === "z") {
+        event.preventDefault();
+        if (event.shiftKey) {
+          onRedo();
+        } else {
+          onUndo();
+        }
+      } else if (key === "y" && !event.shiftKey) {
+        event.preventDefault();
+        onRedo();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [onUndo, onRedo]);
+
+  const onExportGraph = () => {
+    try {
+      const displayName = graph.ownedGraph.name?.trim() || "Untitled Patch";
+      const sanitizedName =
+        displayName
+          .replace(/[<>:"/\\|?*]/g, "-")
+          .replace(/\s+/g, "-")
+          .replace(/-+/g, "-")
+          .replace(/^-|-$/g, "") || "ducks-patch";
+      const payload = JSON.stringify(
+        {
+          name: displayName,
+          graph: graphToProto(graph.editGraph),
+        },
+        null,
+        2
+      );
+      const blob = new Blob([payload], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `${sanitizedName}.ducks`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+      dispatch(
+        addGraphMessage({
+          severity: "success",
+          text: `Exported preset: ${sanitizedName}.ducks`,
+        })
+      );
+    } catch {
+      dispatch(
+        addGraphMessage({
+          severity: "error",
+          text: "Could not export preset file.",
+        })
+      );
+    }
+  };
+
+  const onImportGraph = (file: File) => {
+    void (async () => {
+      try {
+        const text = await file.text();
+        const parsed: unknown = JSON.parse(text);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+          dispatch(
+            addGraphMessage({
+              severity: "error",
+              text: "Invalid preset file: expected a JSON object.",
+            })
+          );
+          return;
+        }
+        const parsedObj = parsed as Record<string, unknown>;
+        const rawGraph = (
+          typeof parsedObj.graph === "object" && parsedObj.graph !== null
+            ? parsedObj.graph
+            : parsedObj
+        ) as Partial<AudioGraphProto>;
+
+        if (
+          !rawGraph ||
+          !Array.isArray(rawGraph.nodes) ||
+          !Array.isArray(rawGraph.connections)
+        ) {
+          dispatch(
+            addGraphMessage({
+              severity: "error",
+              text: "Invalid preset file: missing nodes or connections array.",
+            })
+          );
+          return;
+        }
+
+        const importedProto: AudioGraphProto = {
+          id:
+            typeof rawGraph.id === "string" && rawGraph.id.trim()
+              ? rawGraph.id
+              : generateId(),
+          nodes: rawGraph.nodes,
+          connections: rawGraph.connections,
+        };
+        const importedName =
+          typeof parsedObj.name === "string" && parsedObj.name.trim()
+            ? parsedObj.name.trim()
+            : file.name.replace(/\.(ducks|json)$/i, "") || "Imported Patch";
+
+        dispatch(upsertSavedGraph(importedProto));
+        dispatch(setEditGraph(protoToGraph(importedProto)));
+        dispatch(setOwnedGraphName(importedName));
+        dispatch(
+          addGraphMessage({
+            severity: "success",
+            text: `Imported preset: ${importedName}`,
+          })
+        );
+      } catch {
+        dispatch(
+          addGraphMessage({
+            severity: "error",
+            text: "Failed to parse preset file.",
+          })
+        );
+      }
+    })();
+  };
 
   const onUpdateOwnedGraph = () => {
     void dispatch(
@@ -607,6 +763,74 @@ const GraphEditor = () => {
     return copy;
   });
 
+  const getNodeCenter = (node: FlowGraphNode): { x: number; y: number } => {
+    const dims = nodeMeasured[node.id];
+    const halfW = dims ? dims.width / 2 : 125;
+    const halfH = dims ? dims.height / 2 : 85;
+    return {
+      x: node.position.x + halfW,
+      y: node.position.y + halfH,
+    };
+  };
+
+  const findClosestSpliceEdge = (dropPos: {
+    x: number;
+    y: number;
+  }): { sourceId: string; targetId: string } | null => {
+    let bestDist = 56;
+    let bestPair: { sourceId: string; targetId: string } | null = null;
+    const seenPairs = new Set<string>();
+
+    for (const conn of graph.editGraph.connections) {
+      const sourceNode = graph.editGraph.nodes.find((n) => n.id === conn.source);
+      const targetNode = graph.editGraph.nodes.find((n) => n.id === conn.target);
+      if (!sourceNode || !targetNode) {
+        continue;
+      }
+      const sourcePort = sourceNode.data.ports.find(
+        (p) => p.id === conn.sourceHandle
+      );
+      const targetPort = targetNode.data.ports.find(
+        (p) => p.id === conn.targetHandle
+      );
+      if (
+        sourcePort?.isMidi ||
+        targetPort?.isMidi ||
+        conn.sourceHandle?.toLowerCase().includes("midi") ||
+        conn.targetHandle?.toLowerCase().includes("midi")
+      ) {
+        continue;
+      }
+      const pairKey = `${conn.source}->${conn.target}`;
+      if (seenPairs.has(pairKey)) {
+        continue;
+      }
+      seenPairs.add(pairKey);
+
+      const a = getNodeCenter(sourceNode);
+      const b = getNodeCenter(targetNode);
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const lenSq = dx * dx + dy * dy;
+      if (lenSq < 1) {
+        continue;
+      }
+      const t = ((dropPos.x - a.x) * dx + (dropPos.y - a.y) * dy) / lenSq;
+      if (t < 0.05 || t > 0.95) {
+        continue;
+      }
+      const projX = a.x + t * dx;
+      const projY = a.y + t * dy;
+      const dist = Math.hypot(dropPos.x - projX, dropPos.y - projY);
+      if (dist <= bestDist) {
+        bestDist = dist;
+        bestPair = { sourceId: conn.source, targetId: conn.target };
+      }
+    }
+
+    return bestPair;
+  };
+
   const onDrop = (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault();
     const name = event.dataTransfer.getData("application/reactflow");
@@ -618,16 +842,55 @@ const GraphEditor = () => {
       x: event.clientX,
       y: event.clientY,
     });
+    const candidateEdge = findClosestSpliceEdge(position);
+    const beforeIds = new Set(graph.editGraph.nodes.map((n) => n.id));
+    const liveAtDrop = isCurrentGraphRunning();
 
-    void dispatch(
-      addPluginNode({
-        editGraph: graph.editGraph,
-        name,
-        position,
-        updateAudioServer: isCurrentGraphRunning(),
-      })
-    );
-    onUpdateOwnedGraph();
+    void (async () => {
+      const result = await dispatch(
+        addPluginNode({
+          editGraph: graph.editGraph,
+          name,
+          position,
+          updateAudioServer: liveAtDrop,
+        })
+      );
+
+      if (addPluginNode.fulfilled.match(result)) {
+        const afterNodes = store.getState().graph.editGraph.nodes;
+        const addedNode = afterNodes.find((n) => !beforeIds.has(n.id));
+        if (addedNode && candidateEdge) {
+          dispatch(
+            spliceGraphConnections({
+              sourceId: candidateEdge.sourceId,
+              targetId: candidateEdge.targetId,
+              newNodeId: addedNode.id,
+            })
+          );
+          dispatch(
+            addGraphMessage({
+              severity: "success",
+              text: `Spliced ${name} inline`,
+            })
+          );
+          if (liveAtDrop) {
+            const updatedProto = graphToProto(store.getState().graph.editGraph);
+            void services.audio
+              .CreateGraph({ graph: updatedProto })
+              .then(() =>
+                services.audio.EnableGraph({ graph: { id: updatedProto.id } })
+              );
+          }
+        }
+      }
+      const latestGraph = store.getState().graph;
+      void dispatch(
+        updateOwnedGraph({
+          editGraph: latestGraph.editGraph,
+          ownedGraph: latestGraph.ownedGraph,
+        })
+      );
+    })();
   };
 
   const onDragOver = (event: DragEvent<HTMLDivElement>) => {
@@ -686,6 +949,12 @@ const GraphEditor = () => {
         addOrRemoveMidi={addOrRemoveMidi}
         newGraph={onNewGraph}
         onDelete={onDeleteGraph}
+        canUndo={canUndo}
+        canRedo={canRedo}
+        onUndo={onUndo}
+        onRedo={onRedo}
+        onExportGraph={onExportGraph}
+        onImportGraph={onImportGraph}
       />
       <ReactFlowProvider>
         <GraphContent>
@@ -847,6 +1116,7 @@ const GraphEditor = () => {
                 return (
                   <BuiltinNodeInspector
                     node={inspectedNode}
+                    graphId={graph.editGraph.id}
                     isLive={isCurrentGraphRunning()}
                     onChangeParameter={onChangeInspectorParam}
                     onClose={() => setInspectedNodeId(null)}

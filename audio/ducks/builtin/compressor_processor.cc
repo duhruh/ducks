@@ -40,6 +40,7 @@ namespace ducks::builtin
     {
         setCurrentSampleRate(sampleRate);
         gainReductionDb = 0.0f;
+        setGainReductionDb(0.0f);
     }
 
     void CompressorProcessor::releaseResources() {}
@@ -49,6 +50,7 @@ namespace ducks::builtin
         juce::ScopedNoDenormals noDenormals;
         if (bypass->get())
         {
+            setGainReductionDb(0.0f);
             return;
         }
 
@@ -112,5 +114,6 @@ namespace ducks::builtin
                 channels[ch][i] *= blendedGain;
             }
         }
+        setGainReductionDb(std::max(0.0f, gainReductionDb));
     }
 } // namespace ducks::builtin

@@ -18,12 +18,16 @@ import {
 } from "../reducers/ducks";
 import {
   clearDucksLogs,
+  clearGlobalHotkey,
   setAudioEndpoint,
   setAuthEndpoint,
   setAutoStartEngine,
   setConfigPath,
   setExePath,
+  setGlobalHotkey,
   setGraphEndpoint,
+  setLaunchAtStartup,
+  setStartMinimized,
 } from "../reducers/settings";
 import { services } from "../store";
 import {
@@ -352,6 +356,26 @@ const Settings = ({
                 onSetExe={(exe) => dispatch(setExePath(exe))}
                 onSetConfigPath={(cfg) => dispatch(setConfigPath(cfg))}
                 onSetAutoStartEngine={(enabled) => dispatch(setAutoStartEngine(enabled))}
+                onSetLaunchAtStartup={(enabled) => {
+                  dispatch(setLaunchAtStartup(enabled));
+                  void window.ducksApi?.app?.setLoginItem({
+                    openAtLogin: enabled,
+                    startMinimized: Boolean(settings.ducks.startMinimized),
+                  });
+                }}
+                onSetStartMinimized={(enabled) => {
+                  dispatch(setStartMinimized(enabled));
+                  void window.ducksApi?.app?.setLoginItem({
+                    openAtLogin: Boolean(settings.ducks.launchAtStartup),
+                    startMinimized: enabled,
+                  });
+                }}
+                onSetGlobalHotkey={(action, binding) =>
+                  dispatch(setGlobalHotkey({ action, binding }))
+                }
+                onClearGlobalHotkey={(action) =>
+                  dispatch(clearGlobalHotkey(action))
+                }
                 onSetAudioEndpoint={(ep) => dispatch(setAudioEndpoint(ep))}
                 onSetAuthEndpoint={(ep) => {
                   dispatch(setAuthEndpoint(ep));

@@ -42,6 +42,47 @@ cc_library(
 )
 
 cc_library(
+    name = "soundboard_player",
+    srcs = ["soundboard_player.cc"],
+    hdrs = ["soundboard_player.h"],
+    deps = [
+        "@juce//:audio_basics",
+        "@juce//:audio_formats",
+        "@juce//:core",
+        "@spdlog",
+    ],
+)
+
+cc_library(
+    name = "virtual_driver_bridge",
+    srcs = ["virtual_driver_bridge.cc"],
+    hdrs = ["virtual_driver_bridge.h"],
+    deps = [
+        "@spdlog",
+    ],
+)
+
+cc_library(
+    name = "app_audio_router",
+    srcs = ["app_audio_router.cc"],
+    hdrs = ["app_audio_router.h"],
+    linkopts = select({
+        "@platforms//os:windows": [
+            "ole32.lib",
+            "mmdevapi.lib",
+            "uuid.lib",
+            "avrt.lib",
+            "winmm.lib",
+            "propsys.lib",
+        ],
+        "//conditions:default": [],
+    }),
+    deps = [
+        "@spdlog",
+    ],
+)
+
+cc_library(
     name = "mixer_engine",
     srcs = ["mixer_engine.cc"],
     hdrs = ["mixer_engine.h"],
@@ -53,8 +94,11 @@ cc_library(
         "//conditions:default": [],
     }),
     deps = [
+        ":app_audio_router",
         ":device_endpoint",
+        ":soundboard_player",
         ":stereo_ring_buffer",
+        ":virtual_driver_bridge",
         ":wasapi_app_capture",
         "//audio/proto/v1/audio:audio_cc_proto",
         "@juce//:audio_processors",
@@ -67,8 +111,11 @@ cc_test(
     name = "mixer_engine_test",
     srcs = ["mixer_engine_test.cc"],
     deps = [
+        ":app_audio_router",
         ":mixer_engine",
+        ":soundboard_player",
         ":stereo_ring_buffer",
+        ":virtual_driver_bridge",
         "//audio/ducks/builtin",
         "//audio/proto/v1/audio:audio_cc_proto",
         "@googletest//:gtest_main",

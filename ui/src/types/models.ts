@@ -187,7 +187,8 @@ export interface AudioAppInfo {
 export type MixerSourceKind =
   | "MIXER_SOURCE_NONE"
   | "MIXER_SOURCE_DEVICE"
-  | "MIXER_SOURCE_APP";
+  | "MIXER_SOURCE_APP"
+  | "MIXER_SOURCE_SOUNDBOARD";
 
 export interface MixerStripConfig {
   id: string;
@@ -231,4 +232,52 @@ export interface MeterLevel {
 export interface MixerMetersResponse {
   strips: MeterLevel[];
   buses: MeterLevel[];
+}
+
+export interface NodeMeter {
+  nodeId: string;
+  pluginName: string;
+  gainReductionDb: number;
+}
+
+export interface NodeMetersResponse {
+  nodes: NodeMeter[];
+}
+
+export type MicCheckAction =
+  | "MIC_CHECK_STATUS"
+  | "MIC_CHECK_RECORD"
+  | "MIC_CHECK_LOOP"
+  | "MIC_CHECK_STOP"
+  | "MIC_CHECK_CALIBRATE";
+
+export interface MicCheckResponse {
+  phase: string;
+  progress: number;
+  durationSec: number;
+  noiseFloorDb: number;
+  speechRmsDb: number;
+  speechPeakDb: number;
+  suggestedGateThresholdDb: number;
+  suggestedCompThresholdDb: number;
+  suggestedCompMakeupDb: number;
+  suggestedDenoiseStrength: number;
+  hasRecording: boolean;
+}
+
+export interface VirtualDriverStatus {
+  driverInstalled: boolean;
+  detectedVirtualDevices: string[];
+  sharedMemoryPrefix: string;
+}
+
+export interface RouteAppToDeviceResponse {
+  applied: boolean;
+  message: string;
+}
+
+export interface GlobalVoiceHotkeys {
+  muteMic: KeyBinding | null;
+  toggleBypass: KeyBinding | null;
+  cyclePreset: KeyBinding | null;
 }

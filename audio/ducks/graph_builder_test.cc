@@ -86,19 +86,22 @@ namespace ducks
         {
             const auto wrapper = GraphBuilder::buildWrapperGraph("user_graph");
             EXPECT_EQ(wrapper.id(), GraphBuilder::kWrapperGraphId);
-            EXPECT_EQ(wrapper.nodes_size(), 7);
-            EXPECT_EQ(wrapper.connections_size(), 10);
+            EXPECT_EQ(wrapper.nodes_size(), 8);
+            EXPECT_EQ(wrapper.connections_size(), 12);
 
             EXPECT_TRUE(hasNode(wrapper, GraphBuilder::kMainAudioInput, ProtoGraph::Node::InputAudio));
             EXPECT_TRUE(hasNode(wrapper, GraphBuilder::kMainAudioOutput, ProtoGraph::Node::OutputAudio));
             EXPECT_TRUE(hasNode(wrapper, GraphBuilder::kMainMidiInput, ProtoGraph::Node::InputMidi));
             EXPECT_TRUE(hasNode(wrapper, GraphBuilder::kMainMidiOutput, ProtoGraph::Node::OutputMidi));
+            EXPECT_TRUE(hasNode(wrapper, GraphBuilder::kMicCheck, ProtoGraph::Node::MicCheck));
             EXPECT_TRUE(hasNode(wrapper, GraphBuilder::kMasterGain, ProtoGraph::Node::MasterGain));
             EXPECT_TRUE(hasNode(wrapper, GraphBuilder::kSpectrumAnalyser, ProtoGraph::Node::Analyser));
             EXPECT_TRUE(hasNode(wrapper, "user_graph", ProtoGraph::Node::Graph));
 
-            EXPECT_TRUE(hasConnection(wrapper, GraphBuilder::kMainAudioInput, 0, "user_graph", 0));
-            EXPECT_TRUE(hasConnection(wrapper, GraphBuilder::kMainAudioInput, 1, "user_graph", 1));
+            EXPECT_TRUE(hasConnection(wrapper, GraphBuilder::kMainAudioInput, 0, GraphBuilder::kMicCheck, 0));
+            EXPECT_TRUE(hasConnection(wrapper, GraphBuilder::kMainAudioInput, 1, GraphBuilder::kMicCheck, 1));
+            EXPECT_TRUE(hasConnection(wrapper, GraphBuilder::kMicCheck, 0, "user_graph", 0));
+            EXPECT_TRUE(hasConnection(wrapper, GraphBuilder::kMicCheck, 1, "user_graph", 1));
             EXPECT_TRUE(hasConnection(wrapper, GraphBuilder::kMainMidiInput, 0, "user_graph", 0, true));
             EXPECT_TRUE(hasConnection(wrapper, "user_graph", 0, GraphBuilder::kMasterGain, 0));
             EXPECT_TRUE(hasConnection(wrapper, "user_graph", 1, GraphBuilder::kMasterGain, 1));

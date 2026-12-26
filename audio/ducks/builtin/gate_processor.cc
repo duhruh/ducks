@@ -42,6 +42,7 @@ namespace ducks::builtin
         envelope = 0.0f;
         gainDb = 0.0f;
         holdSamplesRemaining = 0;
+        setGainReductionDb(0.0f);
     }
 
     void GateProcessor::releaseResources() {}
@@ -51,6 +52,7 @@ namespace ducks::builtin
         juce::ScopedNoDenormals noDenormals;
         if (bypass->get())
         {
+            setGainReductionDb(0.0f);
             return;
         }
 
@@ -118,5 +120,6 @@ namespace ducks::builtin
                 channels[ch][i] *= linGain;
             }
         }
+        setGainReductionDb(std::max(0.0f, -gainDb));
     }
 } // namespace ducks::builtin

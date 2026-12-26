@@ -4,9 +4,14 @@ import type {
   AudioAppInfo,
   AudioDevice,
   AudioGraphProto,
+  MicCheckAction,
+  MicCheckResponse,
   MixerMetersResponse,
   MixerState,
+  NodeMetersResponse,
   PluginInfo,
+  RouteAppToDeviceResponse,
+  VirtualDriverStatus,
 } from "../types/models";
 
 interface StreamEntry<T> {
@@ -189,6 +194,49 @@ class AudioService {
         id,
         this.mixerMetersStream.callbacks
       );
+  };
+
+  GetNodeMeters = (request: { graphId?: string } = {}) => {
+    return this._call<NodeMetersResponse>(
+      request as unknown as Record<string, unknown>,
+      "GetNodeMeters"
+    );
+  };
+
+  MicCheckControl = (request: { action: MicCheckAction }) => {
+    return this._call<MicCheckResponse>(
+      request as unknown as Record<string, unknown>,
+      "MicCheckControl"
+    );
+  };
+
+  PlaySoundboardClip = (request: {
+    clipId: string;
+    filePath: string;
+    volume: number;
+  }) => {
+    return this._call<{ error?: { reason: string } }>(
+      request as unknown as Record<string, unknown>,
+      "PlaySoundboardClip"
+    );
+  };
+
+  StopSoundboardClips = (request: { clipId?: string } = {}) => {
+    return this._call<Record<string, never>>(
+      request as unknown as Record<string, unknown>,
+      "StopSoundboardClips"
+    );
+  };
+
+  RouteAppToDevice = (request: { pid: number; deviceName: string }) => {
+    return this._call<RouteAppToDeviceResponse>(
+      request as unknown as Record<string, unknown>,
+      "RouteAppToDevice"
+    );
+  };
+
+  GetVirtualDriverStatus = (request: Record<string, unknown> = {}) => {
+    return this._call<VirtualDriverStatus>(request, "GetVirtualDriverStatus");
   };
 
   registerStreamCallbacks = (callbacks: DucksStreamCallbacks<SpectrumData>): void => {

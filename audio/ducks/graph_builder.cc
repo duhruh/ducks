@@ -3,6 +3,7 @@
 #include "spdlog/spdlog.h"
 
 #include "gain_processor.h"
+#include "mic_check.h"
 #include "plugin_registry.h"
 #include "spectrum_analyser_processor.h"
 
@@ -82,13 +83,16 @@ namespace ducks
         addNode(kMainAudioOutput, NodeType::OutputAudio);
         addNode(kMainMidiInput, NodeType::InputMidi);
         addNode(kMainMidiOutput, NodeType::OutputMidi);
+        addNode(kMicCheck, NodeType::MicCheck);
         addNode(kMasterGain, NodeType::MasterGain);
         addNode(kSpectrumAnalyser, NodeType::Analyser);
         addNode(graphId, NodeType::Graph);
 
-        // InputAudio/Midi -> custom graph -> MasterGain -> SpectrumAnalyser -> OutputAudio/Midi
-        addConnection(kMainAudioInput, 0, graphId, 0);
-        addConnection(kMainAudioInput, 1, graphId, 1);
+        // InputAudio -> MicCheck -> custom graph -> MasterGain -> SpectrumAnalyser -> OutputAudio
+        addConnection(kMainAudioInput, 0, kMicCheck, 0);
+        addConnection(kMainAudioInput, 1, kMicCheck, 1);
+        addConnection(kMicCheck, 0, graphId, 0);
+        addConnection(kMicCheck, 1, graphId, 1);
         addConnection(kMainMidiInput, 0, graphId, 0, true);
         addConnection(graphId, 0, kMasterGain, 0);
         addConnection(graphId, 1, kMasterGain, 1);
@@ -146,6 +150,8 @@ namespace ducks
             return makeIoNode(IOType::midiOutputNode);
         case ProtoGraph::Node::MasterGain:
             return std::make_unique<GainProcessor>();
+        case ProtoGraph::Node::MicCheck:
+            return std::make_unique<MicCheckProcessor>();
         case ProtoGraph::Node::Analyser:
             return std::make_unique<SpectrumAnalyserProcessor>();
         case ProtoGraph::Node::Plugin:
