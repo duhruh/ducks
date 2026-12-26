@@ -6,8 +6,9 @@ import HubRoundedIcon from "@mui/icons-material/HubRounded";
 import PersonRoundedIcon from "@mui/icons-material/PersonRounded";
 import TuneRoundedIcon from "@mui/icons-material/TuneRounded";
 import Box from "@mui/material/Box";
-import IconButton from "@mui/material/IconButton";
+import ButtonBase from "@mui/material/ButtonBase";
 import Tooltip from "@mui/material/Tooltip";
+import Typography from "@mui/material/Typography";
 import { styled } from "@mui/material/styles";
 import type { ReactNode } from "react";
 import { NavLink } from "react-router-dom";
@@ -16,21 +17,27 @@ import { DECK_COLORS } from "../theme";
 
 const StyledSideBar = styled(Box)({
   backgroundColor: DECK_COLORS.shell,
-  width: "68px",
+  width: "78px",
   height: "100%",
   display: "flex",
   flexDirection: "column",
   alignItems: "center",
-  paddingTop: "12px",
-  paddingBottom: "14px",
+  paddingTop: "10px",
+  paddingBottom: "12px",
   gap: "6px",
 });
 
-const NavRailButton = styled(IconButton)<{ component?: typeof NavLink; to?: string }>({
+const NavRailButton = styled(ButtonBase)<{ component?: typeof NavLink; to?: string }>({
   position: "relative",
-  width: "44px",
-  height: "44px",
+  width: "62px",
+  minHeight: "52px",
+  padding: "6px 4px",
   borderRadius: "12px",
+  display: "flex",
+  flexDirection: "column",
+  alignItems: "center",
+  justifyContent: "center",
+  gap: "3px",
   color: "#8b9bb4",
   transition:
     "background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, transform 0.12s ease",
@@ -45,11 +52,11 @@ const NavRailButton = styled(IconButton)<{ component?: typeof NavLink; to?: stri
     "&::before": {
       content: '""',
       position: "absolute",
-      left: "-12px",
+      left: "-8px",
       top: "50%",
       transform: "translateY(-50%)",
       width: "3px",
-      height: "22px",
+      height: "24px",
       borderRadius: "0 4px 4px 0",
       backgroundColor: DECK_COLORS.yellow,
       boxShadow: "0 0 8px rgba(255, 212, 59, 0.78)",
@@ -60,6 +67,7 @@ const NavRailButton = styled(IconButton)<{ component?: typeof NavLink; to?: stri
 interface NavEntry {
   to: string;
   label: string;
+  shortLabel: string;
   ariaLabel: string;
   icon: ReactNode;
 }
@@ -67,33 +75,38 @@ interface NavEntry {
 const PRIMARY_ITEMS: NavEntry[] = [
   {
     to: "/dashboard",
-    label: "Decks",
+    label: "Audio Decks",
+    shortLabel: "Home",
     ariaLabel: "list",
-    icon: <EqualizerRoundedIcon sx={{ fontSize: 22 }} />,
+    icon: <EqualizerRoundedIcon sx={{ fontSize: 20 }} />,
   },
   {
     to: "/graph",
     label: "Graph Editor",
+    shortLabel: "Patch",
     ariaLabel: "create",
-    icon: <HubRoundedIcon sx={{ fontSize: 22 }} />,
+    icon: <HubRoundedIcon sx={{ fontSize: 20 }} />,
   },
   {
     to: "/soundboard",
     label: "Soundboard",
+    shortLabel: "Sounds",
     ariaLabel: "soundBoard",
-    icon: <GridViewRoundedIcon sx={{ fontSize: 22 }} />,
+    icon: <GridViewRoundedIcon sx={{ fontSize: 20 }} />,
   },
   {
     to: "/plugins",
     label: "Plugin Store",
+    shortLabel: "Plugins",
     ariaLabel: "plugins",
-    icon: <ExtensionRoundedIcon sx={{ fontSize: 22 }} />,
+    icon: <ExtensionRoundedIcon sx={{ fontSize: 20 }} />,
   },
   {
     to: "/search",
     label: "Discover",
+    shortLabel: "Discover",
     ariaLabel: "search",
-    icon: <ExploreRoundedIcon sx={{ fontSize: 22 }} />,
+    icon: <ExploreRoundedIcon sx={{ fontSize: 20 }} />,
   },
 ];
 
@@ -101,14 +114,16 @@ const SECONDARY_ITEMS: NavEntry[] = [
   {
     to: "/account",
     label: "Account",
+    shortLabel: "Account",
     ariaLabel: "account",
-    icon: <PersonRoundedIcon sx={{ fontSize: 22 }} />,
+    icon: <PersonRoundedIcon sx={{ fontSize: 20 }} />,
   },
   {
-    to: "/settings/ducks",
+    to: "/settings/audio",
     label: "Settings",
+    shortLabel: "Settings",
     ariaLabel: "settings",
-    icon: <TuneRoundedIcon sx={{ fontSize: 22 }} />,
+    icon: <TuneRoundedIcon sx={{ fontSize: 20 }} />,
   },
 ];
 
@@ -153,9 +168,19 @@ const SideBar = ({
               component={NavLink}
               to={item.to}
               aria-label={item.ariaLabel}
-              size="medium"
             >
               {item.icon}
+              <Typography
+                component="span"
+                sx={{
+                  fontSize: "0.62rem",
+                  fontWeight: 700,
+                  lineHeight: 1.05,
+                  letterSpacing: "0.01em",
+                }}
+              >
+                {item.shortLabel}
+              </Typography>
             </NavRailButton>
           </Tooltip>
         ))}
@@ -178,9 +203,19 @@ const SideBar = ({
               component={NavLink}
               to={item.to}
               aria-label={item.ariaLabel}
-              size="medium"
             >
               {item.icon}
+              <Typography
+                component="span"
+                sx={{
+                  fontSize: "0.62rem",
+                  fontWeight: 700,
+                  lineHeight: 1.05,
+                  letterSpacing: "0.01em",
+                }}
+              >
+                {item.shortLabel}
+              </Typography>
             </NavRailButton>
           </Tooltip>
         ))}

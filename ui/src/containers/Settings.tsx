@@ -130,12 +130,14 @@ export interface SettingsProps {
   updateStatus?: UpdateStatus;
   onCheckForUpdates?: () => void;
   onOpenUpdateDialog?: () => void;
+  onOpenSetupWizard?: () => void;
 }
 
 const Settings = ({
   updateStatus,
   onCheckForUpdates,
   onOpenUpdateDialog,
+  onOpenSetupWizard,
 }: SettingsProps = {}) => {
   const settings = useSelector(selectSettings, shallowEqual);
   const ducks = useSelector(selectDucks, shallowEqual);
@@ -152,7 +154,7 @@ const Settings = ({
   const validTabs = cloudAccountsEnabled ? VALID_TABS : LOCAL_VALID_TABS;
   const tabValue = validTabs.has(location.pathname)
     ? location.pathname
-    : "/settings/ducks";
+    : "/settings/audio";
 
   const onTabChange = (_event: React.SyntheticEvent, newValue: string) => {
     navigate(newValue);
@@ -256,18 +258,25 @@ const Settings = ({
           sx={{ flexGrow: 1 }}
         >
           <Tab
-            icon={<MemoryIcon sx={{ fontSize: 18 }} />}
-            iconPosition="start"
-            label="Engine & Logs"
-            data-testid="ducks-settings"
-            value="/settings/ducks"
-          />
-          <Tab
             icon={<SpeakerIcon sx={{ fontSize: 18 }} />}
             iconPosition="start"
-            label="Audio Hardware"
+            label="Audio & Devices"
             data-testid="audio-settings"
             value="/settings/audio"
+          />
+          <Tab
+            icon={<SystemUpdateAltIcon sx={{ fontSize: 18 }} />}
+            iconPosition="start"
+            label="Updates & About"
+            data-testid="updates-settings"
+            value="/settings/updates"
+          />
+          <Tab
+            icon={<MemoryIcon sx={{ fontSize: 18 }} />}
+            iconPosition="start"
+            label="Advanced & Logs"
+            data-testid="ducks-settings"
+            value="/settings/ducks"
           />
           {cloudAccountsEnabled && (
             <Tab
@@ -278,13 +287,6 @@ const Settings = ({
               value="/settings/network"
             />
           )}
-          <Tab
-            icon={<SystemUpdateAltIcon sx={{ fontSize: 18 }} />}
-            iconPosition="start"
-            label="Updates & About"
-            data-testid="updates-settings"
-            value="/settings/updates"
-          />
         </StudioTabs>
 
         {cloudAccountsEnabled && (
@@ -329,6 +331,7 @@ const Settings = ({
                 isLoadingDevices={isLoadingDevices}
                 deviceError={deviceError}
                 onStartEngine={services.processRunner.start}
+                onOpenSetupWizard={onOpenSetupWizard}
               />
             }
           />
@@ -576,7 +579,7 @@ const Settings = ({
               </Box>
             }
           />
-          <Route path="*" element={<Navigate replace to="ducks" />} />
+          <Route path="*" element={<Navigate replace to="audio" />} />
         </Routes>
       </Box>
     </SettingsShell>

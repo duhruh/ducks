@@ -3,7 +3,7 @@ import CropSquareRoundedIcon from "@mui/icons-material/CropSquareRounded";
 import FilterNoneRoundedIcon from "@mui/icons-material/FilterNoneRounded";
 import RemoveRoundedIcon from "@mui/icons-material/RemoveRounded";
 import SystemUpdateAltRoundedIcon from "@mui/icons-material/SystemUpdateAltRounded";
-import { Box, Button, IconButton, Typography } from "@mui/material";
+import { Box, Button, ButtonBase, IconButton, Tooltip, Typography } from "@mui/material";
 import { styled } from "@mui/material/styles";
 import { shallowEqual, useSelector } from "react-redux";
 import { isCloudAccountsEnabled } from "../config/features";
@@ -85,9 +85,14 @@ const WindowControlButton = styled(IconButton, {
 export interface TopBarProps {
   updateStatus?: UpdateStatus;
   onOpenUpdateDialog?: () => void;
+  onToggleEngine?: () => void;
 }
 
-const TopBar = ({ updateStatus, onOpenUpdateDialog }: TopBarProps) => {
+const TopBar = ({
+  updateStatus,
+  onOpenUpdateDialog,
+  onToggleEngine,
+}: TopBarProps) => {
   const win = useSelector(selectWindow, shallowEqual);
   const auth = useSelector(selectAuth, shallowEqual);
   const ducks = useSelector(selectDucks, shallowEqual);
@@ -122,6 +127,12 @@ const TopBar = ({ updateStatus, onOpenUpdateDialog }: TopBarProps) => {
     statusBg = "rgba(34, 197, 94, 0.12)";
     statusBorder = "rgba(34, 197, 94, 0.35)";
     dotGlow = "0 0 8px rgba(0, 230, 57, 0.9)";
+  } else if (ducks.isStarted) {
+    statusLabel = "STARTING...";
+    statusColor = DECK_COLORS.yellow;
+    statusBg = "rgba(255, 212, 59, 0.12)";
+    statusBorder = "rgba(255, 212, 59, 0.35)";
+    dotGlow = "0 0 8px rgba(255, 212, 59, 0.85)";
   } else if (isDemoActive) {
     statusLabel = "DEMO MODE";
     statusColor = DECK_COLORS.yellow;
@@ -150,7 +161,7 @@ const TopBar = ({ updateStatus, onOpenUpdateDialog }: TopBarProps) => {
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
-            width: "68px",
+            width: "78px",
             height: "100%",
             flexShrink: 0,
           }}
@@ -159,43 +170,76 @@ const TopBar = ({ updateStatus, onOpenUpdateDialog }: TopBarProps) => {
         </Box>
 
         {(!cloudAccountsEnabled || auth.isLoggedIn) && (
-          <Box
-            sx={{
-              display: "flex",
-              alignItems: "center",
-              gap: 0.75,
-              px: 1.25,
-              py: 0.35,
-              borderRadius: "999px",
-              backgroundColor: statusBg,
-              border: `1px solid ${statusBorder}`,
-            }}
+          <Tooltip
+            title={
+              onToggleEngine
+                ? ducks.isRunning || ducks.isStarted
+                  ? "Click to stop audio engine"
+                  : "Click to start audio engine"
+                : statusLabel
+            }
           >
-            <Box
+            <ButtonBase
+              onClick={onToggleEngine}
+              disabled={!onToggleEngine}
+              data-testid="topbar-engine-toggle"
+              aria-label={
+                ducks.isRunning || ducks.isStarted
+                  ? "Stop audio engine"
+                  : "Start audio engine"
+              }
               sx={{
-                width: "6px",
-                height: "6px",
-                borderRadius: "50%",
-                backgroundColor: statusColor,
-                boxShadow: dotGlow,
-              }}
-            />
-            <Typography
-              className="font-mono"
-              sx={{
-                fontSize: "0.66rem",
-                fontWeight: 700,
-                letterSpacing: "0.1em",
-                color: statusColor,
-                lineHeight: 1,
+                ["WebkitAppRegion" as string]: "no-drag",
+                display: "flex",
+                alignItems: "center",
+                gap: 0.75,
+                px: 1.25,
+                py: 0.35,
+                borderRadius: "999px",
+                backgroundColor: statusBg,
+                border: `1px solid ${statusBorder}`,
+                cursor: onToggleEngine ? "pointer" : "default",
+                transition: "background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease",
+                "&:hover": onToggleEngine
+                  ? {
+                      borderColor: statusColor,
+                      backgroundColor:
+                        ducks.isRunning
+                          ? "rgba(34, 197, 94, 0.2)"
+                          : ducks.isStarted
+                          ? "rgba(255, 212, 59, 0.2)"
+                          : "rgba(148, 163, 184, 0.22)",
+                    }
+                  : undefined,
+                "&:active": onToggleEngine ? { transform: "scale(0.97)" } : undefined,
               }}
             >
-              {statusLabel}
-            </Typography>
-          </Box>
+              <Box
+                sx={{
+                  width: "6px",
+                  height: "6px",
+                  borderRadius: "50%",
+                  backgroundColor: statusColor,
+                  boxShadow: dotGlow,
+                }}
+              />
+              <Typography
+                className="font-mono"
+                sx={{
+                  fontSize: "0.66rem",
+                  fontWeight: 700,
+                  letterSpacing: "0.1em",
+                  color: statusColor,
+                  lineHeight: 1,
+                }}
+              >
+                {statusLabel}
+              </Typography>
+            </ButtonBase>
+          </Tooltip>
         )}
 
-        <Box sx={{ width: "68px", flexShrink: 0 }} />
+        <Box sx={{ width: "78px", flexShrink: 0 }} />
       </DragRegion>
 
       {showUpdatePill && onOpenUpdateDialog && (

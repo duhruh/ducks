@@ -32,7 +32,12 @@ import PluginList from "../components/PluginList";
 import { deepCopy } from "../core/utils";
 import { isBuiltinDucksPlugin } from "../data/builtinPlugins";
 import { STARTER_PRESETS, type StarterPreset } from "../data/starterPresets";
-import { runGraph, stopGraph, upsertSavedGraph } from "../reducers/dashboard";
+import {
+  runGraph,
+  setCurrentlyRunningGraph,
+  stopGraph,
+  upsertSavedGraph,
+} from "../reducers/dashboard";
 import {
   addGraphConnection,
   addGraphMessage,
@@ -63,8 +68,10 @@ import {
   selectDucks,
   selectGraph,
   selectPlugins,
+  selectSettings,
   useAppDispatch,
 } from "../store/hooks";
+import { services } from "../store";
 import type {
   FlowGraphEdge,
   FlowGraphNode,
@@ -166,6 +173,7 @@ const GraphEditor = () => {
   const dashboard = useSelector(selectDashboard, shallowEqual);
   const graph = useSelector(selectGraph, shallowEqual);
   const plugins = useSelector(selectPlugins, shallowEqual);
+  const settings = useSelector(selectSettings, shallowEqual);
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const [reactFlowInstance, setReactFlowInstance] = useState<
@@ -269,6 +277,19 @@ const GraphEditor = () => {
   };
 
   const onRunGraph = () => {
+    if (!ducks.isRunning && !auth.isDemo && window.ducksApi?.process) {
+      const proto = graphToProto(graph.editGraph);
+      if (proto.id) {
+        dispatch(upsertSavedGraph(proto));
+        dispatch(setCurrentlyRunningGraph(proto.id));
+      }
+      services.processRunner.setExecConfig(
+        settings.ducks.exe,
+        settings.ducks.configPath
+      );
+      services.processRunner.start();
+      return;
+    }
     void dispatch(runGraph(graph.editGraph));
   };
 
@@ -683,6 +704,12 @@ const GraphEditor = () => {
                 onInit={setReactFlowInstance}
                 onNodesChange={onNodesChange}
                 onNodeDragStop={onNodeDragStop}
+                onNodeClick={(_event, node) => {
+                  if (isBuiltinDucksPlugin(node.data.instance)) {
+                    setInspectedNodeId(node.id);
+                  }
+                }}
+                onPaneClick={() => setInspectedNodeId(null)}
                 minZoom={0.35}
                 fitView
                 fitViewOptions={{ padding: 0.14, maxZoom: 1 }}
@@ -808,32 +835,36 @@ const GraphEditor = () => {
               )}
             </GraphWrapper>
           </GraphArea>
-          {(() => {
-            const inspectedNode = inspectedNodeId
-              ? decoratedNodes.find((n) => n.id === inspectedNodeId)
-              : undefined;
-            if (inspectedNode && isBuiltinDucksPlugin(inspectedNode.data.instance)) {
-              return (
-                <Box sx={{ flexShrink: 0, height: "100%" }}>
+          <Box sx={{ flexShrink: 0, height: "100%", width: 300 }}>
+            {(() => {
+              const inspectedNode = inspectedNodeId
+                ? decoratedNodes.find((n) => n.id === inspectedNodeId)
+                : undefined;
+              if (
+                inspectedNode &&
+                isBuiltinDucksPlugin(inspectedNode.data.instance)
+              ) {
+                return (
                   <BuiltinNodeInspector
                     node={inspectedNode}
                     isLive={isCurrentGraphRunning()}
                     onChangeParameter={onChangeInspectorParam}
                     onClose={() => setInspectedNodeId(null)}
                   />
-                </Box>
+                );
+              }
+              return (
+                <PluginList
+                  plugins={plugins}
+                  onDragPlugin={onDragPlugin}
+                  setPluginFilter={(filter) => dispatch(setPluginFilter(filter))}
+                  refreshPlugins={() =>
+                    void dispatch(listPlugins({ forceRescan: true }))
+                  }
+                  onBrowsePlugins={() => navigate("/plugins")}
+                />
               );
-            }
-            return null;
-          })()}
-          <Box sx={{ flexShrink: 0, height: "100%" }}>
-            <PluginList
-              plugins={plugins}
-              onDragPlugin={onDragPlugin}
-              setPluginFilter={(filter) => dispatch(setPluginFilter(filter))}
-              refreshPlugins={() => void dispatch(listPlugins({ forceRescan: true }))}
-              onBrowsePlugins={() => navigate("/plugins")}
-            />
+            })()}
           </Box>
         </GraphContent>
       </ReactFlowProvider>
