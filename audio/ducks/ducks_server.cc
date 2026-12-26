@@ -681,4 +681,95 @@ namespace ducks
         }
         return grpc::Status::OK;
     }
+
+    grpc::Status DucksServiceImpl::GetNodeMeters(
+        [[maybe_unused]] grpc::ServerContext *context,
+        const audio::proto::v1::audio::GetNodeMetersRequest *request,
+        audio::proto::v1::audio::NodeMetersResponse *response)
+    {
+        if (duck == nullptr)
+        {
+            return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
+        }
+        response->CopyFrom(duck->GetNodeMeters(request->graphid()));
+        return grpc::Status::OK;
+    }
+
+    grpc::Status DucksServiceImpl::MicCheckControl(
+        [[maybe_unused]] grpc::ServerContext *context,
+        const audio::proto::v1::audio::MicCheckRequest *request,
+        audio::proto::v1::audio::MicCheckResponse *response)
+    {
+        if (duck == nullptr)
+        {
+            return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
+        }
+        response->CopyFrom(duck->MicCheckControl(request->action()));
+        return grpc::Status::OK;
+    }
+
+    grpc::Status DucksServiceImpl::PlaySoundboardClip(
+        [[maybe_unused]] grpc::ServerContext *context,
+        const audio::proto::v1::audio::PlaySoundboardClipRequest *request,
+        audio::proto::v1::audio::PlaySoundboardClipResponse *response)
+    {
+        if (duck == nullptr)
+        {
+            return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
+        }
+        std::string error;
+        const bool ok = duck->PlaySoundboardClip(request->clipid(), request->filepath(), request->volume(), &error);
+        if (!ok && !error.empty())
+        {
+            response->mutable_error()->set_reason(error);
+        }
+        return grpc::Status::OK;
+    }
+
+    grpc::Status DucksServiceImpl::StopSoundboardClips(
+        [[maybe_unused]] grpc::ServerContext *context,
+        const audio::proto::v1::audio::StopSoundboardClipsRequest *request,
+        [[maybe_unused]] audio::proto::v1::audio::StopSoundboardClipsResponse *response)
+    {
+        if (duck == nullptr)
+        {
+            return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
+        }
+        duck->StopSoundboardClips(request->clipid());
+        return grpc::Status::OK;
+    }
+
+    grpc::Status DucksServiceImpl::RouteAppToDevice(
+        [[maybe_unused]] grpc::ServerContext *context,
+        const audio::proto::v1::audio::RouteAppToDeviceRequest *request,
+        audio::proto::v1::audio::RouteAppToDeviceResponse *response)
+    {
+        if (duck == nullptr)
+        {
+            return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
+        }
+        const auto result = duck->RouteAppToDevice(request->pid(), request->devicename());
+        response->set_applied(result.applied);
+        response->set_message(result.message);
+        return grpc::Status::OK;
+    }
+
+    grpc::Status DucksServiceImpl::GetVirtualDriverStatus(
+        [[maybe_unused]] grpc::ServerContext *context,
+        [[maybe_unused]] const audio::proto::v1::audio::GetVirtualDriverStatusRequest *request,
+        audio::proto::v1::audio::GetVirtualDriverStatusResponse *response)
+    {
+        if (duck == nullptr)
+        {
+            return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
+        }
+        const auto status = duck->GetVirtualDriverStatus();
+        response->set_driverinstalled(status.driverInstalled);
+        response->set_sharedmemoryprefix(status.sharedMemoryPrefix);
+        for (const auto &dev : status.detectedVirtualDevices)
+        {
+            response->add_detectedvirtualdevices(dev);
+        }
+        return grpc::Status::OK;
+    }
 } // namespace ducks

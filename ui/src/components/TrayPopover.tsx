@@ -1,3 +1,6 @@
+import GraphicEqRoundedIcon from "@mui/icons-material/GraphicEqRounded";
+import MicOffRoundedIcon from "@mui/icons-material/MicOffRounded";
+import MicRoundedIcon from "@mui/icons-material/MicRounded";
 import OpenInNewRoundedIcon from "@mui/icons-material/OpenInNewRounded";
 import PowerSettingsNewRoundedIcon from "@mui/icons-material/PowerSettingsNewRounded";
 import { Box, Button, ButtonBase, Chip, Typography } from "@mui/material";
@@ -12,7 +15,19 @@ const DEFAULT_TRAY_STATE: TrayEngineState = {
   deviceName: "",
   sampleRate: 0,
   activeGraphId: "",
+  isMuted: false,
+  isFxBypassed: false,
+  peakDb: -60,
+  presets: [],
 };
+
+function peakDbToPercent(peakDb: number | undefined): number {
+  if (typeof peakDb !== "number" || !Number.isFinite(peakDb)) {
+    return 0;
+  }
+  const clamped = Math.max(-60, Math.min(0, peakDb));
+  return ((clamped + 60) / 60) * 100;
+}
 
 function formatSubtitle(state: TrayEngineState): string {
   if (state.isRunning) {
@@ -113,6 +128,9 @@ const TrayPopover = () => {
     : "rgba(148, 163, 184, 0.22)";
 
   const subtitle = formatSubtitle(state);
+  const peakPercent =
+    state.isRunning && !state.isMuted ? peakDbToPercent(state.peakDb) : 0;
+  const presets = state.presets ?? [];
 
   return (
     <Box
@@ -209,7 +227,7 @@ const TrayPopover = () => {
             justifyContent: "center",
             px: 2,
             pb: 1,
-            gap: 1.5,
+            gap: 1,
           }}
         >
           <ButtonBase
@@ -236,7 +254,7 @@ const TrayPopover = () => {
               },
             }}
           >
-            <DucksAnimatedLogo size={126} mode={logoMode} />
+            <DucksAnimatedLogo size={110} mode={logoMode} />
           </ButtonBase>
 
           <Box sx={{ textAlign: "center", maxWidth: "100%", px: 1 }}>
@@ -263,6 +281,174 @@ const TrayPopover = () => {
               {subtitle}
             </Typography>
           </Box>
+
+          {/* Mini Peak Level Bar */}
+          <Box
+            data-testid="tray-peak-meter"
+            sx={{
+              width: "100%",
+              px: 0.5,
+              display: "flex",
+              flexDirection: "column",
+              gap: 0.4,
+            }}
+          >
+            <Box
+              sx={{
+                height: 6,
+                width: "100%",
+                borderRadius: "999px",
+                backgroundColor: "rgba(5, 11, 22, 0.72)",
+                border: "1px solid rgba(148, 163, 184, 0.16)",
+                overflow: "hidden",
+              }}
+            >
+              <Box
+                data-testid="tray-peak-meter-fill"
+                sx={{
+                  height: "100%",
+                  width: `${peakPercent}%`,
+                  borderRadius: "999px",
+                  background:
+                    "linear-gradient(90deg, #22c55e 0%, #22c55e 62%, #ffd43b 82%, #f43f5e 100%)",
+                  backgroundSize: "220px 100%",
+                  transition: "width 90ms linear",
+                }}
+              />
+            </Box>
+          </Box>
+
+          {/* Quick Mute / Bypass Pill Controls */}
+          <Box
+            sx={{
+              width: "100%",
+              display: "flex",
+              alignItems: "center",
+              gap: 1,
+              px: 0.5,
+            }}
+          >
+            <Button
+              size="small"
+              data-testid="tray-mute-button"
+              aria-pressed={Boolean(state.isMuted)}
+              startIcon={
+                state.isMuted ? (
+                  <MicOffRoundedIcon sx={{ fontSize: 15 }} />
+                ) : (
+                  <MicRoundedIcon sx={{ fontSize: 15 }} />
+                )
+              }
+              onClick={() => window.ducksApi?.tray?.toggleMute?.()}
+              sx={{
+                flex: 1,
+                borderRadius: "999px",
+                textTransform: "none",
+                fontWeight: 700,
+                fontSize: "0.72rem",
+                py: 0.45,
+                color: state.isMuted ? "#fecdd3" : "#cbd5e1",
+                backgroundColor: state.isMuted
+                  ? "rgba(244, 63, 94, 0.24)"
+                  : "rgba(15, 23, 42, 0.55)",
+                border: `1px solid ${
+                  state.isMuted
+                    ? "rgba(244, 63, 94, 0.65)"
+                    : "rgba(148, 163, 184, 0.22)"
+                }`,
+                "&:hover": {
+                  backgroundColor: state.isMuted
+                    ? "rgba(244, 63, 94, 0.34)"
+                    : "rgba(51, 65, 85, 0.55)",
+                },
+              }}
+            >
+              {state.isMuted ? "Muted" : "Mute Mic"}
+            </Button>
+            <Button
+              size="small"
+              data-testid="tray-bypass-button"
+              aria-pressed={Boolean(state.isFxBypassed)}
+              startIcon={<GraphicEqRoundedIcon sx={{ fontSize: 15 }} />}
+              onClick={() => window.ducksApi?.tray?.toggleBypass?.()}
+              sx={{
+                flex: 1,
+                borderRadius: "999px",
+                textTransform: "none",
+                fontWeight: 700,
+                fontSize: "0.72rem",
+                py: 0.45,
+                color: state.isFxBypassed ? "#fef08a" : "#cbd5e1",
+                backgroundColor: state.isFxBypassed
+                  ? "rgba(245, 158, 11, 0.24)"
+                  : "rgba(15, 23, 42, 0.55)",
+                border: `1px solid ${
+                  state.isFxBypassed
+                    ? "rgba(245, 158, 11, 0.68)"
+                    : "rgba(148, 163, 184, 0.22)"
+                }`,
+                "&:hover": {
+                  backgroundColor: state.isFxBypassed
+                    ? "rgba(245, 158, 11, 0.34)"
+                    : "rgba(51, 65, 85, 0.55)",
+                },
+              }}
+            >
+              {state.isFxBypassed ? "FX Off" : "Bypass FX"}
+            </Button>
+          </Box>
+
+          {/* Preset Switcher Chips */}
+          {presets.length > 0 && (
+            <Box
+              data-testid="tray-preset-list"
+              sx={{
+                width: "100%",
+                display: "flex",
+                flexWrap: "wrap",
+                justifyContent: "center",
+                gap: 0.6,
+                px: 0.5,
+              }}
+            >
+              {presets.map((preset) => {
+                const isActive = preset.id === state.activeGraphId;
+                return (
+                  <Chip
+                    key={preset.id}
+                    size="small"
+                    clickable
+                    label={preset.name}
+                    data-testid={`tray-preset-${preset.id}`}
+                    aria-pressed={isActive}
+                    onClick={() =>
+                      window.ducksApi?.tray?.selectPreset?.(preset.id)
+                    }
+                    sx={{
+                      height: 22,
+                      fontSize: "0.66rem",
+                      fontWeight: 700,
+                      maxWidth: 120,
+                      color: isActive ? "#071122" : "#cbd5e1",
+                      backgroundColor: isActive
+                        ? DECK_COLORS.yellow
+                        : "rgba(15, 23, 42, 0.5)",
+                      border: `1px solid ${
+                        isActive
+                          ? DECK_COLORS.yellow
+                          : "rgba(148, 163, 184, 0.22)"
+                      }`,
+                      "&:hover": {
+                        backgroundColor: isActive
+                          ? "#ffea70"
+                          : "rgba(51, 65, 85, 0.65)",
+                      },
+                    }}
+                  />
+                );
+              })}
+            </Box>
+          )}
         </Box>
 
         {/* Footer */}

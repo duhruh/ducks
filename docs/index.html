@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Ducks — Wire Your Sound. Play It Live.</title>
-  <meta name="description" content="A desktop VST3 audio plugin host, visual DSP patchbay, live FFT spectrum rack, and global-hotkey soundboard for Windows.">
-  <meta property="og:title" content="Ducks — Wire Your Sound. Play It Live.">
-  <meta property="og:description" content="Desktop VST3 plugin host, visual DSP node graph, live LED spectrum analyzer, and global-hotkey soundboard.">
+  <title>Ducks — Studio Audio Mixer, AI Denoise &amp; VST3 Patchbay</title>
+  <meta name="description" content="A hardware-inspired Windows studio audio mixer with A1/A2/B1/B2 buses, zero-cable WASAPI per-app capture, 7 built-in Ducks DSP nodes including AI RNNoise, VST3 hosting, live FFT metering, and global-hotkey soundboards.">
+  <meta property="og:title" content="Ducks v0.7.0 — Studio Audio Mixer, AI Denoise &amp; VST3 Patchbay">
+  <meta property="og:description" content="Multi-channel studio mixer, Windows per-app audio capture, AI RNNoise &amp; Spectral Denoise, VST3 DSP patchbay, and global-hotkey soundboard.">
   <meta property="og:image" content="https://duhruh.me/ducks/assets/dashboard.png">
   <meta property="og:type" content="website">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -698,6 +698,84 @@
       opacity: 1;
     }
 
+    /* Feature Highlights Grid */
+    .feature-grid {
+      margin-top: 38px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+    }
+
+    .feature-card {
+      position: relative;
+      padding: 22px 20px;
+      border-radius: 16px;
+      background: linear-gradient(165deg, rgba(21, 32, 56, 0.85) 0%, rgba(10, 16, 29, 0.92) 100%);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transition: transform 0.25s var(--ease-out), border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .feature-card:hover {
+      transform: translateY(-3px);
+      border-color: var(--border-hi);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+    }
+
+    .feature-card.upcoming {
+      border-color: rgba(255, 212, 59, 0.28);
+      background: linear-gradient(165deg, rgba(35, 32, 22, 0.72) 0%, rgba(10, 16, 29, 0.94) 100%);
+    }
+
+    .feature-tag {
+      display: inline-flex;
+      align-self: flex-start;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      font-weight: 700;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: rgba(41, 121, 255, 0.14);
+      border: 1px solid rgba(96, 165, 250, 0.28);
+      color: var(--cobalt-hi);
+    }
+
+    .feature-card.upcoming .feature-tag {
+      background: rgba(255, 212, 59, 0.12);
+      border-color: rgba(255, 212, 59, 0.36);
+      color: var(--gold);
+    }
+
+    .feature-card h3 {
+      font-family: var(--font-display);
+      font-size: 1.02rem;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      color: var(--text);
+      line-height: 1.25;
+    }
+
+    .feature-card p {
+      font-size: 0.87rem;
+      color: var(--text-muted);
+      line-height: 1.48;
+    }
+
+    .feature-card code {
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      color: var(--gold-hi);
+      background: rgba(4, 7, 12, 0.65);
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+
     /* Spec Marquee Strip */
     .spec-strip {
       border-top: 1px solid var(--border);
@@ -812,11 +890,13 @@
 
     @media (max-width: 980px) {
       .pad-grid { grid-template-columns: repeat(3, 1fr); }
+      .feature-grid { grid-template-columns: repeat(2, 1fr); }
       .nav-links { display: none; }
     }
 
     @media (max-width: 600px) {
       .pad-grid { grid-template-columns: repeat(2, 1fr); }
+      .feature-grid { grid-template-columns: 1fr; }
       .hero { padding-top: 112px; }
       .section { padding: 76px 0; }
       .hardware-frame { transform: none; }
@@ -852,7 +932,8 @@
 
     <nav class="nav-links" aria-label="Primary">
       <a href="#showcase">Showcase</a>
-      <a href="#patchbay">Signal Path</a>
+      <a href="#patchbay">DSP Rack</a>
+      <a href="#features">Studio Suite</a>
       <a href="#soundboard">Soundboard</a>
       <a href="docs.html">Docs</a>
       <a href="https://github.com/duhruh/ducks" target="_blank" rel="noopener">GitHub</a>
@@ -872,20 +953,20 @@
     <div class="container hero-inner">
       <div class="status-chip">
         <span class="status-dot"></span>
-        <span>JUCE 8 · VST3 · ASIO</span>
-        <span id="hero-version" style="color: var(--gold);">WIN x64</span>
+        <span>v0.7.0 · STUDIO SUITE</span>
+        <span id="hero-version" style="color: var(--gold);">v0.7.0</span>
       </div>
 
-      <h1>Wire your sound.<br><span class="accent">Play it live.</span></h1>
+      <h1>Your whole studio.<br><span class="accent">Zero cables.</span></h1>
       <p class="hero-sub">
-        A fast, hardware-inspired desktop plugin rack with visual DSP routing, live FFT metering, and instant global-hotkey soundboards.
+        Multi-channel mixer buses, per-app WASAPI capture, 7 built-in Ducks DSP nodes with AI RNNoise, VST3 hosting, and global-hotkey soundboards — built for Windows.
       </p>
 
       <div class="hero-actions">
         <a href="https://github.com/duhruh/ducks/releases/latest/download/Ducks-win-Setup.exe" class="btn-download" id="primary-download">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           <span>Download for Windows</span>
-          <span class="ver-tag" id="download-version-tag">.exe</span>
+          <span class="ver-tag" id="download-version-tag">v0.7.0</span>
         </a>
         <a href="docs.html" class="btn-ghost">
           Read the Docs
@@ -895,7 +976,7 @@
 
       <div class="hero-stage">
         <div class="hardware-frame" id="hero-tilt">
-          <img src="assets/dashboard.png" alt="Ducks Audio Decks and live LED Spectrum Analyzer">
+          <img src="assets/dashboard.png" alt="Ducks Studio Mixer, Audio Decks, and live LED Spectrum Analyzer">
         </div>
       </div>
     </div>
@@ -904,18 +985,22 @@
   <!-- Spec Marquee -->
   <div class="spec-strip" aria-hidden="true">
     <div class="spec-track">
-      <span>C++20 / JUCE 8</span>
-      <span>VST3 Plugin Host</span>
-      <span>Steinberg ASIO</span>
-      <span>Lock-Free FFT Spectrum</span>
-      <span>N-API Global Hotkeys</span>
-      <span>Atomic Velopack Updates</span>
-      <span>C++20 / JUCE 8</span>
-      <span>VST3 Plugin Host</span>
-      <span>Steinberg ASIO</span>
-      <span>Lock-Free FFT Spectrum</span>
-      <span>N-API Global Hotkeys</span>
-      <span>Atomic Velopack Updates</span>
+      <span>A1/A2/B1/B2 Studio Mixer</span>
+      <span>WASAPI Per-App Capture</span>
+      <span>AI RNNoise + Spectral Denoise</span>
+      <span>7 Built-In Ducks DSP Nodes</span>
+      <span>5s Mic Check &amp; Auto-Cal</span>
+      <span>Undo/Redo &amp; .ducks Presets</span>
+      <span>Global Hotkey Soundboard</span>
+      <span>C++20 / JUCE 8 · VST3 &amp; ASIO</span>
+      <span>A1/A2/B1/B2 Studio Mixer</span>
+      <span>WASAPI Per-App Capture</span>
+      <span>AI RNNoise + Spectral Denoise</span>
+      <span>7 Built-In Ducks DSP Nodes</span>
+      <span>5s Mic Check &amp; Auto-Cal</span>
+      <span>Undo/Redo &amp; .ducks Presets</span>
+      <span>Global Hotkey Soundboard</span>
+      <span>C++20 / JUCE 8 · VST3 &amp; ASIO</span>
     </div>
   </div>
 
@@ -925,13 +1010,13 @@
       <div class="deck-header reveal">
         <div>
           <div class="section-eyebrow">Live Workspace</div>
-          <h2 class="section-title">Four decks. Zero clutter.</h2>
-          <p class="section-lead">Switch between the real Ducks interface modules. Every view runs on one lightweight desktop shell with the native audio engine bundled right inside.</p>
+          <h2 class="section-title">Five views. Zero clutter.</h2>
+          <p class="section-lead">Switch between the real Ducks interface modules. Every studio tool runs on one lightweight desktop shell with the native JUCE 8 engine bundled right inside.</p>
         </div>
 
         <div class="deck-tabs" role="tablist" aria-label="App feature views">
           <button class="deck-tab active" role="tab" aria-selected="true" data-slide="0">
-            <span class="tab-led"></span>Audio Decks
+            <span class="tab-led"></span>Studio Mixer
           </button>
           <button class="deck-tab" role="tab" aria-selected="false" data-slide="1">
             <span class="tab-led"></span>DSP Graph
@@ -942,30 +1027,36 @@
           <button class="deck-tab" role="tab" aria-selected="false" data-slide="3">
             <span class="tab-led"></span>Discover
           </button>
+          <button class="deck-tab" role="tab" aria-selected="false" data-slide="4">
+            <span class="tab-led"></span>System &amp; Tray
+          </button>
         </div>
       </div>
 
       <div class="deck-stage reveal">
         <div class="deck-viewport">
-          <div class="deck-slide active" data-caption="Fire up saved vocal, guitar, and broadcast chains beside a razor-sharp LED spectrum analyzer." data-pills="LIVE FFT,MASTER FADER,ONE-CLICK SWAP">
-            <img src="assets/dashboard.png" alt="Ducks Audio Decks">
+          <div class="deck-slide active" data-caption="Route up to 8 mixer strips across A1/A2/B1/B2 buses with zero-cable WASAPI per-app capture, live FFT metering, and a 5s mic check loop." data-pills="A1/A2/B1/B2 BUSES,WASAPI LOOPBACK,5S MIC CHECK">
+            <img src="assets/dashboard.png" alt="Ducks Studio Mixer and Audio Decks">
           </div>
-          <div class="deck-slide" data-caption="Patch VST3 plugins together visually — complete with MIDI routing and native editor windows." data-pills="VST3,MIDI I/O,NATIVE GUIS">
+          <div class="deck-slide" data-caption="Build chains with 7 built-in Ducks DSP nodes or any VST3 plugin — featuring undo/redo history, drop-to-splice wiring, and .ducks presets." data-pills="7 BUILT-IN DSP,UNDO / REDO,DROP-TO-SPLICE">
             <img src="assets/graph-editor.png" alt="Ducks Visual DSP Graph Editor">
           </div>
-          <div class="deck-slide" data-caption="Trigger clips from any game or stream with ABI-stable native global hotkeys and dedicated output routing." data-pills="LIBUIOHOOK,GLOBAL HOTKEYS,PER-CLIP GAIN">
+          <div class="deck-slide" data-caption="Route soundboard clips natively straight into your mixer buses and fire cues from any game or stream with global voice hotkeys." data-pills="MIXER ROUTING,GLOBAL HOTKEYS,PER-CLIP GAIN">
             <img src="assets/soundboard.png" alt="Ducks Soundboard Deck">
           </div>
-          <div class="deck-slide" data-caption="Share your signature signal chains with friends or browse community racks when you connect online." data-pills="CLOUD SYNC,CHAIN SHARING,OFFLINE READY">
+          <div class="deck-slide" data-caption="Import, export, and share portable .ducks preset racks locally or browse community vocal and broadcast chains when online." data-pills=".DUCKS PRESETS,COMMUNITY RACKS,OFFLINE READY">
             <img src="assets/search.png" alt="Ducks Discover Chains">
+          </div>
+          <div class="deck-slide" data-caption="Start fast with guided onboarding, auto-start audio engine, Start with Windows, and an instant system tray popover." data-pills="ONBOARDING,TRAY POPOVER,AUTO-START">
+            <img src="assets/settings.png" alt="Ducks Settings and System Preferences">
           </div>
         </div>
         <div class="deck-meta">
-          <div class="deck-caption" id="deck-caption">Fire up saved vocal, guitar, and broadcast chains beside a razor-sharp LED spectrum analyzer.</div>
+          <div class="deck-caption" id="deck-caption">Route up to 8 mixer strips across A1/A2/B1/B2 buses with zero-cable WASAPI per-app capture, live FFT metering, and a 5s mic check loop.</div>
           <div class="deck-pills" id="deck-pills">
-            <span class="pill">LIVE FFT</span>
-            <span class="pill">MASTER FADER</span>
-            <span class="pill">ONE-CLICK SWAP</span>
+            <span class="pill">A1/A2/B1/B2 BUSES</span>
+            <span class="pill">WASAPI LOOPBACK</span>
+            <span class="pill">5S MIC CHECK</span>
           </div>
         </div>
       </div>
@@ -976,68 +1067,161 @@
   <section class="section" id="patchbay" style="padding-top: 24px;">
     <div class="container">
       <div class="reveal">
-        <div class="section-eyebrow">Interactive Signal Path</div>
+        <div class="section-eyebrow">Built-In Ducks DSP Rack</div>
         <h2 class="section-title">Patch it how you hear it.</h2>
-        <p class="section-lead">Click any DSP block below to toggle it live or bypassed. That’s the exact mental model inside Ducks’ real graph engine.</p>
+        <p class="section-lead">Click any built-in Ducks DSP node below to toggle it live or bypassed — complete with real-time gain reduction metering inside the desktop app.</p>
       </div>
 
       <div class="patchbay-wrap reveal">
-        <svg class="patchbay-svg" viewBox="0 0 1040 250" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Interactive audio signal chain diagram">
+        <svg class="patchbay-svg" viewBox="0 0 1160 250" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Interactive Ducks DSP signal chain diagram">
           <!-- Cables -->
-          <path id="cab-1" class="pb-cable live" d="M 185 125 C 235 125, 225 125, 275 125"/>
-          <path id="pul-1" class="pb-pulse live" d="M 185 125 C 235 125, 225 125, 275 125"/>
+          <path id="cab-1" class="pb-cable live" d="M 162 125 L 200 125"/>
+          <path id="pul-1" class="pb-pulse live" d="M 162 125 L 200 125"/>
 
-          <path id="cab-2" class="pb-cable live" d="M 445 125 C 495 125, 485 125, 535 125"/>
-          <path id="pul-2" class="pb-pulse live" d="M 445 125 C 495 125, 485 125, 535 125" style="animation-delay: -0.45s"/>
+          <path id="cab-2" class="pb-cable live" d="M 366 125 L 404 125"/>
+          <path id="pul-2" class="pb-pulse live" d="M 366 125 L 404 125" style="animation-delay: -0.35s"/>
 
-          <path id="cab-3" class="pb-cable live" d="M 705 125 C 755 125, 745 125, 795 125"/>
-          <path id="pul-3" class="pb-pulse live" d="M 705 125 C 755 125, 745 125, 795 125" style="animation-delay: -0.9s"/>
+          <path id="cab-3" class="pb-cable live" d="M 570 125 L 608 125"/>
+          <path id="pul-3" class="pb-pulse live" d="M 570 125 L 608 125" style="animation-delay: -0.7s"/>
+
+          <path id="cab-4" class="pb-cable live" d="M 774 125 L 812 125"/>
+          <path id="pul-4" class="pb-pulse live" d="M 774 125 L 812 125" style="animation-delay: -1.05s"/>
+
+          <path id="cab-5" class="pb-cable live" d="M 978 125 L 1014 125"/>
+          <path id="pul-5" class="pb-pulse live" d="M 978 125 L 1014 125" style="animation-delay: -1.4s"/>
 
           <!-- Node: Input -->
           <g class="pb-node" data-node="in">
-            <rect class="node-body" x="20" y="65" width="165" height="120" rx="14" fill="#132038" stroke="#2979ff" stroke-width="2"/>
-            <text x="38" y="96" fill="#60a5fa" font-family="JetBrains Mono" font-size="11" font-weight="700" letter-spacing="1.4">AUDIO IN</text>
-            <text x="38" y="128" fill="#f8fafc" font-family="Space Grotesk" font-size="18" font-weight="700">ASIO / Mic</text>
-            <text x="38" y="156" fill="#94a3b8" font-family="JetBrains Mono" font-size="11">48 kHz · 2 ch</text>
-            <circle cx="185" cy="125" r="7" fill="#ffd43b" stroke="#05080f" stroke-width="3"/>
+            <rect class="node-body" x="14" y="65" width="148" height="120" rx="14" fill="#132038" stroke="#2979ff" stroke-width="2"/>
+            <text x="30" y="96" fill="#60a5fa" font-family="JetBrains Mono" font-size="10.5" font-weight="700" letter-spacing="1.2">INPUT STRIP</text>
+            <text x="30" y="128" fill="#f8fafc" font-family="Space Grotesk" font-size="17" font-weight="700">Mic / App</text>
+            <text x="30" y="156" fill="#94a3b8" font-family="JetBrains Mono" font-size="10.5">48 kHz · WASAPI</text>
+            <circle cx="162" cy="125" r="7" fill="#ffd43b" stroke="#05080f" stroke-width="3"/>
           </g>
 
-          <!-- Node: Gate/EQ -->
+          <!-- Node: Ducks Denoise (AI) -->
+          <g class="pb-node active" data-node="denoise" data-toggle="true">
+            <rect class="node-body" x="200" y="55" width="166" height="140" rx="14" fill="#152038" stroke="#ffd43b" stroke-width="2"/>
+            <circle cx="200" cy="125" r="7" fill="#2979ff" stroke="#05080f" stroke-width="3"/>
+            <circle class="node-led" cx="344" cy="83" r="5" fill="#00e639"/>
+            <text x="218" y="88" fill="#ffd43b" font-family="JetBrains Mono" font-size="10.5" font-weight="700" letter-spacing="1">DUCKS DSP · AI</text>
+            <text x="218" y="122" fill="#f8fafc" font-family="Space Grotesk" font-size="17" font-weight="700">Ducks Denoise</text>
+            <text x="218" y="141" fill="#94a3b8" font-family="JetBrains Mono" font-size="10">RNNoise / Spectral</text>
+            <text class="node-state" x="218" y="170" fill="#00e639" font-family="JetBrains Mono" font-size="10.5" font-weight="700">● ACTIVE</text>
+            <circle cx="366" cy="125" r="7" fill="#ffd43b" stroke="#05080f" stroke-width="3"/>
+          </g>
+
+          <!-- Node: Ducks EQ -->
           <g class="pb-node active" data-node="eq" data-toggle="true">
-            <rect class="node-body" x="275" y="55" width="170" height="140" rx="14" fill="#152038" stroke="#ffd43b" stroke-width="2"/>
-            <circle cx="275" cy="125" r="7" fill="#2979ff" stroke="#05080f" stroke-width="3"/>
-            <circle class="node-led" cx="422" cy="83" r="5" fill="#00e639"/>
-            <text x="295" y="88" fill="#ffd43b" font-family="JetBrains Mono" font-size="11" font-weight="700" letter-spacing="1.2">VST3</text>
-            <text x="295" y="122" fill="#f8fafc" font-family="Space Grotesk" font-size="19" font-weight="700">Gate &amp; EQ</text>
-            <text class="node-state" x="295" y="160" fill="#00e639" font-family="JetBrains Mono" font-size="11" font-weight="700">● ACTIVE</text>
-            <circle cx="445" cy="125" r="7" fill="#ffd43b" stroke="#05080f" stroke-width="3"/>
+            <rect class="node-body" x="404" y="55" width="166" height="140" rx="14" fill="#152038" stroke="#ffd43b" stroke-width="2"/>
+            <circle cx="404" cy="125" r="7" fill="#2979ff" stroke="#05080f" stroke-width="3"/>
+            <circle class="node-led" cx="548" cy="83" r="5" fill="#00e639"/>
+            <text x="422" y="88" fill="#ffd43b" font-family="JetBrains Mono" font-size="10.5" font-weight="700" letter-spacing="1">DUCKS DSP</text>
+            <text x="422" y="122" fill="#f8fafc" font-family="Space Grotesk" font-size="17" font-weight="700">Ducks EQ</text>
+            <text x="422" y="141" fill="#94a3b8" font-family="JetBrains Mono" font-size="10">Parametric Tone</text>
+            <text class="node-state" x="422" y="170" fill="#00e639" font-family="JetBrains Mono" font-size="10.5" font-weight="700">● ACTIVE</text>
+            <circle cx="570" cy="125" r="7" fill="#ffd43b" stroke="#05080f" stroke-width="3"/>
           </g>
 
-          <!-- Node: Comp/FX -->
-          <g class="pb-node active" data-node="fx" data-toggle="true">
-            <rect class="node-body" x="535" y="55" width="170" height="140" rx="14" fill="#152038" stroke="#ffd43b" stroke-width="2"/>
-            <circle cx="535" cy="125" r="7" fill="#2979ff" stroke="#05080f" stroke-width="3"/>
-            <circle class="node-led" cx="682" cy="83" r="5" fill="#00e639"/>
-            <text x="555" y="88" fill="#ffd43b" font-family="JetBrains Mono" font-size="11" font-weight="700" letter-spacing="1.2">VST3 FX</text>
-            <text x="555" y="122" fill="#f8fafc" font-family="Space Grotesk" font-size="19" font-weight="700">Compressor</text>
-            <text class="node-state" x="555" y="160" fill="#00e639" font-family="JetBrains Mono" font-size="11" font-weight="700">● ACTIVE</text>
-            <circle cx="705" cy="125" r="7" fill="#ffd43b" stroke="#05080f" stroke-width="3"/>
+          <!-- Node: Ducks Comp -->
+          <g class="pb-node active" data-node="comp" data-toggle="true">
+            <rect class="node-body" x="608" y="55" width="166" height="140" rx="14" fill="#152038" stroke="#ffd43b" stroke-width="2"/>
+            <circle cx="608" cy="125" r="7" fill="#2979ff" stroke="#05080f" stroke-width="3"/>
+            <circle class="node-led" cx="752" cy="83" r="5" fill="#00e639"/>
+            <text x="626" y="88" fill="#ffd43b" font-family="JetBrains Mono" font-size="10.5" font-weight="700" letter-spacing="1">DUCKS DSP · GR</text>
+            <text x="626" y="122" fill="#f8fafc" font-family="Space Grotesk" font-size="17" font-weight="700">Ducks Comp</text>
+            <text x="626" y="141" fill="#94a3b8" font-family="JetBrains Mono" font-size="10">Auto-Calibrated</text>
+            <text class="node-state" x="626" y="170" fill="#00e639" font-family="JetBrains Mono" font-size="10.5" font-weight="700">● ACTIVE</text>
+            <circle cx="774" cy="125" r="7" fill="#ffd43b" stroke="#05080f" stroke-width="3"/>
           </g>
 
-          <!-- Node: Output -->
+          <!-- Node: Ducks Limiter -->
+          <g class="pb-node active" data-node="limiter" data-toggle="true">
+            <rect class="node-body" x="812" y="55" width="166" height="140" rx="14" fill="#152038" stroke="#ffd43b" stroke-width="2"/>
+            <circle cx="812" cy="125" r="7" fill="#2979ff" stroke="#05080f" stroke-width="3"/>
+            <circle class="node-led" cx="956" cy="83" r="5" fill="#00e639"/>
+            <text x="830" y="88" fill="#ffd43b" font-family="JetBrains Mono" font-size="10.5" font-weight="700" letter-spacing="1">DUCKS DSP · GR</text>
+            <text x="830" y="122" fill="#f8fafc" font-family="Space Grotesk" font-size="17" font-weight="700">Ducks Limiter</text>
+            <text x="830" y="141" fill="#94a3b8" font-family="JetBrains Mono" font-size="10">True-Peak Ceiling</text>
+            <text class="node-state" x="830" y="170" fill="#00e639" font-family="JetBrains Mono" font-size="10.5" font-weight="700">● ACTIVE</text>
+            <circle cx="978" cy="125" r="7" fill="#ffd43b" stroke="#05080f" stroke-width="3"/>
+          </g>
+
+          <!-- Node: Output Buses -->
           <g class="pb-node" data-node="out">
-            <rect class="node-body" x="795" y="65" width="225" height="120" rx="14" fill="#132038" stroke="#00e639" stroke-width="2"/>
-            <circle cx="795" cy="125" r="7" fill="#00e639" stroke="#05080f" stroke-width="3"/>
-            <text x="815" y="96" fill="#00e639" font-family="JetBrains Mono" font-size="11" font-weight="700" letter-spacing="1.4">FFT + MASTER</text>
-            <text x="815" y="128" fill="#f8fafc" font-family="Space Grotesk" font-size="18" font-weight="700">Stream &amp; Phones</text>
-            <text x="815" y="156" fill="#94a3b8" font-family="JetBrains Mono" font-size="11">-0.3 dB PEAK · LIVE</text>
+            <rect class="node-body" x="1014" y="65" width="132" height="120" rx="14" fill="#132038" stroke="#00e639" stroke-width="2"/>
+            <circle cx="1014" cy="125" r="7" fill="#00e639" stroke="#05080f" stroke-width="3"/>
+            <text x="1028" y="96" fill="#00e639" font-family="JetBrains Mono" font-size="10.5" font-weight="700" letter-spacing="1">MIX BUSES</text>
+            <text x="1028" y="128" fill="#f8fafc" font-family="Space Grotesk" font-size="17" font-weight="700">A1–B2</text>
+            <text x="1028" y="156" fill="#94a3b8" font-family="JetBrains Mono" font-size="10.5">LIVE · -0.3 dB</text>
           </g>
         </svg>
 
         <div class="pb-hint">
-          <span id="pb-status">SIGNAL FLOW: INPUT → GATE &amp; EQ → COMPRESSOR → MASTER OUT</span>
-          <span>CLICK FX NODES TO TOGGLE</span>
+          <span id="pb-status">SIGNAL FLOW: INPUT → DUCKS DENOISE (AI) → DUCKS EQ → DUCKS COMP → DUCKS LIMITER → BUSES A1–B2</span>
+          <span>CLICK DSP NODES TO TOGGLE</span>
         </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Studio Suite Highlights -->
+  <section class="section" id="features" style="padding-top: 24px;">
+    <div class="container">
+      <div class="reveal">
+        <div class="section-eyebrow">What’s Inside v0.7.0</div>
+        <h2 class="section-title">Everything a live desk needs.</h2>
+        <p class="section-lead">Built natively for streamers, creators, and voice-first players — without bloated drivers or paid add-ons.</p>
+      </div>
+
+      <div class="feature-grid reveal">
+        <article class="feature-card">
+          <span class="feature-tag">Routing</span>
+          <h3>Multi-Channel Studio Mixer</h3>
+          <p>Mix up to 8 independent strips with dedicated <code>A1</code>/<code>A2</code>/<code>B1</code>/<code>B2</code> monitor and broadcast bus routing.</p>
+        </article>
+
+        <article class="feature-card">
+          <span class="feature-tag">Zero Cables</span>
+          <h3>Windows Per-App Capture</h3>
+          <p>Grab audio straight from Discord, games, or browsers via native WASAPI Process Loopback — zero virtual cables required.</p>
+        </article>
+
+        <article class="feature-card">
+          <span class="feature-tag">Built-In DSP</span>
+          <h3>7 Ducks Nodes + AI Denoise</h3>
+          <p>Includes AI RNNoise and in-house Studio Spectral Denoise alongside EQ, Comp, Gate, Limiter, and Gain — no third-party VST3 needed.</p>
+        </article>
+
+        <article class="feature-card">
+          <span class="feature-tag">Calibration</span>
+          <h3>5s Mic Check &amp; Auto-Cal</h3>
+          <p>Record a quick 5-second voice check loop, auto-calibrate thresholds and gain, and watch live gain reduction meters dial it in.</p>
+        </article>
+
+        <article class="feature-card">
+          <span class="feature-tag">Live Cues</span>
+          <h3>Soundboard → Mixer Routing</h3>
+          <p>Pipe clips natively into your mixer buses and trigger global voice hotkeys reliably even inside fullscreen games.</p>
+        </article>
+
+        <article class="feature-card">
+          <span class="feature-tag">Desktop UX</span>
+          <h3>Onboarding &amp; Tray Popover</h3>
+          <p>Guided first-run setup, engine auto-start, Start with Windows, and a compact system tray popover for instant control.</p>
+        </article>
+
+        <article class="feature-card">
+          <span class="feature-tag">Workflow</span>
+          <h3>Undo/Redo &amp; .ducks Presets</h3>
+          <p>Full graph undo/redo history, drop-to-splice node insertion, and portable <code>.ducks</code> preset import and export.</p>
+        </article>
+
+        <article class="feature-card upcoming">
+          <span class="feature-tag">Upcoming · Phase 2</span>
+          <h3>Ducks Virtual Audio Driver</h3>
+          <p>First-party WaveRT driver kit in <code>driver/ducks_vac/</code> exposing Mic, Game, Chat, Media, and Stream endpoints over shared memory.</p>
+        </article>
       </div>
     </div>
   </section>
@@ -1092,9 +1276,9 @@
   <!-- Closing Download Band -->
   <section class="closing">
     <div class="container reveal">
-      <div class="section-eyebrow">Ready to Plug In</div>
-      <h2>Drop in your plugins.<br>Go live in seconds.</h2>
-      <p>The native C++ audio engine, default config, and auto-updater ship inside one clean installer.</p>
+      <div class="section-eyebrow">Ready to Go Live</div>
+      <h2>One desk. Zero cables.<br>Built to run all day.</h2>
+      <p>The Studio Mixer, 7 Ducks DSP nodes, AI RNNoise, global soundboard, and Velopack updater ship inside one clean installer.</p>
       <div class="hero-actions" style="margin-bottom: 0;">
         <a href="https://github.com/duhruh/ducks/releases/latest/download/Ducks-win-Setup.exe" class="btn-download">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
@@ -1102,7 +1286,7 @@
         </a>
         <a href="docs.html" class="btn-ghost">Open Documentation</a>
       </div>
-      <div class="closing-note">WINDOWS x64 · AUTOMATIC DELTA UPDATES · NO ACCOUNT REQUIRED</div>
+      <div class="closing-note">WINDOWS x64 · v0.7.0 STUDIO SUITE · AUTOMATIC DELTA UPDATES · NO ACCOUNT REQUIRED</div>
     </div>
   </section>
 
@@ -1258,24 +1442,31 @@
     (() => {
       const toggles = Array.from(document.querySelectorAll(".pb-node[data-toggle='true']"));
       const statusEl = document.getElementById("pb-status");
-      const state = { eq: true, fx: true };
+      const nodes = [
+        { id: "denoise", label: "DUCKS DENOISE (AI)", cable: "cab-2", pulse: "pul-2" },
+        { id: "eq", label: "DUCKS EQ", cable: "cab-3", pulse: "pul-3" },
+        { id: "comp", label: "DUCKS COMP", cable: "cab-4", pulse: "pul-4" },
+        { id: "limiter", label: "DUCKS LIMITER", cable: "cab-5", pulse: "pul-5" }
+      ];
+      const state = { denoise: true, eq: true, comp: true, limiter: true };
 
       function syncCables() {
-        const eqOn = state.eq;
-        const fxOn = state.fx;
-        const pathLive = eqOn || fxOn;
-        document.getElementById("cab-2")?.classList.toggle("live", eqOn);
-        document.getElementById("pul-2")?.classList.toggle("live", eqOn);
-        document.getElementById("cab-3")?.classList.toggle("live", fxOn);
-        document.getElementById("pul-3")?.classList.toggle("live", fxOn);
         const chain = ["INPUT"];
-        if (eqOn) chain.push("GATE & EQ");
-        if (fxOn) chain.push("COMPRESSOR");
-        chain.push("MASTER OUT");
+        let anyActive = false;
+        nodes.forEach((n) => {
+          const on = Boolean(state[n.id]);
+          if (on) {
+            anyActive = true;
+            chain.push(n.label);
+          }
+          document.getElementById(n.cable)?.classList.toggle("live", on);
+          document.getElementById(n.pulse)?.classList.toggle("live", on);
+        });
+        chain.push("BUSES A1–B2");
         if (statusEl) {
-          statusEl.textContent = pathLive
+          statusEl.textContent = anyActive
             ? `SIGNAL FLOW: ${chain.join(" → ")}`
-            : "SIGNAL FLOW: INPUT → DIRECT BYPASS → MASTER OUT";
+            : "SIGNAL FLOW: INPUT → DIRECT BYPASS → BUSES A1–B2";
         }
       }
 

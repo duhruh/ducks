@@ -51,12 +51,15 @@ namespace ducks
             EXPECT_TRUE(hasNode(wrapper, Ducks::kMainAudioOutput, ProtoGraph::Node::OutputAudio));
             EXPECT_TRUE(hasNode(wrapper, Ducks::kMainMidiInput, ProtoGraph::Node::InputMidi));
             EXPECT_TRUE(hasNode(wrapper, Ducks::kMainMidiOutput, ProtoGraph::Node::OutputMidi));
+            EXPECT_TRUE(hasNode(wrapper, GraphBuilder::kMicCheck, ProtoGraph::Node::MicCheck));
             EXPECT_TRUE(hasNode(wrapper, Ducks::kMasterGain, ProtoGraph::Node::MasterGain));
             EXPECT_TRUE(hasNode(wrapper, Ducks::kSpectrumAnalyser, ProtoGraph::Node::Analyser));
             EXPECT_TRUE(hasNode(wrapper, "custom", ProtoGraph::Node::Graph));
 
-            EXPECT_TRUE(hasConnection(wrapper, Ducks::kMainAudioInput, 0, "custom", 0));
-            EXPECT_TRUE(hasConnection(wrapper, Ducks::kMainAudioInput, 1, "custom", 1));
+            EXPECT_TRUE(hasConnection(wrapper, Ducks::kMainAudioInput, 0, GraphBuilder::kMicCheck, 0));
+            EXPECT_TRUE(hasConnection(wrapper, Ducks::kMainAudioInput, 1, GraphBuilder::kMicCheck, 1));
+            EXPECT_TRUE(hasConnection(wrapper, GraphBuilder::kMicCheck, 0, "custom", 0));
+            EXPECT_TRUE(hasConnection(wrapper, GraphBuilder::kMicCheck, 1, "custom", 1));
             EXPECT_TRUE(hasConnection(wrapper, Ducks::kMainMidiInput, 0, "custom", 0, true));
             EXPECT_TRUE(hasConnection(wrapper, "custom", 0, Ducks::kMasterGain, 0));
             EXPECT_TRUE(hasConnection(wrapper, "custom", 1, Ducks::kMasterGain, 1));

@@ -1,10 +1,14 @@
 import AddIcon from "@mui/icons-material/Add";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
+import FileDownloadRoundedIcon from "@mui/icons-material/FileDownloadRounded";
+import FileUploadRoundedIcon from "@mui/icons-material/FileUploadRounded";
 import PianoIcon from "@mui/icons-material/Piano";
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
+import RedoRoundedIcon from "@mui/icons-material/RedoRounded";
 import SaveIcon from "@mui/icons-material/Save";
 import ShareIcon from "@mui/icons-material/Share";
 import StopIcon from "@mui/icons-material/Stop";
+import UndoRoundedIcon from "@mui/icons-material/UndoRounded";
 import {
   Box,
   Button,
@@ -17,6 +21,7 @@ import {
   Typography,
 } from "@mui/material";
 import { alpha, styled } from "@mui/material/styles";
+import { useRef, type ChangeEvent } from "react";
 
 const ToolbarShell = styled(Box)({
   display: "flex",
@@ -44,6 +49,11 @@ const ActionIconButton = styled(IconButton)({
     background: "rgba(41, 121, 255, 0.18)",
     borderColor: "rgba(96, 165, 250, 0.45)",
   },
+  "&:disabled": {
+    color: "rgba(148, 163, 184, 0.35)",
+    background: "rgba(16, 37, 68, 0.4)",
+    borderColor: "rgba(147, 197, 253, 0.08)",
+  },
 });
 
 export interface GraphToolbarProps {
@@ -58,6 +68,12 @@ export interface GraphToolbarProps {
   isRunning?: boolean;
   hasMidi: boolean;
   addOrRemoveMidi: () => void;
+  canUndo?: boolean;
+  canRedo?: boolean;
+  onUndo?: () => void;
+  onRedo?: () => void;
+  onExportGraph?: () => void;
+  onImportGraph?: (file: File) => void;
 }
 
 const GraphToolbar = ({
@@ -72,13 +88,33 @@ const GraphToolbar = ({
   isRunning = false,
   hasMidi,
   addOrRemoveMidi,
+  canUndo = false,
+  canRedo = false,
+  onUndo,
+  onRedo,
+  onExportGraph,
+  onImportGraph,
 }: GraphToolbarProps) => {
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
   const handlePlayStop = () => {
     if (isRunning && onStopGraph) {
       onStopGraph();
     } else {
       runGraph();
     }
+  };
+
+  const handleImportClick = () => {
+    fileInputRef.current?.click();
+  };
+
+  const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (file && onImportGraph) {
+      onImportGraph(file);
+    }
+    event.target.value = "";
   };
 
   return (
@@ -182,6 +218,35 @@ const GraphToolbar = ({
 
       {/* Graph actions */}
       <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
+        <Tooltip title="Undo (Ctrl+Z)">
+          <span>
+            <ActionIconButton
+              onClick={onUndo}
+              disabled={!canUndo}
+              data-testid="undo-graph-button"
+              aria-label="Undo"
+            >
+              <UndoRoundedIcon sx={{ fontSize: 18 }} />
+            </ActionIconButton>
+          </span>
+        </Tooltip>
+        <Tooltip title="Redo (Ctrl+Y)">
+          <span>
+            <ActionIconButton
+              onClick={onRedo}
+              disabled={!canRedo}
+              data-testid="redo-graph-button"
+              aria-label="Redo"
+            >
+              <RedoRoundedIcon sx={{ fontSize: 18 }} />
+            </ActionIconButton>
+          </span>
+        </Tooltip>
+        <Divider
+          orientation="vertical"
+          flexItem
+          sx={{ borderColor: "rgba(148, 163, 184, 0.14)", my: 0.75, mx: 0.25 }}
+        />
         <Tooltip title="Save Graph">
           <ActionIconButton
             onClick={saveGraph}
@@ -200,6 +265,32 @@ const GraphToolbar = ({
             <AddIcon sx={{ fontSize: 20 }} />
           </ActionIconButton>
         </Tooltip>
+        <Tooltip title="Export Preset (.ducks)">
+          <ActionIconButton
+            onClick={onExportGraph}
+            data-testid="export-graph-button"
+            aria-label="Export Graph"
+          >
+            <FileDownloadRoundedIcon sx={{ fontSize: 18 }} />
+          </ActionIconButton>
+        </Tooltip>
+        <Tooltip title="Import Preset (.ducks)">
+          <ActionIconButton
+            onClick={handleImportClick}
+            data-testid="import-graph-button"
+            aria-label="Import Graph"
+          >
+            <FileUploadRoundedIcon sx={{ fontSize: 18 }} />
+          </ActionIconButton>
+        </Tooltip>
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".ducks,.json"
+          onChange={handleFileChange}
+          style={{ display: "none" }}
+          aria-label="Import preset file"
+        />
         <Tooltip title="Share Graph JSON">
           <ActionIconButton
             onClick={onShareGraph}

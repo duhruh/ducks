@@ -56,6 +56,7 @@ namespace ducks::builtin
         }
         envelope = 0.0f;
         reductionDb = 0.0f;
+        setGainReductionDb(0.0f);
         updateFiltersIfNeeded(true);
     }
 
@@ -66,6 +67,7 @@ namespace ducks::builtin
         juce::ScopedNoDenormals noDenormals;
         if (bypass->get())
         {
+            setGainReductionDb(0.0f);
             return;
         }
 
@@ -126,5 +128,6 @@ namespace ducks::builtin
                 channels[ch][i] -= subtractScale * bandSamples[static_cast<size_t>(ch)];
             }
         }
+        setGainReductionDb(std::max(0.0f, reductionDb));
     }
 } // namespace ducks::builtin

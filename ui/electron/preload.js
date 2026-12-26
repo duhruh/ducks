@@ -93,11 +93,21 @@ const ducksApi = {
     getState: () => ipcRenderer.invoke("tray.getState"),
     syncState: (state) => ipcRenderer.send("tray.syncState", state),
     toggleEngine: () => ipcRenderer.send("tray.toggleEngine"),
+    toggleMute: () => ipcRenderer.send("tray.toggleMute"),
+    toggleBypass: () => ipcRenderer.send("tray.toggleBypass"),
+    selectPreset: (presetId) => ipcRenderer.send("tray.selectPreset", presetId),
     openMainWindow: () => ipcRenderer.send("tray.openMainWindow"),
     quitApp: () => ipcRenderer.send("tray.quitApp"),
     hidePopover: () => ipcRenderer.send("tray.hidePopover"),
     onStateChange: (cb) => subscribe("tray.state", cb),
     onToggleEngineRequest: (cb) => subscribe("tray.toggleEngineRequest", cb),
+    onToggleMuteRequest: (cb) => subscribe("tray.toggleMuteRequest", cb),
+    onToggleBypassRequest: (cb) => subscribe("tray.toggleBypassRequest", cb),
+    onSelectPresetRequest: (cb) => subscribe("tray.selectPresetRequest", cb),
+  },
+  app: {
+    getLoginItem: () => ipcRenderer.invoke("app.getLoginItem"),
+    setLoginItem: (options) => ipcRenderer.invoke("app.setLoginItem", options),
   },
 };
 

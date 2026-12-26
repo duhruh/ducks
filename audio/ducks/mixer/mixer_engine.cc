@@ -105,6 +105,34 @@ namespace ducks
         graphFactory_ = std::move(factory);
     }
 
+    void MixerEngine::setSpectrumCallback(SpectrumCallback cb)
+    {
+        std::unique_lock<std::mutex> lock(mutex_);
+        spectrumCallback_ = std::move(cb);
+    }
+
+    bool MixerEngine::playSoundboardClip(std::string_view clipId,
+                                         std::string_view filePath,
+                                         float volume,
+                                         std::string *errorOut)
+    {
+        return soundboardPlayer_.playClip(clipId, filePath, volume, kMixerSampleRate, errorOut);
+    }
+
+    void MixerEngine::playSoundboardTestBuffer(std::string_view clipId,
+                                               const float *left,
+                                               const float *right,
+                                               int numFrames,
+                                               float volume)
+    {
+        soundboardPlayer_.playTestBuffer(clipId, left, right, numFrames, volume);
+    }
+
+    void MixerEngine::stopSoundboardClips(std::string_view clipId)
+    {
+        soundboardPlayer_.stopClip(clipId);
+    }
+
     void MixerEngine::setOpenEndpoints(bool openEndpoints) noexcept
     {
         std::unique_lock<std::mutex> lock(mutex_);
@@ -515,7 +543,19 @@ namespace ducks
 
         for (auto &strip : strips_)
         {
-            const int framesRead = strip->inputRing->pop(stripLeft_.data(), stripRight_.data(), numFrames);
+            int framesRead = 0;
+            bool soundboardActive = false;
+            if (strip->config.sourcekind() == audio::proto::v1::audio::MIXER_SOURCE_SOUNDBOARD)
+            {
+                std::fill_n(stripLeft_.data(), numFrames, 0.0f);
+                std::fill_n(stripRight_.data(), numFrames, 0.0f);
+                soundboardActive = soundboardPlayer_.hasActiveClips();
+                soundboardPlayer_.renderBlock(stripLeft_.data(), stripRight_.data(), numFrames);
+            }
+            else
+            {
+                framesRead = strip->inputRing->pop(stripLeft_.data(), stripRight_.data(), numFrames);
+            }
             const bool isMono = strip->mono.load(std::memory_order_relaxed);
             if (isMono)
             {
@@ -560,6 +600,7 @@ namespace ducks
             strip->peakRightDb.store(linearToDb(peakR), std::memory_order_relaxed);
             const bool stripActive = (strip->deviceInput != nullptr && strip->deviceInput->isOpen()) ||
                                      (strip->appCapture != nullptr && strip->appCapture->isRunning()) ||
+                                     soundboardActive ||
                                      framesRead > 0;
             strip->active.store(stripActive, std::memory_order_relaxed);
 
@@ -607,6 +648,44 @@ namespace ducks
 
             const double outRate = (bus.deviceOutput != nullptr) ? bus.deviceOutput->actualSampleRate() : kMixerSampleRate;
             bus.outputRing->pushResampled(busLeft_[b].data(), busRight_[b].data(), numFrames, kMixerSampleRate, outRate);
+        }
+
+        SpectrumCallback cb;
+        std::vector<float> tapLeft;
+        std::vector<float> tapRight;
+        if (spectrumCallback_)
+        {
+            std::size_t tapIdx = 0;
+            bool foundA1 = false;
+            for (std::size_t b = 0; b < buses_.size(); ++b)
+            {
+                if (buses_[b]->config.id() == "A1")
+                {
+                    tapIdx = b;
+                    foundA1 = true;
+                    break;
+                }
+            }
+            if (!foundA1)
+            {
+                for (std::size_t b = 0; b < buses_.size(); ++b)
+                {
+                    if (buses_[b]->config.id() == "B1")
+                    {
+                        tapIdx = b;
+                        break;
+                    }
+                }
+            }
+            cb = spectrumCallback_;
+            tapLeft.assign(busLeft_[tapIdx].begin(), busLeft_[tapIdx].begin() + numFrames);
+            tapRight.assign(busRight_[tapIdx].begin(), busRight_[tapIdx].begin() + numFrames);
+        }
+
+        lock.unlock();
+        if (cb)
+        {
+            cb(tapLeft.data(), tapRight.data(), numFrames);
         }
     }
 

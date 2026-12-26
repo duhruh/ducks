@@ -34,6 +34,7 @@ namespace ducks::builtin
         }
         writePos = 0;
         currentGain = 1.0f;
+        setGainReductionDb(0.0f);
         setLatencySamples(lookaheadSamples);
     }
 
@@ -44,6 +45,7 @@ namespace ducks::builtin
         juce::ScopedNoDenormals noDenormals;
         if (bypass->get())
         {
+            setGainReductionDb(0.0f);
             return;
         }
 
@@ -115,5 +117,7 @@ namespace ducks::builtin
                 channels[ch][i] = std::clamp(channels[ch][i] * finalGain, -ceiling, ceiling);
             }
         }
+        const float grDb = -juce::Decibels::gainToDecibels(std::max(currentGain, 1e-5f));
+        setGainReductionDb(std::max(0.0f, grDb));
     }
 } // namespace ducks::builtin

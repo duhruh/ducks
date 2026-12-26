@@ -23,6 +23,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { DucksState } from "../reducers/ducks";
 import type { SettingsState } from "../reducers/settings";
 import type { EngineDefaults } from "../types/ducksApi";
+import type { GlobalVoiceHotkeys, KeyBinding } from "../types/models";
+import HotKeyEdit from "./soundboard/HotKeyEdit";
 
 export interface DuckSettingsProps {
   settings: SettingsState;
@@ -36,10 +38,39 @@ export interface DuckSettingsProps {
   onSetExe: (exe: string) => void;
   onSetConfigPath: (configPath: string) => void;
   onSetAutoStartEngine?: (enabled: boolean) => void;
+  onSetLaunchAtStartup?: (enabled: boolean) => void;
+  onSetStartMinimized?: (enabled: boolean) => void;
+  onSetGlobalHotkey?: (
+    action: keyof GlobalVoiceHotkeys,
+    binding: KeyBinding
+  ) => void;
+  onClearGlobalHotkey?: (action: keyof GlobalVoiceHotkeys) => void;
   onSetAudioEndpoint: (endpoint: string) => void;
   onSetAuthEndpoint?: (endpoint: string) => void;
   onSetGraphEndpoint?: (endpoint: string) => void;
 }
+
+const GLOBAL_HOTKEY_ROWS: {
+  action: keyof GlobalVoiceHotkeys;
+  label: string;
+  description: string;
+}[] = [
+  {
+    action: "muteMic",
+    label: "Mute Mic",
+    description: "Toggle microphone mute from any app or game.",
+  },
+  {
+    action: "toggleBypass",
+    label: "Toggle FX Bypass",
+    description: "Bypass or re-enable live voice effects globally.",
+  },
+  {
+    action: "cyclePreset",
+    label: "Cycle Voice Preset",
+    description: "Step to the next saved voice graph preset.",
+  },
+];
 
 const getLogLineColor = (line: string): string => {
   const lower = line.toLowerCase();
@@ -107,6 +138,10 @@ const DuckSettings = ({
   onSetExe,
   onSetConfigPath,
   onSetAutoStartEngine,
+  onSetLaunchAtStartup,
+  onSetStartMinimized,
+  onSetGlobalHotkey,
+  onClearGlobalHotkey,
   onSetAudioEndpoint,
 }: DuckSettingsProps) => {
   const [savedFeedback, setSavedFeedback] = useState(false);
@@ -173,6 +208,26 @@ const DuckSettings = ({
     : ducks.isStarted
     ? "#ffd43b"
     : "#64748b";
+
+  const globalHotkeys: GlobalVoiceHotkeys = useMemo(
+    () => ({
+      muteMic: settings.ducks.globalHotkeys?.muteMic ?? null,
+      toggleBypass: settings.ducks.globalHotkeys?.toggleBypass ?? null,
+      cyclePreset: settings.ducks.globalHotkeys?.cyclePreset ?? null,
+    }),
+    [settings.ducks.globalHotkeys]
+  );
+
+  const hotkeyMap = useMemo(() => {
+    const map: Record<string, KeyBinding> = {};
+    for (const row of GLOBAL_HOTKEY_ROWS) {
+      const binding = globalHotkeys[row.action];
+      if (binding?.sequence) {
+        map[row.action] = binding;
+      }
+    }
+    return map;
+  }, [globalHotkeys]);
 
   return (
     <Box
@@ -489,6 +544,169 @@ const DuckSettings = ({
             </Box>
           )}
         </Box>
+      </Paper>
+
+      {/* System Startup Card */}
+      <Paper
+        elevation={0}
+        data-testid="system-startup-card"
+        sx={{
+          p: 2.5,
+          borderRadius: "12px",
+          bgcolor: "#1d3f73",
+          border: "1px solid rgba(147, 197, 253, 0.18)",
+          display: "flex",
+          flexDirection: "column",
+          gap: 1.5,
+          backgroundImage: "none",
+        }}
+      >
+        <Box>
+          <Typography variant="subtitle1" sx={{ fontWeight: 700, color: "#f1f5f9" }}>
+            System Startup
+          </Typography>
+          <Typography variant="caption" sx={{ color: "#94a3b8" }}>
+            Control how Ducks launches with your desktop environment.
+          </Typography>
+        </Box>
+
+        <Box
+          sx={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            px: 1.5,
+            py: 1,
+            borderRadius: "8px",
+            bgcolor: "#102544",
+            border: "1px solid rgba(147, 197, 253, 0.16)",
+          }}
+        >
+          <Box>
+            <Typography variant="body2" sx={{ fontWeight: 700, color: "#f1f5f9" }}>
+              Launch Ducks when Windows starts
+            </Typography>
+            <Typography variant="caption" sx={{ color: "#94a3b8" }}>
+              Automatically register Ducks as a Windows login item.
+            </Typography>
+          </Box>
+          <Switch
+            checked={Boolean(settings.ducks.launchAtStartup)}
+            inputProps={{ "aria-label": "Launch Ducks when Windows starts" }}
+            onChange={(_e, next) => onSetLaunchAtStartup?.(next)}
+            sx={{
+              "& .MuiSwitch-switchBase.Mui-checked": {
+                color: "#ffd43b",
+              },
+              "& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track": {
+                backgroundColor: "#f59e0b",
+              },
+            }}
+          />
+        </Box>
+
+        <Box
+          sx={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            px: 1.5,
+            py: 1,
+            borderRadius: "8px",
+            bgcolor: "#102544",
+            border: "1px solid rgba(147, 197, 253, 0.16)",
+          }}
+        >
+          <Box>
+            <Typography variant="body2" sx={{ fontWeight: 700, color: "#f1f5f9" }}>
+              Start minimized to system tray
+            </Typography>
+            <Typography variant="caption" sx={{ color: "#94a3b8" }}>
+              Keep Ducks running quietly in the tray popover when launched.
+            </Typography>
+          </Box>
+          <Switch
+            checked={Boolean(settings.ducks.startMinimized)}
+            inputProps={{ "aria-label": "Start minimized to system tray" }}
+            onChange={(_e, next) => onSetStartMinimized?.(next)}
+            sx={{
+              "& .MuiSwitch-switchBase.Mui-checked": {
+                color: "#ffd43b",
+              },
+              "& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track": {
+                backgroundColor: "#f59e0b",
+              },
+            }}
+          />
+        </Box>
+      </Paper>
+
+      {/* Global Voice Hotkeys Card */}
+      <Paper
+        elevation={0}
+        data-testid="global-hotkeys-card"
+        sx={{
+          p: 2.5,
+          borderRadius: "12px",
+          bgcolor: "#1d3f73",
+          border: "1px solid rgba(147, 197, 253, 0.18)",
+          display: "flex",
+          flexDirection: "column",
+          gap: 1.5,
+          backgroundImage: "none",
+        }}
+      >
+        <Box>
+          <Typography variant="subtitle1" sx={{ fontWeight: 700, color: "#f1f5f9" }}>
+            Global Voice Hotkeys
+          </Typography>
+          <Typography variant="caption" sx={{ color: "#94a3b8" }}>
+            Trigger voice controls system-wide, even when Ducks is minimized.
+          </Typography>
+        </Box>
+
+        {GLOBAL_HOTKEY_ROWS.map((row) => {
+          const binding: KeyBinding = globalHotkeys[row.action] ?? {
+            name: row.label,
+            sequence: "",
+            events: [],
+          };
+          return (
+            <Box
+              key={row.action}
+              sx={{
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 1.5,
+                px: 1.5,
+                py: 1,
+                borderRadius: "8px",
+                bgcolor: "#102544",
+                border: "1px solid rgba(147, 197, 253, 0.16)",
+              }}
+            >
+              <Box>
+                <Typography variant="body2" sx={{ fontWeight: 700, color: "#f1f5f9" }}>
+                  {row.label}
+                </Typography>
+                <Typography variant="caption" sx={{ color: "#94a3b8" }}>
+                  {row.description}
+                </Typography>
+              </Box>
+              <HotKeyEdit
+                name={row.label}
+                currentKeyMap={hotkeyMap}
+                currentBinding={binding}
+                onAddKeyBinding={(nextBinding) =>
+                  onSetGlobalHotkey?.(row.action, nextBinding)
+                }
+                onRemoveKeyBinding={() => onClearGlobalHotkey?.(row.action)}
+              />
+            </Box>
+          );
+        })}
       </Paper>
 
       {/* Live Engine Console */}

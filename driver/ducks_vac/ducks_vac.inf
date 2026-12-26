@@ -1,0 +1,244 @@
+;
+; ducks_vac.inf — Ducks Virtual Audio Driver (MEDIA class, WaveRT/PortCls)
+;
+; Exposes 5 virtual audio endpoints matching `endpoints.h` and `shared_ring.h`:
+;   - Ducks Microphone (Capture)
+;   - Ducks Game       (Render)
+;   - Ducks Chat       (Render)
+;   - Ducks Media      (Render)
+;   - Ducks Stream     (Capture)
+;
+
+[Version]
+Signature   = "$WINDOWS NT$"
+Class       = MEDIA
+ClassGuid   = {4d36e96c-e325-11ce-bfc1-08002be10318}
+Provider    = %ProviderName%
+DriverVer   = 12/26/2026,0.7.0.0
+CatalogFile = ducks_vac.cat
+PnpLockdown = 1
+
+[SourceDisksNames]
+1 = %DiskName%,,,""
+
+[SourceDisksFiles]
+ducks_vac.sys = 1,,
+
+[DestinationDirs]
+DefaultDestDir = 13 ; Driver Store (Windows 10 1803+)
+
+[Manufacturer]
+%MfgName% = DucksVac,NTamd64.10.0...19041
+
+[DucksVac.NTamd64.10.0...19041]
+%DucksVac.DeviceDesc% = DucksVac_Install, ROOT\DucksVac
+
+;------------------------------------------------------------------------------
+; Device Installation
+;------------------------------------------------------------------------------
+
+[DucksVac_Install]
+Include   = ks.inf,wdmaudio.inf
+Needs     = KS.Registration,WDMAUDIO.Registration
+CopyFiles = DucksVac_CopyFiles
+AddReg    = DucksVac_AddReg
+
+[DucksVac_Install.HW]
+AddReg = DucksVac_Security_AddReg
+
+[DucksVac_Security_AddReg]
+; Allow interactive users and LocalSystem full device interface access
+HKR,,Security,,"D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;IU)"
+
+[DucksVac_CopyFiles]
+ducks_vac.sys
+
+[DucksVac_AddReg]
+HKR,,AssociatedFilters,,"wdmaud,swmidi,redbook"
+HKR,,Driver,,ducks_vac.sys
+HKR,,NTMPDriver,,"ducks_vac.sys,sbemul.sys"
+HKR,Drivers,SubClasses,,"wave,mixer"
+HKR,Drivers\wave\wdmaud.drv,Driver,,wdmaud.drv
+HKR,Drivers\mixer\wdmaud.drv,Driver,,wdmaud.drv
+HKR,Drivers\wave\wdmaud.drv,Description,,%DucksVac.DeviceDesc%
+HKR,Drivers\mixer\wdmaud.drv,Description,,%DucksVac.DeviceDesc%
+
+; Friendly names registered under MediaCategories (matched to endpoints.h GUIDs)
+HKLM,%MediaCategories%\%NAME_MIC_GUID%,Name,,%DucksMic.Name%
+HKLM,%MediaCategories%\%NAME_GAME_GUID%,Name,,%DucksGame.Name%
+HKLM,%MediaCategories%\%NAME_CHAT_GUID%,Name,,%DucksChat.Name%
+HKLM,%MediaCategories%\%NAME_MEDIA_GUID%,Name,,%DucksMedia.Name%
+HKLM,%MediaCategories%\%NAME_STREAM_GUID%,Name,,%DucksStream.Name%
+
+;------------------------------------------------------------------------------
+; Services
+;------------------------------------------------------------------------------
+
+[DucksVac_Install.Services]
+AddService = ducks_vac,0x00000002,DucksVac_Service_Inst
+
+[DucksVac_Service_Inst]
+DisplayName   = %DucksVac.SvcDesc%
+ServiceType   = 1 ; SERVICE_KERNEL_DRIVER
+StartType     = 3 ; SERVICE_DEMAND_START
+ErrorControl  = 1 ; SERVICE_ERROR_NORMAL
+ServiceBinary = %13%\ducks_vac.sys
+
+;------------------------------------------------------------------------------
+; Audio Endpoint Interfaces (WaveRT + Topology for all 5 endpoints)
+;------------------------------------------------------------------------------
+
+[DucksVac_Install.Interfaces]
+; 1. Ducks Microphone (Capture)
+AddInterface = %KSCATEGORY_AUDIO%,%KSNAME_WaveMic%,DucksVac.I.WaveMic
+AddInterface = %KSCATEGORY_CAPTURE%,%KSNAME_WaveMic%,DucksVac.I.WaveMic
+AddInterface = %KSCATEGORY_REALTIME%,%KSNAME_WaveMic%,DucksVac.I.WaveMic
+AddInterface = %KSCATEGORY_AUDIO%,%KSNAME_TopoMic%,DucksVac.I.TopoMic
+AddInterface = %KSCATEGORY_TOPOLOGY%,%KSNAME_TopoMic%,DucksVac.I.TopoMic
+
+; 2. Ducks Game (Render)
+AddInterface = %KSCATEGORY_AUDIO%,%KSNAME_WaveGame%,DucksVac.I.WaveGame
+AddInterface = %KSCATEGORY_RENDER%,%KSNAME_WaveGame%,DucksVac.I.WaveGame
+AddInterface = %KSCATEGORY_REALTIME%,%KSNAME_WaveGame%,DucksVac.I.WaveGame
+AddInterface = %KSCATEGORY_AUDIO%,%KSNAME_TopoGame%,DucksVac.I.TopoGame
+AddInterface = %KSCATEGORY_TOPOLOGY%,%KSNAME_TopoGame%,DucksVac.I.TopoGame
+
+; 3. Ducks Chat (Render)
+AddInterface = %KSCATEGORY_AUDIO%,%KSNAME_WaveChat%,DucksVac.I.WaveChat
+AddInterface = %KSCATEGORY_RENDER%,%KSNAME_WaveChat%,DucksVac.I.WaveChat
+AddInterface = %KSCATEGORY_REALTIME%,%KSNAME_WaveChat%,DucksVac.I.WaveChat
+AddInterface = %KSCATEGORY_AUDIO%,%KSNAME_TopoChat%,DucksVac.I.TopoChat
+AddInterface = %KSCATEGORY_TOPOLOGY%,%KSNAME_TopoChat%,DucksVac.I.TopoChat
+
+; 4. Ducks Media (Render)
+AddInterface = %KSCATEGORY_AUDIO%,%KSNAME_WaveMedia%,DucksVac.I.WaveMedia
+AddInterface = %KSCATEGORY_RENDER%,%KSNAME_WaveMedia%,DucksVac.I.WaveMedia
+AddInterface = %KSCATEGORY_REALTIME%,%KSNAME_WaveMedia%,DucksVac.I.WaveMedia
+AddInterface = %KSCATEGORY_AUDIO%,%KSNAME_TopoMedia%,DucksVac.I.TopoMedia
+AddInterface = %KSCATEGORY_TOPOLOGY%,%KSNAME_TopoMedia%,DucksVac.I.TopoMedia
+
+; 5. Ducks Stream (Capture)
+AddInterface = %KSCATEGORY_AUDIO%,%KSNAME_WaveStream%,DucksVac.I.WaveStream
+AddInterface = %KSCATEGORY_CAPTURE%,%KSNAME_WaveStream%,DucksVac.I.WaveStream
+AddInterface = %KSCATEGORY_REALTIME%,%KSNAME_WaveStream%,DucksVac.I.WaveStream
+AddInterface = %KSCATEGORY_AUDIO%,%KSNAME_TopoStream%,DucksVac.I.TopoStream
+AddInterface = %KSCATEGORY_TOPOLOGY%,%KSNAME_TopoStream%,DucksVac.I.TopoStream
+
+; Interface Friendly Names & Curve/CLSID Registration
+[DucksVac.I.WaveMic]
+AddReg = DucksVac.I.WaveMic.AddReg
+[DucksVac.I.WaveMic.AddReg]
+HKR,,CLSID,,%Proxy.CLSID%
+HKR,,FriendlyName,,%DucksMic.WaveName%
+
+[DucksVac.I.TopoMic]
+AddReg = DucksVac.I.TopoMic.AddReg
+[DucksVac.I.TopoMic.AddReg]
+HKR,,CLSID,,%Proxy.CLSID%
+HKR,,FriendlyName,,%DucksMic.TopoName%
+
+[DucksVac.I.WaveGame]
+AddReg = DucksVac.I.WaveGame.AddReg
+[DucksVac.I.WaveGame.AddReg]
+HKR,,CLSID,,%Proxy.CLSID%
+HKR,,FriendlyName,,%DucksGame.WaveName%
+
+[DucksVac.I.TopoGame]
+AddReg = DucksVac.I.TopoGame.AddReg
+[DucksVac.I.TopoGame.AddReg]
+HKR,,CLSID,,%Proxy.CLSID%
+HKR,,FriendlyName,,%DucksGame.TopoName%
+
+[DucksVac.I.WaveChat]
+AddReg = DucksVac.I.WaveChat.AddReg
+[DucksVac.I.WaveChat.AddReg]
+HKR,,CLSID,,%Proxy.CLSID%
+HKR,,FriendlyName,,%DucksChat.WaveName%
+
+[DucksVac.I.TopoChat]
+AddReg = DucksVac.I.TopoChat.AddReg
+[DucksVac.I.TopoChat.AddReg]
+HKR,,CLSID,,%Proxy.CLSID%
+HKR,,FriendlyName,,%DucksChat.TopoName%
+
+[DucksVac.I.WaveMedia]
+AddReg = DucksVac.I.WaveMedia.AddReg
+[DucksVac.I.WaveMedia.AddReg]
+HKR,,CLSID,,%Proxy.CLSID%
+HKR,,FriendlyName,,%DucksMedia.WaveName%
+
+[DucksVac.I.TopoMedia]
+AddReg = DucksVac.I.TopoMedia.AddReg
+[DucksVac.I.TopoMedia.AddReg]
+HKR,,CLSID,,%Proxy.CLSID%
+HKR,,FriendlyName,,%DucksMedia.TopoName%
+
+[DucksVac.I.WaveStream]
+AddReg = DucksVac.I.WaveStream.AddReg
+[DucksVac.I.WaveStream.AddReg]
+HKR,,CLSID,,%Proxy.CLSID%
+HKR,,FriendlyName,,%DucksStream.WaveName%
+
+[DucksVac.I.TopoStream]
+AddReg = DucksVac.I.TopoStream.AddReg
+[DucksVac.I.TopoStream.AddReg]
+HKR,,CLSID,,%Proxy.CLSID%
+HKR,,FriendlyName,,%DucksStream.TopoName%
+
+;------------------------------------------------------------------------------
+; Strings
+;------------------------------------------------------------------------------
+
+[Strings]
+ProviderName         = "Ducks Audio"
+MfgName              = "Ducks Audio"
+DiskName             = "Ducks Virtual Audio Driver Installation Disk"
+DucksVac.DeviceDesc  = "Ducks Virtual Audio Driver"
+DucksVac.SvcDesc     = "Ducks Virtual Audio Driver Service"
+
+Proxy.CLSID          = "{17CCA71B-ECD7-11D0-B908-00A0C9223196}"
+KSCATEGORY_AUDIO     = "{6994AD04-93EF-11D0-A3CC-00A0C9223196}"
+KSCATEGORY_RENDER    = "{65E8773E-8F56-11D0-A3B9-00A0C9223196}"
+KSCATEGORY_CAPTURE   = "{65E8773D-8F56-11D0-A3B9-00A0C9223196}"
+KSCATEGORY_REALTIME  = "{EB115FFC-10C8-4964-831D-6DCB02E6F23F}"
+KSCATEGORY_TOPOLOGY  = "{DDA54A40-1E4C-11D1-A050-405705C10000}"
+MediaCategories      = "SYSTEM\CurrentControlSet\Control\MediaCategories"
+
+; Subdevice names (MUST match endpoints.h)
+KSNAME_WaveMic       = "DucksWaveMic"
+KSNAME_TopoMic       = "DucksTopoMic"
+KSNAME_WaveGame      = "DucksWaveGame"
+KSNAME_TopoGame      = "DucksTopoGame"
+KSNAME_WaveChat      = "DucksWaveChat"
+KSNAME_TopoChat      = "DucksTopoChat"
+KSNAME_WaveMedia     = "DucksWaveMedia"
+KSNAME_TopoMedia     = "DucksTopoMedia"
+KSNAME_WaveStream    = "DucksWaveStream"
+KSNAME_TopoStream    = "DucksTopoStream"
+
+; Friendly-name GUIDs (MUST match endpoints.h)
+NAME_MIC_GUID        = "{D1C50030-7F3A-4B8E-9C10-000000000001}"
+NAME_GAME_GUID       = "{D1C50030-7F3A-4B8E-9C10-000000000002}"
+NAME_CHAT_GUID       = "{D1C50030-7F3A-4B8E-9C10-000000000003}"
+NAME_MEDIA_GUID      = "{D1C50030-7F3A-4B8E-9C10-000000000004}"
+NAME_STREAM_GUID     = "{D1C50030-7F3A-4B8E-9C10-000000000005}"
+
+DucksMic.Name        = "Ducks Microphone"
+DucksMic.WaveName    = "Ducks Microphone"
+DucksMic.TopoName    = "Ducks Microphone Topology"
+
+DucksGame.Name       = "Ducks Game"
+DucksGame.WaveName   = "Ducks Game"
+DucksGame.TopoName   = "Ducks Game Topology"
+
+DucksChat.Name       = "Ducks Chat"
+DucksChat.WaveName   = "Ducks Chat"
+DucksChat.TopoName   = "Ducks Chat Topology"
+
+DucksMedia.Name      = "Ducks Media"
+DucksMedia.WaveName  = "Ducks Media"
+DucksMedia.TopoName  = "Ducks Media Topology"
+
+DucksStream.Name     = "Ducks Stream"
+DucksStream.WaveName = "Ducks Stream"
+DucksStream.TopoName = "Ducks Stream Topology"

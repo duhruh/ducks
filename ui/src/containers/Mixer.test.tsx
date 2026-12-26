@@ -70,6 +70,11 @@ describe("Mixer container", () => {
         { pid: 4242, processName: "Discord.exe", displayName: "Discord" },
       ],
     });
+    vi.spyOn(services.audio, "GetVirtualDriverStatus").mockResolvedValue({
+      driverInstalled: true,
+      detectedVirtualDevices: ["Ducks Microphone", "Ducks Game"],
+      sharedMemoryPrefix: "Global\\DucksVac_",
+    });
     vi.spyOn(services.audio, "CreateGraph").mockResolvedValue({
       graph: { id: "Broadcast Voice", nodes: [], connections: [] },
     });
@@ -96,6 +101,13 @@ describe("Mixer container", () => {
     await waitFor(() => {
       expect(store.getState().mixer.runningApps).toHaveLength(1);
     });
+
+    // Switch strip-mic to Soundboard source then back to App mode
+    fireEvent.click(screen.getByTestId("strip-source-soundboard-strip-mic"));
+    expect(store.getState().mixer.strips[0].sourceKind).toBe(
+      "MIXER_SOURCE_SOUNDBOARD"
+    );
+    expect(await screen.findByText("Ducks VAC Installed")).toBeInTheDocument();
 
     // Switch strip-mic to App mode
     fireEvent.click(screen.getByTestId("strip-source-app-strip-mic"));

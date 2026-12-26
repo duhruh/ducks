@@ -22,6 +22,9 @@ export interface SoundListProps {
   onDeleteSound: (sound: SoundItem) => void;
   onGetStopAll: (fn: () => void) => void;
   onSoundVolumeChange: (uuid: string, volume: number) => void;
+  onNativePlay?: (sound: SoundItem) => void;
+  onNativeStop?: (uuid: string) => void;
+  onNativeStopAll?: () => void;
   engine?: SoundboardEngine;
 }
 
@@ -35,6 +38,9 @@ const SoundList = ({
   onDeleteSound,
   onGetStopAll,
   onSoundVolumeChange,
+  onNativePlay,
+  onNativeStop,
+  onNativeStopAll,
   engine = soundboardEngine,
 }: SoundListProps) => {
   const snapshot = useSyncExternalStore(engine.subscribe, engine.getSnapshot);
@@ -58,8 +64,8 @@ const SoundList = ({
   }, [engine, currentSoundDevice]);
 
   useEffect(() => {
-    onGetStopAll(engine.stopAll);
-  }, [engine, onGetStopAll]);
+    onGetStopAll(onNativeStopAll ?? engine.stopAll);
+  }, [engine, onGetStopAll, onNativeStopAll]);
 
   useEffect(() => {
     return engine.attachKeyListener(
@@ -137,13 +143,13 @@ const SoundList = ({
               currentKeyMap={currentKeyMap}
               isPlaying={isPlaying}
               progress={progress}
-              onPlay={engine.play}
-              onStop={engine.stop}
+              onPlay={onNativePlay ?? engine.play}
+              onStop={onNativeStop ?? engine.stop}
               onVolumePreview={engine.setVolume}
               onAddKeyBinding={onAddKeyBinding}
               onRemoveKeyBinding={onRemoveKeyBinding}
               onDelete={() => {
-                engine.stop(sound.uuid);
+                (onNativeStop ?? engine.stop)(sound.uuid);
                 onDeleteSound(sound);
               }}
               onSoundVolumeChange={onSoundVolumeChange}

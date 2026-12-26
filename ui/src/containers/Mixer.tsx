@@ -1,6 +1,10 @@
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import AppsRoundedIcon from "@mui/icons-material/AppsRounded";
+import CableRoundedIcon from "@mui/icons-material/CableRounded";
 import DeleteOutlineRoundedIcon from "@mui/icons-material/DeleteOutlineRounded";
+import ExpandLessRoundedIcon from "@mui/icons-material/ExpandLessRounded";
+import ExpandMoreRoundedIcon from "@mui/icons-material/ExpandMoreRounded";
+import LibraryMusicRoundedIcon from "@mui/icons-material/LibraryMusicRounded";
 import MicRoundedIcon from "@mui/icons-material/MicRounded";
 import OpenInNewRoundedIcon from "@mui/icons-material/OpenInNewRounded";
 import RefreshRoundedIcon from "@mui/icons-material/RefreshRounded";
@@ -11,6 +15,7 @@ import {
   Button,
   ButtonBase,
   Chip,
+  Collapse,
   FormControl,
   IconButton,
   InputLabel,
@@ -59,6 +64,7 @@ import type {
   MixerSourceKind,
   MixerState,
   MixerStripConfig,
+  VirtualDriverStatus,
 } from "../types/models";
 
 const BUS_HINTS: Record<string, string> = {
@@ -88,6 +94,11 @@ const Mixer = () => {
   }>({ strips: {}, buses: {} });
   const [mixerError, setMixerError] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [virtualPanelOpen, setVirtualPanelOpen] = useState(false);
+  const [virtualStatus, setVirtualStatus] = useState<VirtualDriverStatus | null>(null);
+  const [routeAppPid, setRouteAppPid] = useState<string>("");
+  const [routeDeviceName, setRouteDeviceName] = useState<string>("");
+  const [routeMessage, setRouteMessage] = useState<string | null>(null);
 
   const throttleTimerRef = useRef<number | null>(null);
   const pendingStateRef = useRef<MixerState | null>(null);
@@ -230,6 +241,12 @@ const Mixer = () => {
       ]);
       dispatch(setAudioDevices(devRes.devices ?? []));
       dispatch(setRunningApps(appRes.apps ?? []));
+      try {
+        const vStatus = await services.audio.GetVirtualDriverStatus();
+        setVirtualStatus(vStatus);
+      } catch {
+        // Optional virtual driver status check.
+      }
     } catch (err) {
       setMixerError(`Failed to refresh devices/apps: ${String(err)}`);
     } finally {
@@ -664,21 +681,51 @@ const Mixer = () => {
                   <ToggleButton
                     value="MIXER_SOURCE_DEVICE"
                     data-testid={`strip-source-device-${strip.id}`}
+                    aria-label="Device"
                   >
-                    <MicRoundedIcon sx={{ fontSize: 14 }} />
-                    Device
+                    <MicRoundedIcon sx={{ fontSize: 13 }} />
+                    Dev
                   </ToggleButton>
                   <ToggleButton
                     value="MIXER_SOURCE_APP"
                     data-testid={`strip-source-app-${strip.id}`}
+                    aria-label="App"
                   >
-                    <AppsRoundedIcon sx={{ fontSize: 14 }} />
+                    <AppsRoundedIcon sx={{ fontSize: 13 }} />
                     App
+                  </ToggleButton>
+                  <ToggleButton
+                    value="MIXER_SOURCE_SOUNDBOARD"
+                    data-testid={`strip-source-soundboard-${strip.id}`}
+                    aria-label="Sounds"
+                  >
+                    <LibraryMusicRoundedIcon sx={{ fontSize: 13 }} />
+                    Sfx
                   </ToggleButton>
                 </ToggleButtonGroup>
 
                 {/* Source Picker */}
-                {strip.sourceKind === "MIXER_SOURCE_APP" ? (
+                {strip.sourceKind === "MIXER_SOURCE_SOUNDBOARD" ? (
+                  <Box
+                    sx={{
+                      px: 1.25,
+                      py: 1,
+                      borderRadius: "8px",
+                      bgcolor: "#102544",
+                      border: "1px solid rgba(255, 212, 59, 0.25)",
+                    }}
+                  >
+                    <Typography
+                      variant="caption"
+                      sx={{ color: DECK_COLORS.yellowLight, fontWeight: 700, display: "block" }}
+                    >
+                      Soundboard Bus
+                    </Typography>
+                    <Typography variant="caption" sx={{ color: "#94a3b8", fontSize: "0.66rem" }}>
+                      Clips played in Sounds route here live
+                    </Typography>
+                  </Box>
+                ) : strip.sourceKind === "MIXER_SOURCE_APP" ? (
                   <FormControl fullWidth size="small">
                     <InputLabel sx={{ color: "#94a3b8", fontSize: "0.75rem" }}>
                       Running App
@@ -1246,6 +1293,180 @@ const Mixer = () => {
           })}
         </Box>
       </Box>
+
+      {/* Virtual Audio & App Routing Panel */}
+      <Paper
+        elevation={0}
+        data-testid="virtual-audio-panel"
+        sx={{
+          p: 2,
+          borderRadius: "14px",
+          bgcolor: "#122a4d",
+          border: `1px solid ${DECK_COLORS.border}`,
+          backgroundImage: "none",
+        }}
+      >
+        <Box
+          onClick={() => setVirtualPanelOpen((prev) => !prev)}
+          sx={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            cursor: "pointer",
+            userSelect: "none",
+          }}
+        >
+          <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+            <CableRoundedIcon sx={{ fontSize: 18, color: DECK_COLORS.yellow }} />
+            <Typography variant="subtitle2" sx={{ color: "#f8fafc", fontWeight: 800 }}>
+              Virtual Audio &amp; App Routing
+            </Typography>
+            <Chip
+              size="small"
+              label={
+                virtualStatus?.driverInstalled
+                  ? "Ducks VAC Installed"
+                  : virtualStatus && virtualStatus.detectedVirtualDevices.length > 0
+                  ? `${virtualStatus.detectedVirtualDevices.length} Virtual Devices`
+                  : "No Virtual Driver Yet"
+              }
+              sx={{
+                height: 20,
+                fontSize: "0.64rem",
+                fontWeight: 700,
+                bgcolor: virtualStatus?.driverInstalled
+                  ? "rgba(34, 197, 94, 0.16)"
+                  : "rgba(255, 212, 59, 0.14)",
+                color: virtualStatus?.driverInstalled
+                  ? DECK_COLORS.ledGreen
+                  : DECK_COLORS.yellowLight,
+                border: `1px solid ${
+                  virtualStatus?.driverInstalled
+                    ? "rgba(34, 197, 94, 0.35)"
+                    : "rgba(255, 212, 59, 0.3)"
+                }`,
+              }}
+            />
+          </Box>
+          {virtualPanelOpen ? (
+            <ExpandLessRoundedIcon sx={{ color: "#94a3b8" }} />
+          ) : (
+            <ExpandMoreRoundedIcon sx={{ color: "#94a3b8" }} />
+          )}
+        </Box>
+
+        <Collapse in={virtualPanelOpen}>
+          <Box sx={{ mt: 1.75, display: "flex", flexDirection: "column", gap: 1.5 }}>
+            {virtualStatus?.detectedVirtualDevices &&
+              virtualStatus.detectedVirtualDevices.length > 0 && (
+                <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.75 }}>
+                  {virtualStatus.detectedVirtualDevices.map((dev) => (
+                    <Chip
+                      key={dev}
+                      size="small"
+                      label={dev}
+                      sx={{
+                        fontSize: "0.68rem",
+                        bgcolor: "#0d203c",
+                        color: "#bfdbfe",
+                        border: "1px solid rgba(147, 197, 253, 0.2)",
+                      }}
+                    />
+                  ))}
+                </Box>
+              )}
+
+            <Typography variant="caption" sx={{ color: "#cbd5e1" }}>
+              Route a running app directly to a virtual playback device (or build the Phase 2
+              driver kit in <code>driver/ducks_vac/</code> for native <code>Ducks Microphone</code>,{" "}
+              <code>Ducks Game</code>, <code>Ducks Chat</code>, <code>Ducks Media</code>, and{" "}
+              <code>Ducks Stream</code> endpoints).
+            </Typography>
+
+            <Box
+              sx={{
+                display: "flex",
+                flexWrap: "wrap",
+                gap: 1.25,
+                alignItems: "center",
+              }}
+            >
+              <FormControl size="small" sx={{ minWidth: 200 }}>
+                <InputLabel sx={{ color: "#94a3b8", fontSize: "0.75rem" }}>
+                  App
+                </InputLabel>
+                <Select
+                  label="App"
+                  value={routeAppPid}
+                  onChange={(e) => setRouteAppPid(e.target.value)}
+                  sx={{ bgcolor: "#0d203c", color: "#f8fafc", borderRadius: "8px" }}
+                >
+                  {mixer.runningApps.map((app) => (
+                    <MenuItem key={app.pid} value={String(app.pid)}>
+                      {app.displayName} ({app.processName})
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+
+              <FormControl size="small" sx={{ minWidth: 220 }}>
+                <InputLabel sx={{ color: "#94a3b8", fontSize: "0.75rem" }}>
+                  Target Output Device
+                </InputLabel>
+                <Select
+                  label="Target Output Device"
+                  value={routeDeviceName}
+                  onChange={(e) => setRouteDeviceName(e.target.value)}
+                  sx={{ bgcolor: "#0d203c", color: "#f8fafc", borderRadius: "8px" }}
+                >
+                  {fallbackOutputDevices.map((d) => (
+                    <MenuItem key={`${d.type}:${d.name}`} value={d.name}>
+                      {d.name}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+
+              <Button
+                size="small"
+                variant="contained"
+                disabled={!ducks.isRunning || !routeAppPid || !routeDeviceName}
+                onClick={() => {
+                  void services.audio
+                    .RouteAppToDevice({
+                      pid: Number(routeAppPid),
+                      deviceName: routeDeviceName,
+                    })
+                    .then((res) => setRouteMessage(res.message))
+                    .catch((err) => setRouteMessage(String(err)));
+                }}
+                sx={{
+                  bgcolor: "#2979ff",
+                  fontWeight: 700,
+                  textTransform: "none",
+                  borderRadius: "8px",
+                }}
+              >
+                Route App
+              </Button>
+            </Box>
+
+            {routeMessage && (
+              <Alert
+                severity="info"
+                onClose={() => setRouteMessage(null)}
+                sx={{
+                  borderRadius: "8px",
+                  bgcolor: "rgba(41, 121, 255, 0.14)",
+                  color: "#e2e8f0",
+                }}
+              >
+                {routeMessage}
+              </Alert>
+            )}
+          </Box>
+        </Collapse>
+      </Paper>
     </Box>
   );
 };

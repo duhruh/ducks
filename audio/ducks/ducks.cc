@@ -5,13 +5,15 @@
 
 #include "spdlog/spdlog.h"
 
+#include "builtin/builtin_dsp_node.h"
 #include "spectrum_analyser_processor.h"
 
 namespace ducks
 {
     Ducks::Ducks()
         : shuttingDownFlag(std::make_shared<std::atomic<bool>>(false)),
-          mainProcessor(std::make_unique<juce::AudioProcessorGraph>())
+          mainProcessor(std::make_unique<juce::AudioProcessorGraph>()),
+          mixerSlicer(std::make_shared<SpectrumAnalyserSlicer>())
     {
         mixerEngine.setGraphFactory(
             [this](std::string_view graphId, double sampleRate, int blockSize)
@@ -28,6 +30,19 @@ namespace ducks
                     return pluginRegistry.createAndRestoreInstance(node.instance(), sampleRate, blockSize);
                 };
                 return GraphBuilder::buildGraph(it->second, graphMap, factory);
+            });
+
+        mixerEngine.setSpectrumCallback(
+            [slicer = mixerSlicer](const float *left, const float *right, int numFrames) {
+                if (slicer == nullptr || left == nullptr || right == nullptr || numFrames <= 0)
+                {
+                    return;
+                }
+                for (int i = 0; i < numFrames; ++i)
+                {
+                    slicer->pushNextSampleIntoFifo(0.5f * (left[i] + right[i]));
+                }
+                slicer->useTimeSlice();
             });
     }
 
@@ -457,6 +472,10 @@ namespace ducks
 
     std::shared_ptr<SpectrumAnalyserSlicer> Ducks::getSlicer() const
     {
+        if (mixerEngine.getState().enabled() && mixerSlicer != nullptr)
+        {
+            return mixerSlicer;
+        }
         std::lock_guard<std::mutex> lock(mutex);
         if (mainProcessor == nullptr)
         {
@@ -852,5 +871,128 @@ namespace ducks
     audio::proto::v1::audio::MixerMetersResponse Ducks::GetMixerMeters() const
     {
         return mixerEngine.getMeters();
+    }
+
+    audio::proto::v1::audio::NodeMetersResponse Ducks::GetNodeMeters(std::string_view graphId) const
+    {
+        audio::proto::v1::audio::NodeMetersResponse resp;
+        std::lock_guard<std::mutex> lock(mutex);
+        const std::string targetId = graphId.empty() ? currentlyRunningGraph : std::string(graphId);
+        if (targetId.empty())
+        {
+            return resp;
+        }
+        auto *liveGraph = getGraphUnlocked(targetId);
+        if (liveGraph == nullptr)
+        {
+            return resp;
+        }
+        auto graphIt = graphMap.find(targetId);
+        if (graphIt == graphMap.end())
+        {
+            return resp;
+        }
+        for (const auto &protoNode : graphIt->second.nodes())
+        {
+            auto *liveNode = liveGraph->getNodeForId(GraphBuilder::toNodeId(protoNode.id()));
+            if (liveNode == nullptr || liveNode->getProcessor() == nullptr)
+            {
+                continue;
+            }
+            if (auto *builtin = dynamic_cast<builtin::BuiltinDspNode *>(liveNode->getProcessor()))
+            {
+                auto *entry = resp.add_nodes();
+                entry->set_nodeid(protoNode.id());
+                entry->set_pluginname(protoNode.instance().name());
+                entry->set_gainreductiondb(builtin->getGainReductionDb());
+            }
+        }
+        return resp;
+    }
+
+    audio::proto::v1::audio::MicCheckResponse Ducks::MicCheckControl(
+        audio::proto::v1::audio::MicCheckAction action)
+    {
+        audio::proto::v1::audio::MicCheckResponse resp;
+        std::lock_guard<std::mutex> lock(mutex);
+        if (mainProcessor == nullptr)
+        {
+            resp.set_phase("idle");
+            return resp;
+        }
+        auto *node = mainProcessor->getNodeForId(GraphBuilder::toNodeId(GraphBuilder::kMicCheck));
+        auto *mc = node != nullptr ? dynamic_cast<MicCheckProcessor *>(node->getProcessor()) : nullptr;
+        if (mc == nullptr)
+        {
+            resp.set_phase("idle");
+            return resp;
+        }
+        switch (action)
+        {
+        case audio::proto::v1::audio::MIC_CHECK_RECORD:
+            mc->startRecord();
+            break;
+        case audio::proto::v1::audio::MIC_CHECK_LOOP:
+            mc->startLoop();
+            break;
+        case audio::proto::v1::audio::MIC_CHECK_STOP:
+            mc->stop();
+            break;
+        case audio::proto::v1::audio::MIC_CHECK_CALIBRATE:
+            mc->startCalibrate();
+            break;
+        case audio::proto::v1::audio::MIC_CHECK_STATUS:
+        default:
+            break;
+        }
+        const auto s = mc->getStatus();
+        resp.set_phase(s.phase);
+        resp.set_progress(s.progress);
+        resp.set_durationsec(s.durationSec);
+        resp.set_noisefloordb(s.noiseFloorDb);
+        resp.set_speechrmsdb(s.speechRmsDb);
+        resp.set_speechpeakdb(s.speechPeakDb);
+        resp.set_suggestedgatethresholddb(s.suggestedGateThresholdDb);
+        resp.set_suggestedcompthresholddb(s.suggestedCompThresholdDb);
+        resp.set_suggestedcompmakeupdb(s.suggestedCompMakeupDb);
+        resp.set_suggesteddenoisestrength(s.suggestedDenoiseStrength);
+        resp.set_hasrecording(s.hasRecording);
+        return resp;
+    }
+
+    bool Ducks::PlaySoundboardClip(std::string_view clipId,
+                                   std::string_view filePath,
+                                   float volume,
+                                   std::string *errorOut)
+    {
+        return mixerEngine.playSoundboardClip(clipId, filePath, volume, errorOut);
+    }
+
+    void Ducks::StopSoundboardClips(std::string_view clipId)
+    {
+        mixerEngine.stopSoundboardClips(clipId);
+    }
+
+    AppRouteResult Ducks::RouteAppToDevice(uint32_t pid, std::string_view deviceName) const
+    {
+        return routeAppToDevice(pid, deviceName);
+    }
+
+    VirtualDriverDetection Ducks::GetVirtualDriverStatus()
+    {
+        const auto types = ListAudioDevices();
+        std::vector<std::string> names;
+        for (const auto &t : types)
+        {
+            for (const auto &d : t.inputs)
+            {
+                names.push_back(d.name.toStdString());
+            }
+            for (const auto &d : t.outputs)
+            {
+                names.push_back(d.name.toStdString());
+            }
+        }
+        return VirtualDriverBridge::detectVirtualDevices(names);
     }
 } // namespace ducks

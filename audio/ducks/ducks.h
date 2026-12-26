@@ -18,7 +18,10 @@
 #include "config.h"
 #include "device_controller.h"
 #include "graph_builder.h"
+#include "mic_check.h"
+#include "mixer/app_audio_router.h"
 #include "mixer/mixer_engine.h"
+#include "mixer/virtual_driver_bridge.h"
 #include "mixer/wasapi_app_capture.h"
 #include "plugin_registry.h"
 #include "plugin_window.h"
@@ -106,6 +109,18 @@ namespace ducks
         [[nodiscard]] audio::proto::v1::audio::MixerState GetMixerState() const;
         [[nodiscard]] audio::proto::v1::audio::MixerMetersResponse GetMixerMeters() const;
 
+        // Track 1-4 Studio Suite operations
+        [[nodiscard]] audio::proto::v1::audio::NodeMetersResponse GetNodeMeters(std::string_view graphId) const;
+        [[nodiscard]] audio::proto::v1::audio::MicCheckResponse MicCheckControl(
+            audio::proto::v1::audio::MicCheckAction action);
+        bool PlaySoundboardClip(std::string_view clipId,
+                                std::string_view filePath,
+                                float volume,
+                                std::string *errorOut = nullptr);
+        void StopSoundboardClips(std::string_view clipId = {});
+        [[nodiscard]] AppRouteResult RouteAppToDevice(uint32_t pid, std::string_view deviceName) const;
+        [[nodiscard]] VirtualDriverDetection GetVirtualDriverStatus();
+
         // MIDI operations
         [[nodiscard]] static juce::Array<juce::MidiDeviceInfo> listMidiDevices();
         void addMidiDevice(std::string_view device);
@@ -139,5 +154,6 @@ namespace ducks
         std::string currentlyRunningGraph;
         juce::OwnedArray<PluginWindow> activePluginWindows;
         MixerEngine mixerEngine;
+        std::shared_ptr<SpectrumAnalyserSlicer> mixerSlicer;
     };
 } // namespace ducks

@@ -41,6 +41,11 @@ let latestTrayState = {
   deviceName: "",
   sampleRate: 0,
   activeGraphId: "",
+  isMuted: false,
+  isFxBypassed: false,
+  mixerEnabled: false,
+  peakDb: -100,
+  presets: [],
 };
 
 const ducksUpdater = new DucksUpdater();
@@ -76,8 +81,8 @@ function createTrayWindow() {
   const preloadPath = path.resolve(__dirname, "../electron/preload.js");
   const iconPath = getAppIconPath();
   const win = new BrowserWindow({
-    width: 304,
-    height: 344,
+    width: 316,
+    height: 428,
     icon: iconPath || undefined,
     frame: false,
     transparent: true,
@@ -146,6 +151,24 @@ function requestEngineToggle() {
   }
 }
 
+function requestMuteToggle() {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send("tray.toggleMuteRequest");
+  }
+}
+
+function requestBypassToggle() {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send("tray.toggleBypassRequest");
+  }
+}
+
+function requestSelectPreset(presetId) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send("tray.selectPresetRequest", presetId);
+  }
+}
+
 function showMainWindow() {
   hideTrayWindow();
   if (mainWindow && !mainWindow.isDestroyed()) {
@@ -157,7 +180,7 @@ function showMainWindow() {
     return;
   }
   if (app.isReady()) {
-    createWindow({ showOnReady: true });
+    createWindow({ showOnReady: !process.argv.includes("--minimized") });
   }
 }
 
@@ -400,6 +423,16 @@ function registerTrayHandlers() {
         typeof nextState.activeGraphId === "string"
           ? nextState.activeGraphId
           : "",
+      isMuted: Boolean(nextState.isMuted),
+      isFxBypassed: Boolean(nextState.isFxBypassed),
+      mixerEnabled: Boolean(nextState.mixerEnabled),
+      peakDb:
+        typeof nextState.peakDb === "number" ? nextState.peakDb : -100,
+      presets: Array.isArray(nextState.presets)
+        ? nextState.presets
+            .filter((p) => p && typeof p.id === "string" && typeof p.name === "string")
+            .slice(0, 6)
+        : [],
     };
 
     if (appTray) {
@@ -420,6 +453,20 @@ function registerTrayHandlers() {
     requestEngineToggle();
   });
 
+  ipcMain.on("tray.toggleMute", () => {
+    requestMuteToggle();
+  });
+
+  ipcMain.on("tray.toggleBypass", () => {
+    requestBypassToggle();
+  });
+
+  ipcMain.on("tray.selectPreset", (_e, presetId) => {
+    if (typeof presetId === "string" && presetId) {
+      requestSelectPreset(presetId);
+    }
+  });
+
   ipcMain.on("tray.openMainWindow", () => {
     hideTrayWindow();
     showMainWindow();
@@ -431,6 +478,35 @@ function registerTrayHandlers() {
 
   ipcMain.on("tray.hidePopover", () => {
     hideTrayWindow();
+  });
+}
+
+function registerAppStartupHandlers() {
+  ipcMain.handle("app.getLoginItem", () => {
+    try {
+      const settings = app.getLoginItemSettings();
+      const args = Array.isArray(settings.args) ? settings.args : [];
+      return {
+        openAtLogin: Boolean(settings.openAtLogin),
+        startMinimized: args.includes("--minimized"),
+      };
+    } catch {
+      return { openAtLogin: false, startMinimized: false };
+    }
+  });
+
+  ipcMain.handle("app.setLoginItem", (_e, options) => {
+    const openAtLogin = Boolean(options?.openAtLogin);
+    const startMinimized = Boolean(options?.startMinimized);
+    try {
+      app.setLoginItemSettings({
+        openAtLogin,
+        args: startMinimized ? ["--minimized"] : [],
+      });
+      return { ok: true, openAtLogin, startMinimized };
+    } catch (err) {
+      return { ok: false, error: err?.message || String(err) };
+    }
   });
 }
 
@@ -449,6 +525,7 @@ function registerIpcAndProtocols() {
   registerUpdaterHandlers();
   registerPluginStoreHandlers();
   registerTrayHandlers();
+  registerAppStartupHandlers();
 }
 
 function createWindow({ showOnReady = true } = {}) {
@@ -536,7 +613,7 @@ if (gotSingleInstanceLock) {
         onQuit: quitApp,
       });
     }
-    createWindow({ showOnReady: true });
+    createWindow({ showOnReady: !process.argv.includes("--minimized") });
     createTrayWindow();
   });
 }

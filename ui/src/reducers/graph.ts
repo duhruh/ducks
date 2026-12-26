@@ -1,5 +1,10 @@
 import { createAsyncThunk, createSlice, type PayloadAction } from "@reduxjs/toolkit";
-import { getAudioNodes, getMidiNodes, protoToGraph } from "../components/graph/types";
+import {
+  getAudioNodes,
+  getMidiNodes,
+  idFromConnection,
+  protoToGraph,
+} from "../components/graph/types";
 import Serializer from "../core/Serializer";
 import { deepCopy, generateId } from "../core/utils";
 import { DEMO_SAVED_GRAPHS } from "../data/demoData";
@@ -288,11 +293,66 @@ export const deleteGraph = createAsyncThunk<
   }
 });
 
+export const MAX_HISTORY_ENTRIES = 40;
+
+export interface GraphHistoryState {
+  past: EditGraphState[];
+  future: EditGraphState[];
+}
+
 export interface GraphState {
   messages: GraphMessage[];
   editGraph: EditGraphState;
   ownedGraph: OwnedGraph;
+  history: GraphHistoryState;
 }
+
+const createEmptyHistory = (): GraphHistoryState => ({
+  past: [],
+  future: [],
+});
+
+const ensureHistory = (state: GraphState): GraphHistoryState => {
+  if (
+    !state.history ||
+    !Array.isArray(state.history.past) ||
+    !Array.isArray(state.history.future)
+  ) {
+    state.history = createEmptyHistory();
+  }
+  return state.history;
+};
+
+const pushHistorySnapshot = (state: GraphState): void => {
+  const history = ensureHistory(state);
+  history.past.push(deepCopy(state.editGraph));
+  if (history.past.length > MAX_HISTORY_ENTRIES) {
+    history.past.splice(0, history.past.length - MAX_HISTORY_ENTRIES);
+  }
+  history.future = [];
+};
+
+const isPortHandleMidi = (
+  node: FlowGraphNode | undefined,
+  handle?: string | null
+): boolean => {
+  if (!handle) {
+    return false;
+  }
+  const port = node?.data.ports.find((p) => p.id === handle);
+  if (port) {
+    return port.isMidi;
+  }
+  return handle.toLowerCase().includes("midi") || handle.includes("69");
+};
+
+const extractPortChannel = (handle?: string | null): number | null => {
+  if (!handle) {
+    return null;
+  }
+  const match = /(\d+)$/.exec(handle);
+  return match ? parseInt(match[1], 10) : null;
+};
 
 const initialState: GraphState = {
   messages: [],
@@ -309,6 +369,7 @@ const initialState: GraphState = {
       connections: [],
     },
   },
+  history: createEmptyHistory(),
 };
 
 const emptyState: GraphState = deepCopy(initialState);
@@ -328,6 +389,7 @@ const graphSlice = createSlice({
     },
     setEditGraph: (state, action: PayloadAction<EditGraphState>) => {
       state.editGraph = action.payload;
+      state.history = createEmptyHistory();
     },
     setOwnedGraphName: (state, action: PayloadAction<string>) => {
       state.ownedGraph.name = action.payload;
@@ -345,6 +407,7 @@ const graphSlice = createSlice({
     },
     deleteEditGraph: (state) => {
       state.editGraph = deepCopy(emptyState.editGraph);
+      state.history = createEmptyHistory();
     },
     deleteOwnedGraph: (state) => {
       state.ownedGraph = deepCopy(emptyState.ownedGraph);
@@ -354,7 +417,8 @@ const graphSlice = createSlice({
       action: PayloadAction<{ nodeId: string; draggable: boolean }>
     ) => {
       const node = state.editGraph.nodes.find((n) => n.id === action.payload.nodeId);
-      if (node) {
+      if (node && node.draggable !== action.payload.draggable) {
+        pushHistorySnapshot(state);
         node.draggable = action.payload.draggable;
         node.data.isLocked = !action.payload.draggable;
       }
@@ -364,9 +428,161 @@ const graphSlice = createSlice({
       action: PayloadAction<{ nodeId: string; position: GraphPosition }>
     ) => {
       const node = state.editGraph.nodes.find((n) => n.id === action.payload.nodeId);
-      if (node) {
+      if (
+        node &&
+        (node.position.x !== action.payload.position.x ||
+          node.position.y !== action.payload.position.y)
+      ) {
+        pushHistorySnapshot(state);
         node.position = action.payload.position;
       }
+    },
+    undoGraph: (state) => {
+      const history = ensureHistory(state);
+      const previous = history.past.pop();
+      if (!previous) {
+        return;
+      }
+      history.future.push(deepCopy(state.editGraph));
+      state.editGraph = previous;
+    },
+    redoGraph: (state) => {
+      const history = ensureHistory(state);
+      const next = history.future.pop();
+      if (!next) {
+        return;
+      }
+      history.past.push(deepCopy(state.editGraph));
+      if (history.past.length > MAX_HISTORY_ENTRIES) {
+        history.past.splice(0, history.past.length - MAX_HISTORY_ENTRIES);
+      }
+      state.editGraph = next;
+    },
+    spliceGraphConnections: (
+      state,
+      action: PayloadAction<{
+        sourceId: string;
+        targetId: string;
+        newNodeId: string;
+      }>
+    ) => {
+      const { sourceId, targetId, newNodeId } = action.payload;
+      const sourceNode = state.editGraph.nodes.find((n) => n.id === sourceId);
+      const targetNode = state.editGraph.nodes.find((n) => n.id === targetId);
+      const newNode = state.editGraph.nodes.find((n) => n.id === newNodeId);
+      if (!newNode) {
+        return;
+      }
+
+      const matching = state.editGraph.connections
+        .filter(
+          (c) =>
+            c.source === sourceId &&
+            c.target === targetId &&
+            !isPortHandleMidi(sourceNode, c.sourceHandle) &&
+            !isPortHandleMidi(targetNode, c.targetHandle)
+        )
+        .sort((a, b) => {
+          const chA = extractPortChannel(a.sourceHandle) ?? Number.MAX_SAFE_INTEGER;
+          const chB = extractPortChannel(b.sourceHandle) ?? Number.MAX_SAFE_INTEGER;
+          return chA - chB;
+        });
+
+      if (matching.length === 0) {
+        return;
+      }
+
+      const newInputPorts = newNode.data.ports
+        .filter(
+          (p) =>
+            !p.isMidi &&
+            (p.type === "target" || (!p.type && p.id.startsWith("input")))
+        )
+        .sort((a, b) => {
+          const chA = extractPortChannel(a.id) ?? Number.MAX_SAFE_INTEGER;
+          const chB = extractPortChannel(b.id) ?? Number.MAX_SAFE_INTEGER;
+          return chA - chB;
+        });
+      const newOutputPorts = newNode.data.ports
+        .filter(
+          (p) =>
+            !p.isMidi &&
+            (p.type === "source" || (!p.type && p.id.startsWith("output")))
+        )
+        .sort((a, b) => {
+          const chA = extractPortChannel(a.id) ?? Number.MAX_SAFE_INTEGER;
+          const chB = extractPortChannel(b.id) ?? Number.MAX_SAFE_INTEGER;
+          return chA - chB;
+        });
+
+      if (newInputPorts.length === 0 || newOutputPorts.length === 0) {
+        return;
+      }
+
+      pushHistorySnapshot(state);
+
+      const removeIds = new Set(matching.map((c) => c.id));
+      const remaining = state.editGraph.connections.filter(
+        (c) => !removeIds.has(c.id)
+      );
+      const existingIds = new Set(remaining.map((c) => c.id));
+
+      for (let i = 0; i < matching.length; i += 1) {
+        const conn = matching[i];
+        const srcChannel = extractPortChannel(conn.sourceHandle);
+        const tgtChannel = extractPortChannel(conn.targetHandle);
+
+        const inPort =
+          newInputPorts.find((p) => extractPortChannel(p.id) === srcChannel) ??
+          newInputPorts[i] ??
+          newInputPorts[0];
+        const outPort =
+          newOutputPorts.find((p) => extractPortChannel(p.id) === tgtChannel) ??
+          newOutputPorts.find((p) => extractPortChannel(p.id) === srcChannel) ??
+          newOutputPorts[i] ??
+          newOutputPorts[0];
+
+        const incomingEdge: FlowGraphEdge = {
+          id: idFromConnection({
+            source: sourceId,
+            sourceHandle: conn.sourceHandle ?? null,
+            target: newNodeId,
+            targetHandle: inPort.id,
+          }),
+          source: sourceId,
+          sourceHandle: conn.sourceHandle,
+          target: newNodeId,
+          targetHandle: inPort.id,
+          type: "custom",
+          data: {},
+        };
+
+        const outgoingEdge: FlowGraphEdge = {
+          id: idFromConnection({
+            source: newNodeId,
+            sourceHandle: outPort.id,
+            target: targetId,
+            targetHandle: conn.targetHandle ?? null,
+          }),
+          source: newNodeId,
+          sourceHandle: outPort.id,
+          target: targetId,
+          targetHandle: conn.targetHandle,
+          type: "custom",
+          data: {},
+        };
+
+        if (!existingIds.has(incomingEdge.id)) {
+          remaining.push(incomingEdge);
+          existingIds.add(incomingEdge.id);
+        }
+        if (!existingIds.has(outgoingEdge.id)) {
+          remaining.push(outgoingEdge);
+          existingIds.add(outgoingEdge.id);
+        }
+      }
+
+      state.editGraph.connections = remaining;
     },
     updateNodeParameter: (
       state,
@@ -392,19 +608,32 @@ const graphSlice = createSlice({
         state.ownedGraph = action.payload;
       })
       .addCase(removeGraphConnection.fulfilled, (state, action) => {
-        state.editGraph.connections = state.editGraph.connections.filter(
-          (c) => c.id !== action.payload.id
-        );
+        if (state.editGraph.connections.some((c) => c.id === action.payload.id)) {
+          pushHistorySnapshot(state);
+          state.editGraph.connections = state.editGraph.connections.filter(
+            (c) => c.id !== action.payload.id
+          );
+        }
       })
       .addCase(deleteGraphNode.fulfilled, (state, action) => {
-        state.editGraph.nodes = state.editGraph.nodes.filter(
-          (node) => node.id !== action.payload.nodeId
-        );
+        if (state.editGraph.nodes.some((node) => node.id === action.payload.nodeId)) {
+          pushHistorySnapshot(state);
+          state.editGraph.nodes = state.editGraph.nodes.filter(
+            (node) => node.id !== action.payload.nodeId
+          );
+        }
+      })
+      .addCase(addMidiNodes.pending, (state) => {
+        pushHistorySnapshot(state);
+      })
+      .addCase(deleteMidiNodes.pending, (state) => {
+        pushHistorySnapshot(state);
       })
       .addCase(newGraph.fulfilled, (state, action) => {
         if (action.payload) {
           state.ownedGraph = action.payload;
         }
+        state.history = createEmptyHistory();
       })
       .addCase(addGraphConnection.fulfilled, (state, action) => {
         if (
@@ -412,6 +641,7 @@ const graphSlice = createSlice({
             (c) => c.id === action.payload.connection.id
           )
         ) {
+          pushHistorySnapshot(state);
           state.editGraph.connections.push(action.payload.connection);
         }
       })
@@ -426,13 +656,31 @@ const graphSlice = createSlice({
             published: true,
             graph: first,
           };
+          state.history = createEmptyHistory();
         }
       })
       .addCase(logoutUser, (state) => {
         state.editGraph = deepCopy(emptyState.editGraph);
         state.ownedGraph = deepCopy(emptyState.ownedGraph);
         state.messages = [];
-      });
+        state.history = createEmptyHistory();
+      })
+      .addMatcher(
+        (action) => action.type === "plugins/addPluginNode/pending",
+        (state) => {
+          pushHistorySnapshot(state);
+        }
+      )
+      .addMatcher(
+        (action) => action.type === "plugins/addPluginNode/rejected",
+        (state) => {
+          const history = ensureHistory(state);
+          const last = history.past[history.past.length - 1];
+          if (last && JSON.stringify(last) === JSON.stringify(state.editGraph)) {
+            history.past.pop();
+          }
+        }
+      );
   },
 });
 
@@ -449,6 +697,9 @@ export const {
   toggleGraphNodeLock,
   updateGraphNodePosition,
   updateNodeParameter,
+  undoGraph,
+  redoGraph,
+  spliceGraphConnections,
 } = graphSlice.actions;
 
 export default graphSlice.reducer;

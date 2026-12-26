@@ -26,6 +26,7 @@ namespace ducks
         static constexpr const char *kMainMidiInput = "__MAIN_MIDI_INPUT__";
         static constexpr const char *kMainMidiOutput = "__MAIN_MIDI_OUTPUT__";
         static constexpr const char *kMasterGain = "__MASTER_GAIN__";
+        static constexpr const char *kMicCheck = "__MIC_CHECK__";
         static constexpr const char *kSpectrumAnalyser = "__SPECTRUM_ANALYSER__";
         static constexpr const char *kWrapperGraphId = "__WRAPPER_GRAPH__";
 
