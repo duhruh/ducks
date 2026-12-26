@@ -54,6 +54,31 @@ export const saveGraphToAudioServer = createAsyncThunk<
   );
 });
 
+export interface SetPluginParameterOptions {
+  editGraphId: string;
+  nodeId: string;
+  paramName: string;
+  value: number;
+  updateAudioServer: boolean;
+}
+
+export const setPluginParameter = createAsyncThunk<
+  void,
+  SetPluginParameterOptions,
+  { extra: ThunkExtra }
+>(
+  "graph/setPluginParameter",
+  async ({ editGraphId, nodeId, paramName, value, updateAudioServer }, thunkAPI) => {
+    thunkAPI.dispatch(updateNodeParameter({ nodeId, paramName, value }));
+    if (updateAudioServer) {
+      await thunkAPI.extra.services.audio.SetPluginParameter({
+        nodeId: `${editGraphId}.${nodeId}`,
+        parameter: { name: paramName, value },
+      });
+    }
+  }
+);
+
 export const launchPluginEditor = createAsyncThunk<
   void,
   { editGraphId: string; nodeId: string },
@@ -343,6 +368,23 @@ const graphSlice = createSlice({
         node.position = action.payload.position;
       }
     },
+    updateNodeParameter: (
+      state,
+      action: PayloadAction<{ nodeId: string; paramName: string; value: number }>
+    ) => {
+      const node = state.editGraph.nodes.find((n) => n.id === action.payload.nodeId);
+      if (!node || !node.data.instance) {
+        return;
+      }
+      const params = node.data.instance.parameters ?? [];
+      const existing = params.find((p) => p.name === action.payload.paramName);
+      if (existing) {
+        existing.value = action.payload.value;
+      } else {
+        params.push({ name: action.payload.paramName, value: action.payload.value });
+        node.data.instance.parameters = params;
+      }
+    },
   },
   extraReducers: (builder) => {
     builder
@@ -406,6 +448,7 @@ export const {
   deleteOwnedGraph,
   toggleGraphNodeLock,
   updateGraphNodePosition,
+  updateNodeParameter,
 } = graphSlice.actions;
 
 export default graphSlice.reducer;

@@ -1,3 +1,4 @@
+import AutoAwesomeRoundedIcon from "@mui/icons-material/AutoAwesomeRounded";
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import DeleteOutlineRoundedIcon from "@mui/icons-material/DeleteOutlineRounded";
 import DeviceHubRoundedIcon from "@mui/icons-material/DeviceHubRounded";
@@ -26,15 +27,17 @@ import { shallowEqual, useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import { protoToGraph } from "../components/graph/types";
 import SpectrumAnalyzer from "../components/SpectrumAnalyzer";
+import { STARTER_PRESETS, type StarterPreset } from "../data/starterPresets";
 import {
   createAndEnable,
   deleteSavedGraph,
   fetchGraphs,
   setCurrentlyRunningGraph,
   stopGraph,
+  upsertSavedGraph,
 } from "../reducers/dashboard";
 import { setMasterGain } from "../reducers/ducks";
-import { newGraph, setEditGraph } from "../reducers/graph";
+import { newGraph, setEditGraph, setOwnedGraphName } from "../reducers/graph";
 import { services } from "../store";
 import {
   selectAuth,
@@ -128,6 +131,22 @@ const Dashboard = () => {
 
   const editGraph = (graph: AudioGraphProto) => {
     dispatch(setEditGraph(protoToGraph(graph)));
+    navigate("/graph");
+  };
+
+  const activatePreset = (preset: StarterPreset) => {
+    dispatch(upsertSavedGraph(preset.graph));
+    if (ducks.isRunning) {
+      void dispatch(createAndEnable(preset.graph));
+    } else {
+      dispatch(setCurrentlyRunningGraph(preset.graph.id));
+    }
+  };
+
+  const customizePreset = (preset: StarterPreset) => {
+    dispatch(upsertSavedGraph(preset.graph));
+    dispatch(setEditGraph(protoToGraph(preset.graph)));
+    dispatch(setOwnedGraphName(preset.name));
     navigate("/graph");
   };
 
@@ -540,6 +559,117 @@ const Dashboard = () => {
               })}
             </Box>
           )}
+
+          {/* Starter Voice Presets */}
+          <Box sx={{ mt: 1 }}>
+            <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1.25 }}>
+              <AutoAwesomeRoundedIcon sx={{ fontSize: 18, color: DECK_COLORS.yellow }} />
+              <Typography variant="subtitle1" sx={{ color: "#f8fafc", fontWeight: 700 }}>
+                Studio Starter Presets
+              </Typography>
+              <Typography variant="caption" sx={{ color: "#94a3b8" }}>
+                1-click voice chains built with native Ducks DSP
+              </Typography>
+            </Box>
+            <Box
+              sx={{
+                display: "grid",
+                gridTemplateColumns: {
+                  xs: "1fr",
+                  md: "repeat(2, minmax(0, 1fr))",
+                  xl: "repeat(4, minmax(0, 1fr))",
+                },
+                gap: 1.5,
+              }}
+            >
+              {STARTER_PRESETS.map((preset) => {
+                const isActive =
+                  dashboard.currentlyRunning === preset.graph.id;
+                return (
+                  <Paper
+                    key={preset.id}
+                    sx={{
+                      p: 1.5,
+                      borderRadius: "12px",
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: 0.9,
+                      backgroundColor: isActive ? "#244c88" : "#122a4d",
+                      border: `1px solid ${
+                        isActive ? preset.accentColor : "rgba(147, 197, 253, 0.16)"
+                      }`,
+                      transition: "border-color 180ms ease, background-color 180ms ease",
+                      "&:hover": {
+                        borderColor: preset.accentColor,
+                      },
+                    }}
+                  >
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
+                      <Box
+                        sx={{
+                          width: 8,
+                          height: 8,
+                          borderRadius: "50%",
+                          bgcolor: preset.accentColor,
+                          boxShadow: isActive ? `0 0 8px ${preset.accentColor}` : "none",
+                          flexShrink: 0,
+                        }}
+                      />
+                      <Typography variant="subtitle2" sx={{ color: "#f8fafc", fontWeight: 700 }} noWrap>
+                        {preset.name}
+                      </Typography>
+                    </Box>
+                    <Typography variant="caption" sx={{ color: "#cbd5e1", lineHeight: 1.35 }}>
+                      {preset.tagline}
+                    </Typography>
+                    <Typography variant="caption" sx={{ color: "#94a3b8", fontSize: "0.66rem" }}>
+                      Best for: {preset.recommendedFor}
+                    </Typography>
+                    <Box sx={{ mt: "auto", pt: 0.75, display: "flex", gap: 0.75 }}>
+                      <Button
+                        size="small"
+                        variant="contained"
+                        onClick={() => activatePreset(preset)}
+                        sx={{
+                          flexGrow: 1,
+                          textTransform: "none",
+                          fontWeight: 700,
+                          fontSize: "0.72rem",
+                          borderRadius: "7px",
+                          bgcolor: isActive ? DECK_COLORS.ledGreen : preset.accentColor,
+                          color: "#071122",
+                          "&:hover": {
+                            bgcolor: isActive ? "#16a34a" : preset.accentColor,
+                            opacity: 0.92,
+                          },
+                        }}
+                      >
+                        {isActive ? "Active" : "Activate"}
+                      </Button>
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        onClick={() => customizePreset(preset)}
+                        sx={{
+                          textTransform: "none",
+                          fontWeight: 600,
+                          fontSize: "0.72rem",
+                          borderRadius: "7px",
+                          borderColor: "rgba(147, 197, 253, 0.25)",
+                          color: "#dbeafe",
+                          "&:hover": {
+                            borderColor: "#60a5fa",
+                          },
+                        }}
+                      >
+                        Customize
+                      </Button>
+                    </Box>
+                  </Paper>
+                );
+              })}
+            </Box>
+          </Box>
         </Box>
 
         {/* Master Gain Vertical Fader Strip */}

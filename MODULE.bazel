@@ -37,6 +37,7 @@ use_repo(
     "libuiohook",
     "node_addon_api",
     "node_api_headers",
+    "rnnoise",
     "toml11",
 )
 

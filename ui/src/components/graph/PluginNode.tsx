@@ -79,7 +79,11 @@ const generatePorts = (
 const PluginNode = ({ id, data, isConnectable, selected }: NodeProps<FlowGraphNode>) => {
   const isRunning = data.isCurrentGraphRunning?.() ?? false;
   const format = data.instance?.pluginFormatName?.toUpperCase();
-  const badge = format
+  const isBuiltin = format === "DUCKS";
+  const canOpenEditor = isBuiltin || isRunning;
+  const badge = isBuiltin
+    ? "DUCKS DSP"
+    : format
     ? `${format}${data.instance?.isInstrument ? " INST" : " FX"}`
     : "PLUGIN";
   const subtitleParts = [data.instance?.manufacturerName, data.instance?.version].filter(Boolean);
@@ -97,19 +101,27 @@ const PluginNode = ({ id, data, isConnectable, selected }: NodeProps<FlowGraphNo
       color="yellow"
       topBoxActions={
         <Box sx={{ display: "flex", gap: 0.5 }}>
-          <Tooltip title={isRunning ? "Open plugin GUI" : "Run graph to open plugin GUI"}>
+          <Tooltip
+            title={
+              isBuiltin
+                ? "Open Ducks controls"
+                : isRunning
+                ? "Open plugin GUI"
+                : "Run graph to open plugin GUI"
+            }
+          >
             <span>
               <IconButton
                 id={`plugin-edit-button-${id}`}
                 data-testid={`launch-plugin-editor-${data.index ?? 0}`}
                 onClick={() => data.launchPluginEditor?.(id, data)}
-                disabled={!isRunning}
+                disabled={!canOpenEditor}
                 size="small"
                 sx={{
-                  color: isRunning ? "#ffd43b" : "#475569",
-                  bgcolor: isRunning ? alpha("#ffd43b", 0.1) : "rgba(15, 23, 42, 0.5)",
+                  color: canOpenEditor ? "#ffd43b" : "#475569",
+                  bgcolor: canOpenEditor ? alpha("#ffd43b", 0.1) : "rgba(15, 23, 42, 0.5)",
                   border: `1px solid ${
-                    isRunning ? alpha("#ffd43b", 0.35) : "rgba(148, 163, 184, 0.12)"
+                    canOpenEditor ? alpha("#ffd43b", 0.35) : "rgba(148, 163, 184, 0.12)"
                   }`,
                   borderRadius: "6px",
                   p: 0.5,

@@ -39,6 +39,7 @@ cc_library(
     hdrs = ["plugin_registry.h"],
     deps = [
         ":config",
+        "//audio/ducks/builtin",
         "//audio/proto/v1/audio:audio_cc_proto",
         "@juce//:audio_processors",
         "@juce//:core",

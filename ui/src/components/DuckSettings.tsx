@@ -13,6 +13,7 @@ import {
   IconButton,
   InputAdornment,
   Paper,
+  Switch,
   TextField,
   Tooltip,
   Typography,
@@ -34,6 +35,7 @@ export interface DuckSettingsProps {
   initializeClient: (endpoint: string) => void;
   onSetExe: (exe: string) => void;
   onSetConfigPath: (configPath: string) => void;
+  onSetAutoStartEngine?: (enabled: boolean) => void;
   onSetAudioEndpoint: (endpoint: string) => void;
   onSetAuthEndpoint?: (endpoint: string) => void;
   onSetGraphEndpoint?: (endpoint: string) => void;
@@ -104,6 +106,7 @@ const DuckSettings = ({
   initializeClient,
   onSetExe,
   onSetConfigPath,
+  onSetAutoStartEngine,
   onSetAudioEndpoint,
 }: DuckSettingsProps) => {
   const [savedFeedback, setSavedFeedback] = useState(false);
@@ -448,6 +451,43 @@ const DuckSettings = ({
               sx={fieldSx}
             />
           </Box>
+          {onSetAutoStartEngine && (
+            <Box
+              sx={{
+                gridColumn: { xs: "1", md: "1 / -1" },
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                px: 1.5,
+                py: 1,
+                borderRadius: "8px",
+                bgcolor: "#102544",
+                border: "1px solid rgba(147, 197, 253, 0.16)",
+              }}
+            >
+              <Box>
+                <Typography variant="body2" sx={{ fontWeight: 700, color: "#f1f5f9" }}>
+                  Auto-start engine on launch
+                </Typography>
+                <Typography variant="caption" sx={{ color: "#94a3b8" }}>
+                  Automatically starts the audio engine and restores your device &amp; active graph when Ducks opens.
+                </Typography>
+              </Box>
+              <Switch
+                checked={Boolean(settings.ducks.autoStartEngine)}
+                inputProps={{ "aria-label": "Auto-start engine on launch" }}
+                onChange={(_e, next) => onSetAutoStartEngine(next)}
+                sx={{
+                  "& .MuiSwitch-switchBase.Mui-checked": {
+                    color: "#ffd43b",
+                  },
+                  "& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track": {
+                    backgroundColor: "#f59e0b",
+                  },
+                }}
+              />
+            </Box>
+          )}
         </Box>
       </Paper>
 

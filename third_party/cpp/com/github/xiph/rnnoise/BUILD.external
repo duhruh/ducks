@@ -1,0 +1,45 @@
+load("@rules_cc//cc:defs.bzl", "cc_library")
+
+cc_library(
+    name = "rnnoise",
+    srcs = [
+        "src/celt_lpc.c",
+        "src/denoise.c",
+        "src/kiss_fft.c",
+        "src/nnet.c",
+        "src/nnet_default.c",
+        "src/parse_lpcnet_weights.c",
+        "src/pitch.c",
+        "src/rnn.c",
+        "src/rnnoise_data.c",
+        "src/rnnoise_tables.c",
+    ],
+    hdrs = ["include/rnnoise.h"] + glob(["src/**/*.h"]),
+    includes = [
+        "include",
+        "src",
+    ],
+    defines = ["RNNOISE_BUILD"],
+    copts = select({
+        "@platforms//os:windows": [
+            "/std:c11",
+            "/O2",
+            "/D__SSE2__",
+            "/Drestrict=__restrict",
+            "/D_CRT_SECURE_NO_WARNINGS",
+            "/wd4244",
+            "/wd4305",
+            "/wd4267",
+            "/wd4018",
+            "/wd4101",
+            "/wd4146",
+        ],
+        "//conditions:default": [
+            "-O2",
+            "-Wno-unused-function",
+            "-Wno-unused-variable",
+            "-Wno-sign-compare",
+        ],
+    }),
+    visibility = ["//visibility:public"],
+)

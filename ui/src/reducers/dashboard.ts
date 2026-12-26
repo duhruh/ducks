@@ -90,6 +90,14 @@ const dashboardSlice = createSlice({
     updateGraphs: (state, action: PayloadAction<AudioGraphProto[]>) => {
       state.graphs = action.payload;
     },
+    upsertSavedGraph: (state, action: PayloadAction<AudioGraphProto>) => {
+      const idx = state.graphs.findIndex((g) => g.id === action.payload.id);
+      if (idx >= 0) {
+        state.graphs[idx] = action.payload;
+      } else {
+        state.graphs.push(action.payload);
+      }
+    },
     deleteSavedGraph: (state, action: PayloadAction<string>) => {
       state.graphs = state.graphs.filter((g) => g.id !== action.payload);
       if (state.currentlyRunning === action.payload) {
@@ -126,6 +134,7 @@ const dashboardSlice = createSlice({
 export const {
   setCurrentlyRunningGraph,
   updateGraphs,
+  upsertSavedGraph,
   deleteSavedGraph,
   setDemoGraphs,
 } = dashboardSlice.actions;

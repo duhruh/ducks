@@ -219,6 +219,13 @@ const Root = () => {
         configPath || settings.ducks.configPath
       );
     }
+    if (
+      settings.ducks.autoStartEngine &&
+      window.ducksApi?.process &&
+      !window.ducksApi.process.isRunning()
+    ) {
+      services.processRunner.start();
+    }
     // Intentionally run once on mount so user edits in Settings are not overwritten.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dispatch]);
