@@ -7,7 +7,7 @@
   <meta name="description" content="A hardware-inspired Windows studio audio mixer with A1/A2/B1/B2 buses, zero-cable WASAPI per-app capture, 7 built-in Ducks DSP nodes including AI RNNoise, VST3 hosting, live FFT metering, and global-hotkey soundboards.">
   <meta property="og:title" content="Ducks v0.7.0 — Studio Audio Mixer, AI Denoise &amp; VST3 Patchbay">
   <meta property="og:description" content="Multi-channel studio mixer, Windows per-app audio capture, AI RNNoise &amp; Spectral Denoise, VST3 DSP patchbay, and global-hotkey soundboard.">
-  <meta property="og:image" content="https://duhruh.me/ducks/assets/dashboard.png">
+  <meta property="og:image" content="https://duhruh.me/ducks/assets/mixer.png">
   <meta property="og:type" content="website">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -976,7 +976,7 @@
 
       <div class="hero-stage">
         <div class="hardware-frame" id="hero-tilt">
-          <img src="assets/dashboard.png" alt="Ducks Studio Mixer, Audio Decks, and live LED Spectrum Analyzer">
+          <img src="assets/mixer.png" alt="Ducks Studio Mixer with per-input faders, stereo VU meters, WASAPI per-app capture, and A1/A2/B1/B2 buses">
         </div>
       </div>
     </div>
@@ -1019,13 +1019,13 @@
             <span class="tab-led"></span>Studio Mixer
           </button>
           <button class="deck-tab" role="tab" aria-selected="false" data-slide="1">
-            <span class="tab-led"></span>DSP Graph
+            <span class="tab-led"></span>Audio Decks
           </button>
           <button class="deck-tab" role="tab" aria-selected="false" data-slide="2">
-            <span class="tab-led"></span>Soundboard
+            <span class="tab-led"></span>DSP Graph
           </button>
           <button class="deck-tab" role="tab" aria-selected="false" data-slide="3">
-            <span class="tab-led"></span>Discover
+            <span class="tab-led"></span>Soundboard
           </button>
           <button class="deck-tab" role="tab" aria-selected="false" data-slide="4">
             <span class="tab-led"></span>System &amp; Tray
@@ -1035,28 +1035,28 @@
 
       <div class="deck-stage reveal">
         <div class="deck-viewport">
-          <div class="deck-slide active" data-caption="Route up to 8 mixer strips across A1/A2/B1/B2 buses with zero-cable WASAPI per-app capture, live FFT metering, and a 5s mic check loop." data-pills="A1/A2/B1/B2 BUSES,WASAPI LOOPBACK,5S MIC CHECK">
-            <img src="assets/dashboard.png" alt="Ducks Studio Mixer and Audio Decks">
+          <div class="deck-slide active" data-caption="Mix up to 8 input strips with per-input faders, stereo VU meters, WASAPI per-app capture, per-strip DSP chains, and A1/A2/B1/B2 master buses." data-pills="PER-INPUT FADERS,A1/A2/B1/B2 BUSES,WASAPI LOOPBACK">
+            <img src="assets/mixer.png" alt="Ducks Studio Mixer with per-input faders and A1/A2/B1/B2 buses">
           </div>
-          <div class="deck-slide" data-caption="Build chains with 7 built-in Ducks DSP nodes or any VST3 plugin — featuring undo/redo history, drop-to-splice wiring, and .ducks presets." data-pills="7 BUILT-IN DSP,UNDO / REDO,DROP-TO-SPLICE">
-            <img src="assets/graph-editor.png" alt="Ducks Visual DSP Graph Editor">
+          <div class="deck-slide" data-caption="Monitor your live LED FFT spectrum, tweak Quick Voice Controls (Noise Removal, Clarity, Vocal Level), and run the 5s Mic Check &amp; Auto-Calibration loop." data-pills="SPECTRUM ANALYZER,QUICK CONTROLS,5S MIC CHECK">
+            <img src="assets/dashboard.png" alt="Ducks Audio Decks, Spectrum Analyzer, and Quick Voice Controls">
+          </div>
+          <div class="deck-slide" data-caption="Build chains with 7 built-in Ducks DSP nodes or any VST3 plugin — complete with live gain reduction metering, undo/redo history, and drop-to-splice wiring." data-pills="7 BUILT-IN DSP,LIVE GR METERS,DROP-TO-SPLICE">
+            <img src="assets/graph-editor.png" alt="Ducks Visual DSP Graph Editor with Ducks Comp gain reduction inspector">
           </div>
           <div class="deck-slide" data-caption="Route soundboard clips natively straight into your mixer buses and fire cues from any game or stream with global voice hotkeys." data-pills="MIXER ROUTING,GLOBAL HOTKEYS,PER-CLIP GAIN">
-            <img src="assets/soundboard.png" alt="Ducks Soundboard Deck">
+            <img src="assets/soundboard.png" alt="Ducks Soundboard Deck routed via Studio Mixer">
           </div>
-          <div class="deck-slide" data-caption="Import, export, and share portable .ducks preset racks locally or browse community vocal and broadcast chains when online." data-pills=".DUCKS PRESETS,COMMUNITY RACKS,OFFLINE READY">
-            <img src="assets/search.png" alt="Ducks Discover Chains">
-          </div>
-          <div class="deck-slide" data-caption="Start fast with guided onboarding, auto-start audio engine, Start with Windows, and an instant system tray popover." data-pills="ONBOARDING,TRAY POPOVER,AUTO-START">
-            <img src="assets/settings.png" alt="Ducks Settings and System Preferences">
+          <div class="deck-slide" data-caption="Configure Audio &amp; Devices cleanly with the Setup Wizard, auto-start engine, Start with Windows, and an instant system tray popover." data-pills="AUDIO &amp; DEVICES,SETUP WIZARD,AUTO-START">
+            <img src="assets/settings.png" alt="Ducks Settings Audio and Devices view">
           </div>
         </div>
         <div class="deck-meta">
-          <div class="deck-caption" id="deck-caption">Route up to 8 mixer strips across A1/A2/B1/B2 buses with zero-cable WASAPI per-app capture, live FFT metering, and a 5s mic check loop.</div>
+          <div class="deck-caption" id="deck-caption">Mix up to 8 input strips with per-input faders, stereo VU meters, WASAPI per-app capture, per-strip DSP chains, and A1/A2/B1/B2 master buses.</div>
           <div class="deck-pills" id="deck-pills">
+            <span class="pill">PER-INPUT FADERS</span>
             <span class="pill">A1/A2/B1/B2 BUSES</span>
             <span class="pill">WASAPI LOOPBACK</span>
-            <span class="pill">5S MIC CHECK</span>
           </div>
         </div>
       </div>
