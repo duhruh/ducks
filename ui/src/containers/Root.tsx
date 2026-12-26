@@ -3,6 +3,7 @@ import { styled } from "@mui/material/styles";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { shallowEqual, useSelector } from "react-redux";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import OnboardingWizard from "../components/OnboardingWizard";
 import SideBar from "../components/SideBar";
 import TopBar from "../components/TopBar";
 import TrayPopover from "../components/TrayPopover";
@@ -17,7 +18,12 @@ import {
   toggleDucksIsStarted,
 } from "../reducers/ducks";
 import { listPlugins } from "../reducers/plugins";
-import { addDucksLog, setConfigPath, setExePath } from "../reducers/settings";
+import {
+  addDucksLog,
+  setConfigPath,
+  setExePath,
+  setOnboardingCompleted,
+} from "../reducers/settings";
 import { services } from "../store";
 import {
   selectAuth,
@@ -61,6 +67,8 @@ const Root = () => {
   const location = useLocation();
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus>(INITIAL_UPDATE_STATUS);
   const [updateDialogOpen, setUpdateDialogOpen] = useState(false);
+  const [onboardingOpen, setOnboardingOpen] = useState(false);
+  const hasCheckedOnboardingRef = useRef(false);
 
   const isSplashRoute = location.pathname === "/splash";
   const isTrayRoute = location.pathname === "/tray";
@@ -103,6 +111,7 @@ const Root = () => {
           const latestDashboard = dashboardRef.current;
 
           await services.audio.initialize(latestSettings.ducks.endpoints.audio);
+          void dispatch(listPlugins());
           const current = latestDucks.currentAudioDevice;
           if (
             (current.inputDeviceName || current.outputDeviceName || current.name) &&
@@ -117,6 +126,15 @@ const Root = () => {
             const res = await services.audio.CurrentAudioDevice();
             if (res.device) {
               dispatch(setAudioDevice(res.device));
+            }
+          } else {
+            try {
+              const res = await services.audio.CurrentAudioDevice();
+              if (res?.device) {
+                dispatch(setAudioDevice(res.device));
+              }
+            } catch {
+              // Ignore when no audio device is selected yet.
             }
           }
           if (latestDashboard.currentlyRunning) {
@@ -160,23 +178,44 @@ const Root = () => {
     dashboard.currentlyRunning,
   ]);
 
+  const handleToggleEngine = useCallback(() => {
+    if (ducksRef.current.isStarted || ducksRef.current.isRunning) {
+      services.processRunner.stop();
+    } else {
+      services.processRunner.setExecConfig(
+        settingsRef.current.ducks.exe,
+        settingsRef.current.ducks.configPath
+      );
+      services.processRunner.start();
+    }
+  }, []);
+
   // Handle engine start/stop toggle requests originating from the system tray.
   useEffect(() => {
     if (isAuxiliaryWindow || !window.ducksApi?.tray?.onToggleEngineRequest) {
       return;
     }
-    return window.ducksApi.tray.onToggleEngineRequest(() => {
-      if (ducksRef.current.isStarted || ducksRef.current.isRunning) {
-        services.processRunner.stop();
-      } else {
-        services.processRunner.setExecConfig(
-          settingsRef.current.ducks.exe,
-          settingsRef.current.ducks.configPath
-        );
-        services.processRunner.start();
-      }
-    });
-  }, [isAuxiliaryWindow]);
+    return window.ducksApi.tray.onToggleEngineRequest(handleToggleEngine);
+  }, [isAuxiliaryWindow, handleToggleEngine]);
+
+  // Auto-open the onboarding wizard once on first launch in Electron.
+  useEffect(() => {
+    if (hasCheckedOnboardingRef.current || isAuxiliaryWindow) {
+      return;
+    }
+    hasCheckedOnboardingRef.current = true;
+    if (
+      Boolean(window.ducksApi) &&
+      !settings.ducks.onboardingCompleted &&
+      dashboard.graphs.length === 0
+    ) {
+      setOnboardingOpen(true);
+    }
+  }, [
+    isAuxiliaryWindow,
+    settings.ducks.onboardingCompleted,
+    dashboard.graphs.length,
+  ]);
 
   // When cloud accounts are disabled (production local-first builds), always run in local offline mode.
   useEffect(() => {
@@ -220,7 +259,7 @@ const Root = () => {
       );
     }
     if (
-      settings.ducks.autoStartEngine &&
+      settings.ducks.autoStartEngine !== false &&
       window.ducksApi?.process &&
       !window.ducksApi.process.isRunning()
     ) {
@@ -400,6 +439,7 @@ const Root = () => {
       <TopBar
         updateStatus={updateStatus}
         onOpenUpdateDialog={() => setUpdateDialogOpen(true)}
+        onToggleEngine={window.ducksApi?.process ? handleToggleEngine : undefined}
       />
       <Box
         sx={{
@@ -413,7 +453,7 @@ const Root = () => {
         {showShell && (
           <Box
             sx={{
-              width: "68px",
+              width: "78px",
               flexShrink: 0,
               backgroundColor: DECK_COLORS.shell,
               display: "flex",
@@ -458,7 +498,7 @@ const Root = () => {
                 path="/dashboard"
                 element={
                   <AuthRoute>
-                    <Dashboard />
+                    <Dashboard onOpenSetupWizard={() => setOnboardingOpen(true)} />
                   </AuthRoute>
                 }
               />
@@ -506,6 +546,7 @@ const Root = () => {
                       updateStatus={updateStatus}
                       onCheckForUpdates={() => void handleCheckForUpdates(true)}
                       onOpenUpdateDialog={() => setUpdateDialogOpen(true)}
+                      onOpenSetupWizard={() => setOnboardingOpen(true)}
                     />
                   </AuthRoute>
                 }
@@ -548,6 +589,16 @@ const Root = () => {
         onApply={() => void handleApplyUpdate()}
         onCheckAgain={() => void handleCheckForUpdates(true)}
       />
+
+      {!isAuxiliaryWindow && (
+        <OnboardingWizard
+          open={onboardingOpen}
+          onClose={() => {
+            dispatch(setOnboardingCompleted(true));
+            setOnboardingOpen(false);
+          }}
+        />
+      )}
     </StyledRoot>
   );
 };

@@ -1,10 +1,15 @@
 import AutoAwesomeRoundedIcon from "@mui/icons-material/AutoAwesomeRounded";
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
+import ArrowForwardRoundedIcon from "@mui/icons-material/ArrowForwardRounded";
 import DeleteOutlineRoundedIcon from "@mui/icons-material/DeleteOutlineRounded";
 import DeviceHubRoundedIcon from "@mui/icons-material/DeviceHubRounded";
+import GraphicEqRoundedIcon from "@mui/icons-material/GraphicEqRounded";
 import OpenInNewRoundedIcon from "@mui/icons-material/OpenInNewRounded";
+import PlayArrowRoundedIcon from "@mui/icons-material/PlayArrowRounded";
 import RefreshRoundedIcon from "@mui/icons-material/RefreshRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
+import SpeakerRoundedIcon from "@mui/icons-material/SpeakerRounded";
+import TuneRoundedIcon from "@mui/icons-material/TuneRounded";
 import VolumeOffRoundedIcon from "@mui/icons-material/VolumeOffRounded";
 import VolumeUpRoundedIcon from "@mui/icons-material/VolumeUpRounded";
 import WorkspacesRoundedIcon from "@mui/icons-material/WorkspacesRounded";
@@ -27,6 +32,10 @@ import { shallowEqual, useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import { protoToGraph } from "../components/graph/types";
 import SpectrumAnalyzer from "../components/SpectrumAnalyzer";
+import {
+  formatBuiltinParamValue,
+  isBuiltinDucksPlugin,
+} from "../data/builtinPlugins";
 import { STARTER_PRESETS, type StarterPreset } from "../data/starterPresets";
 import {
   createAndEnable,
@@ -34,6 +43,7 @@ import {
   fetchGraphs,
   setCurrentlyRunningGraph,
   stopGraph,
+  updateSavedGraphNodeParameter,
   upsertSavedGraph,
 } from "../reducers/dashboard";
 import { setMasterGain } from "../reducers/ducks";
@@ -43,10 +53,11 @@ import {
   selectAuth,
   selectDashboard,
   selectDucks,
+  selectSettings,
   useAppDispatch,
 } from "../store/hooks";
 import { DECK_COLORS } from "../theme";
-import type { AudioGraphProto } from "../types/models";
+import type { AudioGraphNodeProto, AudioGraphProto } from "../types/models";
 
 const StyledSwitch = styled(Switch)({
   "& .MuiSwitch-switchBase.Mui-checked": {
@@ -70,10 +81,15 @@ function sliderPercentToDbLabel(pct: number, muted: boolean): string {
   return `${db.toFixed(1)} dB`;
 }
 
-const Dashboard = () => {
+export interface DashboardProps {
+  onOpenSetupWizard?: () => void;
+}
+
+const Dashboard = ({ onOpenSetupWizard }: DashboardProps = {}) => {
   const auth = useSelector(selectAuth, shallowEqual);
   const ducks = useSelector(selectDucks, shallowEqual);
   const dashboard = useSelector(selectDashboard, shallowEqual);
+  const settings = useSelector(selectSettings, shallowEqual);
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
 
@@ -82,9 +98,127 @@ const Dashboard = () => {
   const [muted, setMuted] = useState<boolean>(false);
   const [lastGainBeforeMute, setLastGainBeforeMute] = useState<number>(75);
 
-  const canControlDecks = ducks.isRunning || auth.isDemo;
+  const canControlDecks =
+    ducks.isRunning || auth.isDemo || Boolean(window.ducksApi?.process);
   const isGainEnabled =
     (ducks.isRunning && dashboard.currentlyRunning !== "") || auth.isDemo;
+
+  const activeGraph = useMemo(
+    () =>
+      dashboard.graphs.find((g) => g.id === dashboard.currentlyRunning) ??
+      dashboard.graphs[0] ??
+      null,
+    [dashboard.graphs, dashboard.currentlyRunning]
+  );
+
+  const activeBuiltinNodes = useMemo(
+    () =>
+      (activeGraph?.nodes ?? []).filter((n) =>
+        isBuiltinDucksPlugin(n.instance)
+      ),
+    [activeGraph]
+  );
+
+  const macroControls = useMemo(() => {
+    if (!activeGraph || activeBuiltinNodes.length === 0) return [];
+    const findNode = (pluginName: string): AudioGraphNodeProto | undefined =>
+      activeBuiltinNodes.find((n) => n.instance?.name === pluginName);
+    const items: Array<{
+      id: string;
+      label: string;
+      node: AudioGraphNodeProto;
+      pluginName: string;
+      paramName: string;
+      value: number;
+    }> = [];
+    const candidates: Array<{
+      id: string;
+      label: string;
+      pluginName: string;
+      paramName: string;
+    }> = [
+      {
+        id: "noise-removal",
+        label: "Noise Removal",
+        pluginName: "Ducks Denoise",
+        paramName: "Strength",
+      },
+      {
+        id: "voice-clarity",
+        label: "Voice Clarity",
+        pluginName: "Ducks EQ",
+        paramName: "High Gain",
+      },
+      {
+        id: "vocal-level",
+        label: "Vocal Level",
+        pluginName: "Ducks Comp",
+        paramName: "Makeup",
+      },
+    ];
+    for (const c of candidates) {
+      const node = findNode(c.pluginName);
+      if (!node) continue;
+      const param = node.instance?.parameters?.find(
+        (p) => p.name === c.paramName
+      );
+      items.push({
+        ...c,
+        node,
+        value:
+          typeof param?.value === "number" && Number.isFinite(param.value)
+            ? param.value
+            : param?.defaultValue ?? 0.5,
+      });
+    }
+    return items;
+  }, [activeGraph, activeBuiltinNodes]);
+
+  const isFxBypassed = useMemo(() => {
+    if (activeBuiltinNodes.length === 0) return false;
+    return activeBuiltinNodes.every((n) => {
+      const bp = n.instance?.parameters?.find((p) => p.name === "Bypass");
+      return (bp?.value ?? 0) >= 0.5;
+    });
+  }, [activeBuiltinNodes]);
+
+  const handleStartEngine = () => {
+    services.processRunner.setExecConfig(
+      settings.ducks.exe,
+      settings.ducks.configPath
+    );
+    services.processRunner.start();
+  };
+
+  const applyActiveNodeParam = (
+    node: AudioGraphNodeProto,
+    paramName: string,
+    value: number
+  ) => {
+    if (!activeGraph) return;
+    dispatch(
+      updateSavedGraphNodeParameter({
+        graphId: activeGraph.id,
+        nodeId: node.id,
+        paramName,
+        value,
+      })
+    );
+    if (ducks.isRunning && dashboard.currentlyRunning === activeGraph.id) {
+      void services.audio.SetPluginParameter({
+        nodeId: `${activeGraph.id}.${node.id}`,
+        parameter: { name: paramName, value },
+      });
+    }
+  };
+
+  const handleToggleBypassAll = () => {
+    if (!activeGraph || activeBuiltinNodes.length === 0) return;
+    const nextValue = isFxBypassed ? 0 : 1;
+    for (const node of activeBuiltinNodes) {
+      applyActiveNodeParam(node, "Bypass", nextValue);
+    }
+  };
 
   const filteredGraphs = useMemo(() => {
     const q = filterQuery.trim().toLowerCase();
@@ -126,6 +260,11 @@ const Dashboard = () => {
       void dispatch(stopGraph());
       return;
     }
+    if (!ducks.isRunning && !auth.isDemo && window.ducksApi?.process) {
+      dispatch(setCurrentlyRunningGraph(graph.id));
+      handleStartEngine();
+      return;
+    }
     void dispatch(createAndEnable(graph));
   };
 
@@ -138,6 +277,9 @@ const Dashboard = () => {
     dispatch(upsertSavedGraph(preset.graph));
     if (ducks.isRunning) {
       void dispatch(createAndEnable(preset.graph));
+    } else if (!auth.isDemo && window.ducksApi?.process) {
+      dispatch(setCurrentlyRunningGraph(preset.graph.id));
+      handleStartEngine();
     } else {
       dispatch(setCurrentlyRunningGraph(preset.graph.id));
     }
@@ -207,6 +349,296 @@ const Dashboard = () => {
         currentAudioDevice={ducks.currentAudioDevice}
         debug={ducks.debug}
       />
+
+      {/* Live Status Strip */}
+      <Paper
+        elevation={0}
+        sx={{
+          px: 2,
+          py: 1.1,
+          borderRadius: "12px",
+          bgcolor: "#122a4d",
+          border: `1px solid ${DECK_COLORS.border}`,
+          display: "flex",
+          flexWrap: "wrap",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 1.25,
+          backgroundImage: "none",
+        }}
+      >
+        <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1 }}>
+          <Chip
+            clickable
+            size="small"
+            icon={<SpeakerRoundedIcon sx={{ fontSize: 15, color: "#60a5fa !important" }} />}
+            label={
+              ducks.currentAudioDevice.inputDeviceName ||
+              ducks.currentAudioDevice.name ||
+              "Select Audio Device"
+            }
+            onClick={() => navigate("/settings/audio")}
+            sx={{
+              bgcolor: "#0d203c",
+              color: "#e2e8f0",
+              border: "1px solid rgba(147, 197, 253, 0.22)",
+              fontWeight: 600,
+              fontSize: "0.74rem",
+              maxWidth: 280,
+              "&:hover": { borderColor: "#60a5fa" },
+            }}
+          />
+          <Chip
+            size="small"
+            icon={
+              <GraphicEqRoundedIcon
+                sx={{
+                  fontSize: 15,
+                  color: dashboard.currentlyRunning
+                    ? `${DECK_COLORS.ledGreen} !important`
+                    : "#94a3b8 !important",
+                }}
+              />
+            }
+            label={
+              dashboard.currentlyRunning
+                ? `Active: ${dashboard.currentlyRunning}`
+                : "No Active Chain"
+            }
+            sx={{
+              bgcolor: dashboard.currentlyRunning
+                ? "rgba(34, 197, 94, 0.12)"
+                : "#0d203c",
+              color: dashboard.currentlyRunning ? "#bbf7d0" : "#94a3b8",
+              border: dashboard.currentlyRunning
+                ? "1px solid rgba(34, 197, 94, 0.35)"
+                : "1px solid rgba(148, 163, 184, 0.18)",
+              fontWeight: 700,
+              fontSize: "0.74rem",
+            }}
+          />
+        </Box>
+
+        <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1 }}>
+          {!ducks.isRunning && !auth.isDemo && window.ducksApi?.process && (
+            <Button
+              size="small"
+              variant="contained"
+              startIcon={<PlayArrowRoundedIcon sx={{ fontSize: 16 }} />}
+              onClick={handleStartEngine}
+              sx={{
+                bgcolor: DECK_COLORS.ledGreen,
+                color: "#071122",
+                fontWeight: 800,
+                textTransform: "none",
+                borderRadius: "8px",
+                fontSize: "0.75rem",
+                "&:hover": { bgcolor: "#16a34a" },
+              }}
+            >
+              Start Engine
+            </Button>
+          )}
+          {onOpenSetupWizard && (
+            <Button
+              size="small"
+              variant="outlined"
+              startIcon={<AutoAwesomeRoundedIcon sx={{ fontSize: 15 }} />}
+              onClick={onOpenSetupWizard}
+              data-testid="dashboard-setup-wizard-button"
+              sx={{
+                borderColor: "rgba(255, 212, 59, 0.38)",
+                color: DECK_COLORS.yellowLight,
+                fontWeight: 700,
+                textTransform: "none",
+                borderRadius: "8px",
+                fontSize: "0.75rem",
+                "&:hover": {
+                  borderColor: DECK_COLORS.yellow,
+                  bgcolor: "rgba(255, 212, 59, 0.1)",
+                },
+              }}
+            >
+              Setup Wizard
+            </Button>
+          )}
+        </Box>
+      </Paper>
+
+      {/* Simple Mode Quick Voice Macros */}
+      {activeGraph && macroControls.length > 0 && (
+        <Paper
+          elevation={0}
+          data-testid="quick-voice-macros"
+          sx={{
+            p: 2,
+            borderRadius: "14px",
+            bgcolor: "#1d3f73",
+            border: "1px solid rgba(255, 212, 59, 0.24)",
+            display: "flex",
+            flexDirection: "column",
+            gap: 1.5,
+            backgroundImage: "none",
+          }}
+        >
+          <Box
+            sx={{
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 1,
+            }}
+          >
+            <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+              <TuneRoundedIcon sx={{ fontSize: 18, color: DECK_COLORS.yellow }} />
+              <Typography
+                variant="subtitle2"
+                sx={{ color: "#f8fafc", fontWeight: 800 }}
+              >
+                Quick Voice Controls
+              </Typography>
+              <Chip
+                size="small"
+                label={activeGraph.id}
+                sx={{
+                  height: 20,
+                  fontSize: "0.66rem",
+                  fontWeight: 700,
+                  bgcolor: "#102544",
+                  color: "#bfdbfe",
+                  border: "1px solid rgba(147, 197, 253, 0.2)",
+                }}
+              />
+            </Box>
+
+            <Box sx={{ display: "flex", alignItems: "center", gap: 1.25 }}>
+              <Button
+                size="small"
+                variant={isFxBypassed ? "contained" : "outlined"}
+                data-testid="macros-bypass-toggle"
+                onClick={handleToggleBypassAll}
+                sx={{
+                  textTransform: "none",
+                  fontWeight: 700,
+                  fontSize: "0.72rem",
+                  borderRadius: "8px",
+                  ...(isFxBypassed
+                    ? {
+                        bgcolor: "#f59e0b",
+                        color: "#071122",
+                        "&:hover": { bgcolor: "#d97706" },
+                      }
+                    : {
+                        borderColor: "rgba(147, 197, 253, 0.3)",
+                        color: "#e2e8f0",
+                        "&:hover": { borderColor: "#60a5fa" },
+                      }),
+                }}
+              >
+                {isFxBypassed ? "FX Bypassed (A/B)" : "Bypass FX (A/B)"}
+              </Button>
+              <Button
+                size="small"
+                endIcon={<ArrowForwardRoundedIcon sx={{ fontSize: 15 }} />}
+                onClick={() => editGraph(activeGraph)}
+                sx={{
+                  textTransform: "none",
+                  fontWeight: 700,
+                  fontSize: "0.74rem",
+                  color: DECK_COLORS.yellowLight,
+                  "&:hover": { bgcolor: "rgba(255, 212, 59, 0.1)" },
+                }}
+              >
+                Customize Chain
+              </Button>
+            </Box>
+          </Box>
+
+          <Box
+            sx={{
+              display: "grid",
+              gridTemplateColumns: {
+                xs: "1fr",
+                sm: `repeat(${macroControls.length}, minmax(0, 1fr))`,
+              },
+              gap: 2,
+            }}
+          >
+            {macroControls.map((macro) => (
+              <Box
+                key={macro.id}
+                sx={{
+                  px: 1.5,
+                  py: 1,
+                  borderRadius: "10px",
+                  bgcolor: "#122a4d",
+                  border: "1px solid rgba(147, 197, 253, 0.14)",
+                  opacity: isFxBypassed ? 0.55 : 1,
+                  transition: "opacity 150ms ease",
+                }}
+              >
+                <Box
+                  sx={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    mb: 0.25,
+                  }}
+                >
+                  <Typography
+                    variant="caption"
+                    sx={{ color: "#e2e8f0", fontWeight: 700 }}
+                  >
+                    {macro.label}
+                  </Typography>
+                  <Typography
+                    className="font-mono"
+                    sx={{
+                      fontSize: "0.72rem",
+                      fontWeight: 700,
+                      color: DECK_COLORS.yellow,
+                    }}
+                  >
+                    {formatBuiltinParamValue(
+                      macro.pluginName,
+                      macro.paramName,
+                      macro.value
+                    )}
+                  </Typography>
+                </Box>
+                <Slider
+                  size="small"
+                  min={0}
+                  max={1}
+                  step={0.005}
+                  value={macro.value}
+                  aria-label={macro.label}
+                  onChange={(_e, val) => {
+                    const num = Array.isArray(val) ? val[0] : val;
+                    applyActiveNodeParam(macro.node, macro.paramName, num);
+                  }}
+                  sx={{
+                    color: DECK_COLORS.yellow,
+                    py: 0.5,
+                    "& .MuiSlider-rail": {
+                      bgcolor: "#071122",
+                      opacity: 1,
+                    },
+                    "& .MuiSlider-track": { border: "none" },
+                    "& .MuiSlider-thumb": {
+                      width: 14,
+                      height: 14,
+                      bgcolor: DECK_COLORS.yellow,
+                      border: "2px solid #071122",
+                    },
+                  }}
+                />
+              </Box>
+            ))}
+          </Box>
+        </Paper>
+      )}
 
       <Box
         sx={{
@@ -286,16 +718,28 @@ const Dashboard = () => {
                 }}
                 sx={{ width: { xs: "100%", sm: "200px" } }}
               />
-              <Button
-                data-testid="list-graphs"
-                variant="outlined"
-                size="small"
-                startIcon={<RefreshRoundedIcon />}
-                onClick={handleListGraphs}
-                sx={{ height: "38px" }}
-              >
-                List Graphs
-              </Button>
+              <Tooltip title="Refresh chains from audio engine">
+                <IconButton
+                  data-testid="list-graphs"
+                  aria-label="List Graphs"
+                  size="small"
+                  onClick={handleListGraphs}
+                  sx={{
+                    width: 38,
+                    height: 38,
+                    borderRadius: "8px",
+                    border: "1px solid rgba(147, 197, 253, 0.22)",
+                    color: "#cbd5e1",
+                    "&:hover": {
+                      color: "#f8fafc",
+                      borderColor: "rgba(96, 165, 250, 0.5)",
+                      bgcolor: "rgba(41, 121, 255, 0.14)",
+                    },
+                  }}
+                >
+                  <RefreshRoundedIcon fontSize="small" />
+                </IconButton>
+              </Tooltip>
               <Button
                 variant="contained"
                 size="small"
@@ -308,33 +752,142 @@ const Dashboard = () => {
             </Box>
           </Box>
 
+          {/* Promote Studio Starter Presets above empty hint when no custom chains exist */}
+          {dashboard.graphs.length === 0 && (
+            <Box sx={{ mt: 0.5 }}>
+              <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1.25 }}>
+                <AutoAwesomeRoundedIcon sx={{ fontSize: 18, color: DECK_COLORS.yellow }} />
+                <Typography variant="subtitle1" sx={{ color: "#f8fafc", fontWeight: 700 }}>
+                  Studio Starter Presets
+                </Typography>
+                <Typography variant="caption" sx={{ color: "#94a3b8" }}>
+                  Pick one to launch your first voice chain in 1 click
+                </Typography>
+              </Box>
+              <Box
+                sx={{
+                  display: "grid",
+                  gridTemplateColumns: {
+                    xs: "1fr",
+                    md: "repeat(2, minmax(0, 1fr))",
+                    xl: "repeat(4, minmax(0, 1fr))",
+                  },
+                  gap: 1.5,
+                }}
+              >
+                {STARTER_PRESETS.map((preset) => {
+                  const isActive = dashboard.currentlyRunning === preset.graph.id;
+                  return (
+                    <Paper
+                      key={preset.id}
+                      sx={{
+                        p: 1.5,
+                        borderRadius: "12px",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: 0.9,
+                        backgroundColor: isActive ? "#244c88" : "#122a4d",
+                        border: `1px solid ${
+                          isActive ? preset.accentColor : "rgba(147, 197, 253, 0.16)"
+                        }`,
+                        transition: "border-color 180ms ease, background-color 180ms ease",
+                        "&:hover": { borderColor: preset.accentColor },
+                      }}
+                    >
+                      <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
+                        <Box
+                          sx={{
+                            width: 8,
+                            height: 8,
+                            borderRadius: "50%",
+                            bgcolor: preset.accentColor,
+                            boxShadow: isActive ? `0 0 8px ${preset.accentColor}` : "none",
+                            flexShrink: 0,
+                          }}
+                        />
+                        <Typography variant="subtitle2" sx={{ color: "#f8fafc", fontWeight: 700 }} noWrap>
+                          {preset.name}
+                        </Typography>
+                      </Box>
+                      <Typography variant="caption" sx={{ color: "#cbd5e1", lineHeight: 1.35 }}>
+                        {preset.tagline}
+                      </Typography>
+                      <Typography variant="caption" sx={{ color: "#94a3b8", fontSize: "0.66rem" }}>
+                        Best for: {preset.recommendedFor}
+                      </Typography>
+                      <Box sx={{ mt: "auto", pt: 0.75, display: "flex", gap: 0.75 }}>
+                        <Button
+                          size="small"
+                          variant="contained"
+                          onClick={() => activatePreset(preset)}
+                          sx={{
+                            flexGrow: 1,
+                            textTransform: "none",
+                            fontWeight: 700,
+                            fontSize: "0.72rem",
+                            borderRadius: "7px",
+                            bgcolor: isActive ? DECK_COLORS.ledGreen : preset.accentColor,
+                            color: "#071122",
+                            "&:hover": {
+                              bgcolor: isActive ? "#16a34a" : preset.accentColor,
+                              opacity: 0.92,
+                            },
+                          }}
+                        >
+                          {isActive ? "Active" : "Activate"}
+                        </Button>
+                        <Button
+                          size="small"
+                          variant="outlined"
+                          onClick={() => customizePreset(preset)}
+                          sx={{
+                            textTransform: "none",
+                            fontWeight: 600,
+                            fontSize: "0.72rem",
+                            borderRadius: "7px",
+                            borderColor: "rgba(147, 197, 253, 0.25)",
+                            color: "#dbeafe",
+                            "&:hover": { borderColor: "#60a5fa" },
+                          }}
+                        >
+                          Customize
+                        </Button>
+                      </Box>
+                    </Paper>
+                  );
+                })}
+              </Box>
+            </Box>
+          )}
+
           {filteredGraphs.length === 0 ? (
             <Paper
               sx={{
-                p: 5,
-                textAlign: "center",
-                borderRadius: "14px",
+                p: dashboard.graphs.length === 0 ? 2.25 : 4,
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 1.5,
+                borderRadius: "12px",
                 border: `1px dashed ${DECK_COLORS.borderStrong}`,
-                backgroundColor: "rgba(24, 35, 58, 0.5)",
+                backgroundColor: "rgba(24, 35, 58, 0.4)",
               }}
             >
-              <Typography variant="h6" sx={{ mb: 0.5, color: "#e2e8f0" }}>
+              <Typography variant="body2" color="text.secondary">
                 {dashboard.graphs.length === 0
-                  ? "No audio chains yet"
-                  : "No matching chains"}
-              </Typography>
-              <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                {dashboard.graphs.length === 0
-                  ? "Create your first modular routing chain or refresh from the audio engine."
-                  : "Try clearing your search filter."}
+                  ? "Prefer building from scratch? Create a blank patchbay graph."
+                  : "No matching chains — try clearing your search filter."}
               </Typography>
               {dashboard.graphs.length === 0 && (
                 <Button
-                  variant="contained"
+                  size="small"
+                  variant="outlined"
                   startIcon={<AddRoundedIcon />}
                   onClick={handleNewGraph}
+                  sx={{ textTransform: "none", fontWeight: 700 }}
                 >
-                  Create New Graph
+                  Create Blank Graph
                 </Button>
               )}
             </Paper>
@@ -560,7 +1113,8 @@ const Dashboard = () => {
             </Box>
           )}
 
-          {/* Starter Voice Presets */}
+          {/* Starter Voice Presets (below saved chains when user already has chains) */}
+          {dashboard.graphs.length > 0 && (
           <Box sx={{ mt: 1 }}>
             <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1.25 }}>
               <AutoAwesomeRoundedIcon sx={{ fontSize: 18, color: DECK_COLORS.yellow }} />
@@ -670,6 +1224,7 @@ const Dashboard = () => {
               })}
             </Box>
           </Box>
+          )}
         </Box>
 
         {/* Master Gain Vertical Fader Strip */}

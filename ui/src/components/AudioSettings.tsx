@@ -1,3 +1,4 @@
+import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
 import ExpandLessIcon from "@mui/icons-material/ExpandLess";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import GraphicEqIcon from "@mui/icons-material/GraphicEq";
@@ -39,6 +40,7 @@ export interface AudioSettingsProps {
   isLoadingDevices?: boolean;
   deviceError?: string | null;
   onStartEngine?: () => void;
+  onOpenSetupWizard?: () => void;
 }
 
 const selectSx = {
@@ -74,6 +76,7 @@ const AudioSettings = ({
   isLoadingDevices = false,
   deviceError = null,
   onStartEngine,
+  onOpenSetupWizard,
 }: AudioSettingsProps) => {
   const [guideOpen, setGuideOpen] = useState(false);
 
@@ -193,29 +196,52 @@ const AudioSettings = ({
             Select your audio driver and interface devices for low-latency routing.
           </Typography>
         </Box>
-        <Button
-          variant="contained"
-          startIcon={
-            isLoadingDevices ? (
-              <CircularProgress size={16} color="inherit" />
-            ) : (
-              <SyncIcon />
-            )
-          }
-          onClick={onListDevices}
-          disabled={isLoadingDevices || !isEngineRunning}
-          data-testid="list-devices-button"
-          sx={{
-            bgcolor: "#2979ff",
-            color: "#f8fafc",
-            fontWeight: 700,
-            textTransform: "none",
-            borderRadius: "8px",
-            "&:hover": { bgcolor: "#1d4ed8" },
-          }}
-        >
-          {isLoadingDevices ? "Scanning..." : "Refresh Devices"}
-        </Button>
+        <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1.25, alignItems: "center" }}>
+          {onOpenSetupWizard && (
+            <Button
+              variant="outlined"
+              startIcon={<AutoAwesomeIcon sx={{ fontSize: 16 }} />}
+              onClick={onOpenSetupWizard}
+              data-testid="open-setup-wizard-button"
+              sx={{
+                borderColor: "rgba(255, 212, 59, 0.42)",
+                color: "#ffd43b",
+                fontWeight: 700,
+                textTransform: "none",
+                borderRadius: "8px",
+                "&:hover": {
+                  borderColor: "#ffd43b",
+                  bgcolor: "rgba(255, 212, 59, 0.1)",
+                },
+              }}
+            >
+              Setup Wizard
+            </Button>
+          )}
+          <Button
+            variant="contained"
+            startIcon={
+              isLoadingDevices ? (
+                <CircularProgress size={16} color="inherit" />
+              ) : (
+                <SyncIcon />
+              )
+            }
+            onClick={onListDevices}
+            disabled={isLoadingDevices || !isEngineRunning}
+            data-testid="list-devices-button"
+            sx={{
+              bgcolor: "#2979ff",
+              color: "#f8fafc",
+              fontWeight: 700,
+              textTransform: "none",
+              borderRadius: "8px",
+              "&:hover": { bgcolor: "#1d4ed8" },
+            }}
+          >
+            {isLoadingDevices ? "Scanning..." : "Refresh Devices"}
+          </Button>
+        </Box>
       </Paper>
 
       {!isEngineRunning && (

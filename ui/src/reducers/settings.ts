@@ -5,6 +5,7 @@ export interface SettingsState {
     exe: string;
     configPath: string;
     autoStartEngine?: boolean;
+    onboardingCompleted?: boolean;
     logs: string[];
     endpoints: {
       audio: string;
@@ -21,7 +22,8 @@ const initialState: SettingsState = {
   ducks: {
     exe: "",
     configPath: "",
-    autoStartEngine: false,
+    autoStartEngine: true,
+    onboardingCompleted: false,
     logs: [],
     endpoints: {
       audio: import.meta.env.VITE_DUCKS_URL ?? "127.0.0.1:50051",
@@ -46,6 +48,9 @@ const settingsSlice = createSlice({
     },
     setAutoStartEngine: (state, action: PayloadAction<boolean>) => {
       state.ducks.autoStartEngine = action.payload;
+    },
+    setOnboardingCompleted: (state, action: PayloadAction<boolean>) => {
+      state.ducks.onboardingCompleted = action.payload;
     },
     setAudioEndpoint: (state, action: PayloadAction<string>) => {
       state.ducks.endpoints.audio = action.payload;
@@ -75,6 +80,7 @@ export const {
   setExePath,
   setConfigPath,
   setAutoStartEngine,
+  setOnboardingCompleted,
   setAudioEndpoint,
   setAuthEndpoint,
   setGraphEndpoint,

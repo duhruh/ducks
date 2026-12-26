@@ -130,7 +130,7 @@ const BuiltinNodeInspector = ({
                 <RestartAltRoundedIcon sx={{ fontSize: 17 }} />
               </IconButton>
             </Tooltip>
-            <Tooltip title="Close inspector">
+            <Tooltip title="Back to Plugin Rack">
               <IconButton
                 size="small"
                 aria-label="close inspector"
@@ -371,7 +371,7 @@ const BuiltinNodeInspector = ({
         >
           {isLive
             ? "Live — adjusting audio engine in real time"
-            : "Edits saved to patch — press Run to hear live"}
+            : "Edits saved to patch — press Go Live to hear live"}
         </Typography>
       </Box>
     </Paper>

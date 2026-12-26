@@ -104,6 +104,29 @@ const dashboardSlice = createSlice({
         state.currentlyRunning = "";
       }
     },
+    updateSavedGraphNodeParameter: (
+      state,
+      action: PayloadAction<{
+        graphId: string;
+        nodeId: string;
+        paramName: string;
+        value: number;
+      }>
+    ) => {
+      const { graphId, nodeId, paramName, value } = action.payload;
+      const graph = state.graphs.find((g) => g.id === graphId);
+      if (!graph) return;
+      const node = graph.nodes?.find((n) => n.id === nodeId);
+      if (!node?.instance) return;
+      const params = node.instance.parameters ?? [];
+      const existing = params.find((p) => p.name === paramName);
+      if (existing) {
+        existing.value = value;
+      } else {
+        params.push({ name: paramName, value, defaultValue: value });
+        node.instance.parameters = params;
+      }
+    },
     setDemoGraphs: (state) => {
       state.graphs = deepCopy(DEMO_SAVED_GRAPHS);
       state.currentlyRunning = DEMO_SAVED_GRAPHS[0]?.id ?? "";
@@ -136,6 +159,7 @@ export const {
   updateGraphs,
   upsertSavedGraph,
   deleteSavedGraph,
+  updateSavedGraphNodeParameter,
   setDemoGraphs,
 } = dashboardSlice.actions;
 

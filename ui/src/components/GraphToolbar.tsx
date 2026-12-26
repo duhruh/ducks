@@ -171,7 +171,7 @@ const GraphToolbar = ({
           },
         }}
       >
-        {isRunning ? "Stop" : "Play"}
+        {isRunning ? "Stop Live" : "Go Live"}
       </Button>
 
       <Divider
