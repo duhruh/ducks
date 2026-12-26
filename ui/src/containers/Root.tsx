@@ -29,6 +29,7 @@ import {
   selectAuth,
   selectDashboard,
   selectDucks,
+  selectMixer,
   selectSettings,
   useAppDispatch,
 } from "../store/hooks";
@@ -39,6 +40,7 @@ import AuthRoute from "./AuthRoute";
 import Dashboard from "./Dashboard";
 import GraphEditor from "./GraphEditor";
 import LoginRegister from "./LoginRegister";
+import Mixer from "./Mixer";
 import PluginStore from "./PluginStore";
 import Search from "./Search";
 import Settings from "./Settings";
@@ -62,6 +64,7 @@ const Root = () => {
   const auth = useSelector(selectAuth, shallowEqual);
   const ducks = useSelector(selectDucks, shallowEqual);
   const dashboard = useSelector(selectDashboard, shallowEqual);
+  const mixer = useSelector(selectMixer, shallowEqual);
   const settings = useSelector(selectSettings, shallowEqual);
   const dispatch = useAppDispatch();
   const location = useLocation();
@@ -80,12 +83,14 @@ const Root = () => {
   const settingsRef = useRef(settings);
   const ducksRef = useRef(ducks);
   const dashboardRef = useRef(dashboard);
+  const mixerRef = useRef(mixer);
 
   useEffect(() => {
     settingsRef.current = settings;
     ducksRef.current = ducks;
     dashboardRef.current = dashboard;
-  }, [settings, ducks, dashboard]);
+    mixerRef.current = mixer;
+  }, [settings, ducks, dashboard, mixer]);
 
   // Own audio engine lifecycle listeners globally so tray toggling works regardless of active route.
   useEffect(() => {
@@ -137,7 +142,27 @@ const Root = () => {
               // Ignore when no audio device is selected yet.
             }
           }
-          if (latestDashboard.currentlyRunning) {
+          if (mixerRef.current.enabled) {
+            const latestMixer = mixerRef.current;
+            const neededIds = new Set(
+              latestMixer.strips
+                .map((s) => s.graphId)
+                .filter((id) => Boolean(id))
+            );
+            for (const id of neededIds) {
+              const g = latestDashboard.graphs.find((item) => item.id === id);
+              if (g) {
+                await services.audio.CreateGraph({ graph: g });
+              }
+            }
+            await services.audio.SetMixerState({
+              state: {
+                enabled: true,
+                strips: latestMixer.strips,
+                buses: latestMixer.buses,
+              },
+            });
+          } else if (latestDashboard.currentlyRunning) {
             const active = latestDashboard.graphs.find(
               (g) => g.id === latestDashboard.currentlyRunning
             );
@@ -499,6 +524,14 @@ const Root = () => {
                 element={
                   <AuthRoute>
                     <Dashboard onOpenSetupWizard={() => setOnboardingOpen(true)} />
+                  </AuthRoute>
+                }
+              />
+              <Route
+                path="/mixer"
+                element={
+                  <AuthRoute>
+                    <Mixer />
                   </AuthRoute>
                 }
               />

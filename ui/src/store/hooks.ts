@@ -13,6 +13,7 @@ export const selectWindow = (state: RootState) => state.window;
 export const selectDucks = (state: RootState) => state.ducks;
 export const selectDashboard = (state: RootState) => state.dashboard;
 export const selectGraph = (state: RootState) => state.graph;
+export const selectMixer = (state: RootState) => state.mixer;
 export const selectPlugins = (state: RootState) => state.plugins;
 export const selectSettings = (state: RootState) => state.settings;
 export const selectSearch = (state: RootState) => state.search;

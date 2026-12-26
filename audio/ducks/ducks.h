@@ -18,6 +18,8 @@
 #include "config.h"
 #include "device_controller.h"
 #include "graph_builder.h"
+#include "mixer/mixer_engine.h"
+#include "mixer/wasapi_app_capture.h"
 #include "plugin_registry.h"
 #include "plugin_window.h"
 #include "spectrum_analyser_slicer.h"
@@ -98,6 +100,12 @@ namespace ducks
         bool GetCurrentGraph(audio::proto::v1::audio::AudioProcessorGraph *graph) const;
         void StopGraph();
 
+        // Multi-channel mixer operations
+        [[nodiscard]] std::vector<AudioAppInfo> ListAudioApps() const;
+        bool SetMixerState(const audio::proto::v1::audio::MixerState &state, std::string *errorOut = nullptr);
+        [[nodiscard]] audio::proto::v1::audio::MixerState GetMixerState() const;
+        [[nodiscard]] audio::proto::v1::audio::MixerMetersResponse GetMixerMeters() const;
+
         // MIDI operations
         [[nodiscard]] static juce::Array<juce::MidiDeviceInfo> listMidiDevices();
         void addMidiDevice(std::string_view device);
@@ -130,5 +138,6 @@ namespace ducks
         juce::AudioProcessorPlayer player;
         std::string currentlyRunningGraph;
         juce::OwnedArray<PluginWindow> activePluginWindows;
+        MixerEngine mixerEngine;
     };
 } // namespace ducks

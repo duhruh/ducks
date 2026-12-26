@@ -55,5 +55,9 @@ namespace ducks
         grpc::Status AddConnection(grpc::ServerContext *context, const audio::proto::v1::audio::AddConnectionRequest *request, audio::proto::v1::audio::AddConnectionResponse *response) override;
         grpc::Status DeleteConnection(grpc::ServerContext *context, const audio::proto::v1::audio::DeleteConnectionRequest *request, audio::proto::v1::audio::DeleteConnectionResponse *response) override;
         grpc::Status StopGraph(grpc::ServerContext *context, const audio::proto::v1::audio::StopGraphRequest *request, audio::proto::v1::audio::StopGraphResponse *response) override;
+        grpc::Status ListAudioApps(grpc::ServerContext *context, const audio::proto::v1::audio::ListAudioAppsRequest *request, audio::proto::v1::audio::ListAudioAppsResponse *response) override;
+        grpc::Status SetMixerState(grpc::ServerContext *context, const audio::proto::v1::audio::SetMixerStateRequest *request, audio::proto::v1::audio::SetMixerStateResponse *response) override;
+        grpc::Status GetMixerState(grpc::ServerContext *context, const audio::proto::v1::audio::GetMixerStateRequest *request, audio::proto::v1::audio::GetMixerStateResponse *response) override;
+        grpc::Status StreamMixerMeters(grpc::ServerContext *context, const audio::proto::v1::audio::StreamMixerMetersRequest *request, grpc::ServerWriter<audio::proto::v1::audio::MixerMetersResponse> *writer) override;
     };
 } // namespace ducks

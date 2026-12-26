@@ -67,6 +67,16 @@ service Audio {
   // ToggleMidiDevice enables or disables a given midi device.
   rpc ToggleMidiDevice(ToggleMidiDeviceRequest)
       returns (ToggleMidiDeviceResponse) {}
+
+  // ListAudioApps lists running audio-producing applications (Windows WASAPI sessions).
+  rpc ListAudioApps(ListAudioAppsRequest) returns (ListAudioAppsResponse) {}
+  // SetMixerState applies multi-channel mixer configuration (strips, buses, routing).
+  rpc SetMixerState(SetMixerStateRequest) returns (SetMixerStateResponse) {}
+  // GetMixerState returns the current mixer configuration.
+  rpc GetMixerState(GetMixerStateRequest) returns (GetMixerStateResponse) {}
+  // StreamMixerMeters streams live peak levels for all mixer strips and buses.
+  rpc StreamMixerMeters(StreamMixerMetersRequest)
+      returns (stream MixerMetersResponse) {}
 }
 
 // AddNodeRequest
@@ -544,3 +554,96 @@ message StopGraphRequest {}
 
 // StopGraphResponse
 message StopGraphResponse {}
+
+// AudioApp describes a running OS application with an active audio session.
+message AudioApp {
+  uint32 pid = 1;
+  string processName = 2;
+  string displayName = 3;
+}
+
+// ListAudioAppsRequest
+message ListAudioAppsRequest {}
+
+// ListAudioAppsResponse
+message ListAudioAppsResponse {
+  repeated AudioApp apps = 1;
+}
+
+// MixerSourceKind identifies the input source bound to a mixer strip.
+enum MixerSourceKind {
+  MIXER_SOURCE_NONE = 0;
+  MIXER_SOURCE_DEVICE = 1;
+  MIXER_SOURCE_APP = 2;
+}
+
+// MixerStripConfig describes one input channel strip in the multi-channel mixer.
+message MixerStripConfig {
+  string id = 1;
+  string name = 2;
+  MixerSourceKind sourceKind = 3;
+  string deviceType = 4;
+  string deviceName = 5;
+  uint32 appPid = 6;
+  string appName = 7;
+  float gainDb = 8;
+  bool muted = 9;
+  bool solo = 10;
+  bool mono = 11;
+  repeated string routes = 12;
+  string graphId = 13;
+  bool fxBypass = 14;
+}
+
+// MixerBusConfig describes one output bus (A1, A2, B1, B2).
+message MixerBusConfig {
+  string id = 1;
+  string name = 2;
+  string deviceType = 3;
+  string deviceName = 4;
+  float gainDb = 5;
+  bool muted = 6;
+}
+
+// MixerState represents the full state of the multi-channel mixer engine.
+message MixerState {
+  bool enabled = 1;
+  repeated MixerStripConfig strips = 2;
+  repeated MixerBusConfig buses = 3;
+}
+
+// SetMixerStateRequest
+message SetMixerStateRequest {
+  MixerState state = 1;
+}
+
+// SetMixerStateResponse
+message SetMixerStateResponse {
+  MixerState state = 1;
+  Error error = 2;
+}
+
+// GetMixerStateRequest
+message GetMixerStateRequest {}
+
+// GetMixerStateResponse
+message GetMixerStateResponse {
+  MixerState state = 1;
+}
+
+// StreamMixerMetersRequest
+message StreamMixerMetersRequest {}
+
+// MeterLevel reports live stereo peak levels in dBFS for a strip or bus.
+message MeterLevel {
+  string id = 1;
+  float peakLeftDb = 2;
+  float peakRightDb = 3;
+  bool active = 4;
+}
+
+// MixerMetersResponse
+message MixerMetersResponse {
+  repeated MeterLevel strips = 1;
+  repeated MeterLevel buses = 2;
+}

@@ -3,6 +3,7 @@ import auth from "./auth";
 import dashboard from "./dashboard";
 import ducks from "./ducks";
 import graph from "./graph";
+import mixer from "./mixer";
 import plugins from "./plugins";
 import search from "./search";
 import settings from "./settings";
@@ -16,6 +17,7 @@ export const rootReducer = combineReducers({
   ducks,
   plugins,
   graph,
+  mixer,
   auth,
   search,
   soundboard,
