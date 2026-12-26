@@ -21,7 +21,7 @@ namespace ducks
 
     const juce::String DuckJuce::getApplicationVersion()
     {
-        return "0.4.0";
+        return "0.5.0";
     }
 
     void DuckJuce::buildArguments()
