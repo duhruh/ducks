@@ -608,4 +608,77 @@ namespace ducks
         duck->StopGraph();
         return grpc::Status::OK;
     }
+
+    grpc::Status DucksServiceImpl::ListAudioApps(
+        [[maybe_unused]] grpc::ServerContext *context,
+        [[maybe_unused]] const audio::proto::v1::audio::ListAudioAppsRequest *request,
+        audio::proto::v1::audio::ListAudioAppsResponse *response)
+    {
+        if (duck == nullptr)
+        {
+            return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
+        }
+        const auto apps = duck->ListAudioApps();
+        for (const auto &app : apps)
+        {
+            auto *out = response->add_apps();
+            out->set_pid(app.pid);
+            out->set_processname(app.processName);
+            out->set_displayname(app.displayName);
+        }
+        return grpc::Status::OK;
+    }
+
+    grpc::Status DucksServiceImpl::SetMixerState(
+        [[maybe_unused]] grpc::ServerContext *context,
+        const audio::proto::v1::audio::SetMixerStateRequest *request,
+        audio::proto::v1::audio::SetMixerStateResponse *response)
+    {
+        if (duck == nullptr)
+        {
+            return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
+        }
+        std::string error;
+        const bool ok = duck->SetMixerState(request->state(), &error);
+        response->mutable_state()->CopyFrom(duck->GetMixerState());
+        if (!ok && !error.empty())
+        {
+            response->mutable_error()->set_reason(error);
+        }
+        return grpc::Status::OK;
+    }
+
+    grpc::Status DucksServiceImpl::GetMixerState(
+        [[maybe_unused]] grpc::ServerContext *context,
+        [[maybe_unused]] const audio::proto::v1::audio::GetMixerStateRequest *request,
+        audio::proto::v1::audio::GetMixerStateResponse *response)
+    {
+        if (duck == nullptr)
+        {
+            return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
+        }
+        response->mutable_state()->CopyFrom(duck->GetMixerState());
+        return grpc::Status::OK;
+    }
+
+    grpc::Status DucksServiceImpl::StreamMixerMeters(
+        grpc::ServerContext *context,
+        [[maybe_unused]] const audio::proto::v1::audio::StreamMixerMetersRequest *request,
+        grpc::ServerWriter<audio::proto::v1::audio::MixerMetersResponse> *writer)
+    {
+        if (duck == nullptr)
+        {
+            return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
+        }
+        while (!context->IsCancelled())
+        {
+            const auto meters = duck->GetMixerMeters();
+            if (!writer->Write(meters))
+            {
+                break;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(40));
+        }
+        return grpc::Status::OK;
+    }
 } // namespace ducks

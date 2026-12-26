@@ -13,6 +13,22 @@ namespace ducks
         : shuttingDownFlag(std::make_shared<std::atomic<bool>>(false)),
           mainProcessor(std::make_unique<juce::AudioProcessorGraph>())
     {
+        mixerEngine.setGraphFactory(
+            [this](std::string_view graphId, double sampleRate, int blockSize)
+                -> std::unique_ptr<juce::AudioProcessorGraph> {
+                std::lock_guard<std::mutex> lock(mutex);
+                auto it = graphMap.find(std::string(graphId));
+                if (it == graphMap.end())
+                {
+                    return nullptr;
+                }
+                auto factory = [this, sampleRate, blockSize](
+                                   const audio::proto::v1::audio::AudioProcessorGraph::Node &node)
+                    -> std::unique_ptr<juce::AudioProcessor> {
+                    return pluginRegistry.createAndRestoreInstance(node.instance(), sampleRate, blockSize);
+                };
+                return GraphBuilder::buildGraph(it->second, graphMap, factory);
+            });
     }
 
     Ducks::~Ducks()
@@ -71,6 +87,8 @@ namespace ducks
         {
             activePluginWindows.clear(true);
         }
+
+        mixerEngine.shutdown();
 
         std::lock_guard<std::mutex> lock(mutex);
         deviceController.shutdown(&player, &player);
@@ -217,8 +235,11 @@ namespace ducks
         {
             return false;
         }
-        std::lock_guard<std::mutex> lock(mutex);
-        graphMap[graph.id()] = graph;
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            graphMap[graph.id()] = graph;
+        }
+        mixerEngine.rebuildGraphUsers(graph.id());
         return true;
     }
 
@@ -367,57 +388,71 @@ namespace ducks
 
     bool Ducks::setNodeParam(std::string_view nodePath, std::string_view param, float value)
     {
-        std::lock_guard<std::mutex> lock(mutex);
-        auto *node = getNodeUnlocked(nodePath);
-        if (node == nullptr || node->getProcessor() == nullptr)
+        bool updatedLive = false;
+        std::string graphIdCopy;
+        std::string nodeIdCopy;
         {
-            spdlog::error("Unable to locate node in the graph: {0}", nodePath);
-            return false;
-        }
-
-        for (auto *in : node->getProcessor()->getParameters())
-        {
-            if (in != nullptr && in->getName(kaudioProcessorMaximumStringLength).toStdString() == param)
+            std::lock_guard<std::mutex> lock(mutex);
+            const auto parts = GraphBuilder::splitNodePath(nodePath);
+            if (parts.size() == 2)
             {
-                in->setValue(value);
-
-                // Keep stored graphMap parameter in sync for future snapshots/re-enables.
-                const auto parts = GraphBuilder::splitNodePath(nodePath);
-                if (parts.size() == 2)
+                graphIdCopy = std::string(parts[0]);
+                nodeIdCopy = std::string(parts[1]);
+                if (auto graphIt = graphMap.find(graphIdCopy); graphIt != graphMap.end())
                 {
-                    if (auto graphIt = graphMap.find(std::string(parts[0])); graphIt != graphMap.end())
+                    for (auto &protoNode : *graphIt->second.mutable_nodes())
                     {
-                        for (auto &protoNode : *graphIt->second.mutable_nodes())
+                        if (protoNode.id() != nodeIdCopy)
                         {
-                            if (protoNode.id() != parts[1])
-                            {
-                                continue;
-                            }
-                            bool updated = false;
-                            for (auto &protoParam : *protoNode.mutable_instance()->mutable_parameters())
-                            {
-                                if (protoParam.name() == param)
-                                {
-                                    protoParam.set_value(value);
-                                    updated = true;
-                                    break;
-                                }
-                            }
-                            if (!updated)
-                            {
-                                auto *added = protoNode.mutable_instance()->add_parameters();
-                                added->set_name(param.data(), param.size());
-                                added->set_value(value);
-                            }
-                            break;
+                            continue;
                         }
+                        bool updated = false;
+                        for (auto &protoParam : *protoNode.mutable_instance()->mutable_parameters())
+                        {
+                            if (protoParam.name() == param)
+                            {
+                                protoParam.set_value(value);
+                                updated = true;
+                                break;
+                            }
+                        }
+                        if (!updated)
+                        {
+                            auto *added = protoNode.mutable_instance()->add_parameters();
+                            added->set_name(param.data(), param.size());
+                            added->set_value(value);
+                        }
+                        updatedLive = true;
+                        break;
                     }
                 }
-                return true;
+            }
+
+            auto *node = getNodeUnlocked(nodePath);
+            if (node != nullptr && node->getProcessor() != nullptr)
+            {
+                for (auto *in : node->getProcessor()->getParameters())
+                {
+                    if (in != nullptr && in->getName(kaudioProcessorMaximumStringLength).toStdString() == param)
+                    {
+                        in->setValue(value);
+                        updatedLive = true;
+                        break;
+                    }
+                }
             }
         }
-        spdlog::error("Parameter '{0}' not found on node '{1}'", param, nodePath);
-        return false;
+
+        if (!graphIdCopy.empty() && !nodeIdCopy.empty())
+        {
+            mixerEngine.syncGraphNodeParam(graphIdCopy, nodeIdCopy, param, value);
+        }
+
+        if (!updatedLive)
+        {
+            spdlog::error("Parameter '{0}' not found on node '{1}'", param, nodePath);
+        }
+        return updatedLive;
     }
 
     std::shared_ptr<SpectrumAnalyserSlicer> Ducks::getSlicer() const
@@ -780,5 +815,42 @@ namespace ducks
             }
             currentlyRunningGraph.clear();
         });
+    }
+
+    std::vector<AudioAppInfo> Ducks::ListAudioApps() const
+    {
+        return listRunningAudioApps();
+    }
+
+    bool Ducks::SetMixerState(const audio::proto::v1::audio::MixerState &state, std::string *errorOut)
+    {
+        if (state.enabled())
+        {
+            bool hasLegacyRunning = false;
+            {
+                std::lock_guard<std::mutex> lock(mutex);
+                hasLegacyRunning = !currentlyRunningGraph.empty();
+            }
+            if (hasLegacyRunning)
+            {
+                StopGraph();
+            }
+        }
+
+        bool ok = false;
+        runOnMessageThread([this, &state, errorOut, &ok]() {
+            ok = mixerEngine.applyState(state, errorOut);
+        });
+        return ok;
+    }
+
+    audio::proto::v1::audio::MixerState Ducks::GetMixerState() const
+    {
+        return mixerEngine.getState();
+    }
+
+    audio::proto::v1::audio::MixerMetersResponse Ducks::GetMixerMeters() const
+    {
+        return mixerEngine.getMeters();
     }
 } // namespace ducks

@@ -194,6 +194,8 @@ cc_library(
         ":plugin_window",
         ":spectrum_analyser_processor",
         ":spectrum_analyser_slicer",
+        "//audio/ducks/mixer:mixer_engine",
+        "//audio/ducks/mixer:wasapi_app_capture",
         "//audio/proto/v1/audio:audio_cc_proto",
         "@com_google_protobuf//:protobuf",
         "@juce//:audio_devices",

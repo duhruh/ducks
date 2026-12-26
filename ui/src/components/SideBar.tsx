@@ -4,7 +4,8 @@ import ExtensionRoundedIcon from "@mui/icons-material/ExtensionRounded";
 import GridViewRoundedIcon from "@mui/icons-material/GridViewRounded";
 import HubRoundedIcon from "@mui/icons-material/HubRounded";
 import PersonRoundedIcon from "@mui/icons-material/PersonRounded";
-import TuneRoundedIcon from "@mui/icons-material/TuneRounded";
+import SlidersIcon from "@mui/icons-material/TuneRounded";
+import TuneRoundedIcon from "@mui/icons-material/SettingsRounded";
 import Box from "@mui/material/Box";
 import ButtonBase from "@mui/material/ButtonBase";
 import Tooltip from "@mui/material/Tooltip";
@@ -79,6 +80,13 @@ const PRIMARY_ITEMS: NavEntry[] = [
     shortLabel: "Home",
     ariaLabel: "list",
     icon: <EqualizerRoundedIcon sx={{ fontSize: 20 }} />,
+  },
+  {
+    to: "/mixer",
+    label: "Studio Mixer",
+    shortLabel: "Mixer",
+    ariaLabel: "mixer",
+    icon: <SlidersIcon sx={{ fontSize: 20 }} />,
   },
   {
     to: "/graph",

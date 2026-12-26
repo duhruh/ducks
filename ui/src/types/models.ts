@@ -177,3 +177,58 @@ export interface PlaybackDeviceInfo {
   deviceId: string;
   label: string;
 }
+
+export interface AudioAppInfo {
+  pid: number;
+  processName: string;
+  displayName: string;
+}
+
+export type MixerSourceKind =
+  | "MIXER_SOURCE_NONE"
+  | "MIXER_SOURCE_DEVICE"
+  | "MIXER_SOURCE_APP";
+
+export interface MixerStripConfig {
+  id: string;
+  name: string;
+  sourceKind: MixerSourceKind;
+  deviceType: string;
+  deviceName: string;
+  appPid: number;
+  appName: string;
+  gainDb: number;
+  muted: boolean;
+  solo: boolean;
+  mono: boolean;
+  routes: string[];
+  graphId: string;
+  fxBypass: boolean;
+}
+
+export interface MixerBusConfig {
+  id: string;
+  name: string;
+  deviceType: string;
+  deviceName: string;
+  gainDb: number;
+  muted: boolean;
+}
+
+export interface MixerState {
+  enabled: boolean;
+  strips: MixerStripConfig[];
+  buses: MixerBusConfig[];
+}
+
+export interface MeterLevel {
+  id: string;
+  peakLeftDb: number;
+  peakRightDb: number;
+  active: boolean;
+}
+
+export interface MixerMetersResponse {
+  strips: MeterLevel[];
+  buses: MeterLevel[];
+}

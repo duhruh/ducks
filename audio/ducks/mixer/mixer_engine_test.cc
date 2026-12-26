@@ -1,0 +1,229 @@
+#include <cmath>
+#include <memory>
+#include <vector>
+
+#include <gtest/gtest.h>
+#include <juce_audio_processors/juce_audio_processors.h>
+
+#include "audio/ducks/builtin/utility_processor.h"
+#include "audio/ducks/mixer/mixer_engine.h"
+#include "audio/ducks/mixer/stereo_ring_buffer.h"
+
+namespace ducks
+{
+    namespace
+    {
+        std::unique_ptr<juce::AudioProcessorGraph> makeGainGraph(float gainNormalized)
+        {
+            auto graph = std::make_unique<juce::AudioProcessorGraph>();
+            graph->enableAllBuses();
+            graph->setPlayConfigDetails(2, 2, MixerEngine::kMixerSampleRate, MixerEngine::kMixerBlockSize);
+            auto inNode = graph->addNode(
+                std::make_unique<juce::AudioProcessorGraph::AudioGraphIOProcessor>(
+                    juce::AudioProcessorGraph::AudioGraphIOProcessor::audioInputNode));
+            auto outNode = graph->addNode(
+                std::make_unique<juce::AudioProcessorGraph::AudioGraphIOProcessor>(
+                    juce::AudioProcessorGraph::AudioGraphIOProcessor::audioOutputNode));
+            auto util = std::make_unique<ducks::builtin::UtilityProcessor>();
+            for (auto *p : util->getParameters())
+            {
+                if (p != nullptr && p->getName(64) == "Gain")
+                {
+                    p->setValue(gainNormalized);
+                }
+            }
+            auto fxNode = graph->addNode(std::move(util));
+
+            using Conn = juce::AudioProcessorGraph::Connection;
+            using Nac = juce::AudioProcessorGraph::NodeAndChannel;
+            EXPECT_TRUE(graph->addConnection(Conn{Nac{inNode->nodeID, 0}, Nac{fxNode->nodeID, 0}}));
+            EXPECT_TRUE(graph->addConnection(Conn{Nac{inNode->nodeID, 1}, Nac{fxNode->nodeID, 1}}));
+            EXPECT_TRUE(graph->addConnection(Conn{Nac{fxNode->nodeID, 0}, Nac{outNode->nodeID, 0}}));
+            EXPECT_TRUE(graph->addConnection(Conn{Nac{fxNode->nodeID, 1}, Nac{outNode->nodeID, 1}}));
+            return graph;
+        }
+    } // namespace
+
+    TEST(StereoRingBufferTest, ExactPassthroughAndMonoDuplication)
+    {
+        StereoRingBuffer rb;
+        std::vector<float> in(128, 0.5f);
+        std::vector<float> outL(128, 0.0f);
+        std::vector<float> outR(128, 0.0f);
+
+        EXPECT_EQ(rb.pushResampled(in.data(), nullptr, 128, 48000.0, 48000.0), 128);
+        EXPECT_EQ(rb.pop(outL.data(), outR.data(), 128), 128);
+        for (int i = 0; i < 128; ++i)
+        {
+            EXPECT_FLOAT_EQ(outL[static_cast<std::size_t>(i)], 0.5f);
+            EXPECT_FLOAT_EQ(outR[static_cast<std::size_t>(i)], 0.5f);
+        }
+    }
+
+    TEST(StereoRingBufferTest, Resamples44100To48000)
+    {
+        StereoRingBuffer rb;
+        std::vector<float> inL(441, 0.25f);
+        std::vector<float> inR(441, -0.25f);
+
+        const int pushed = rb.pushResampled(inL.data(), inR.data(), 441, 44100.0, 48000.0);
+        // Drift compensation may nudge slightly when empty (~0.15%)
+        EXPECT_NEAR(pushed, 480, 4);
+
+        std::vector<float> outL(static_cast<std::size_t>(pushed), 0.0f);
+        std::vector<float> outR(static_cast<std::size_t>(pushed), 0.0f);
+        EXPECT_EQ(rb.pop(outL.data(), outR.data(), pushed), pushed);
+        EXPECT_NEAR(outL[10], 0.25f, 1e-4f);
+        EXPECT_NEAR(outR[10], -0.25f, 1e-4f);
+    }
+
+    TEST(StereoRingBufferTest, UnderrunFadesToZeroWithoutPop)
+    {
+        StereoRingBuffer rb;
+        std::vector<float> in(8, 1.0f);
+        EXPECT_EQ(rb.pushResampled(in.data(), in.data(), 8, 48000.0, 48000.0), 8);
+
+        std::vector<float> outL(64, -1.0f);
+        std::vector<float> outR(64, -1.0f);
+        EXPECT_EQ(rb.pop(outL.data(), outR.data(), 64), 8);
+        EXPECT_LT(outL[8], 1.0f);
+        EXPECT_GT(outL[8], 0.0f);
+        EXPECT_FLOAT_EQ(outL[63], 0.0f);
+        EXPECT_FLOAT_EQ(outR[63], 0.0f);
+    }
+
+    TEST(StereoRingBufferTest, OverflowClampsToMaxFill)
+    {
+        StereoRingBuffer rb;
+        std::vector<float> big(StereoRingBuffer::kCapacity, 0.1f);
+        const int pushed = rb.pushResampled(big.data(), big.data(), static_cast<int>(big.size()), 48000.0, 48000.0);
+        EXPECT_LE(pushed, static_cast<int>(StereoRingBuffer::kMaxFill));
+        EXPECT_LE(rb.availableToRead(), StereoRingBuffer::kMaxFill);
+    }
+
+    TEST(MixerEngineTest, SumsStripsWithGainMuteSoloMonoAndMeters)
+    {
+        MixerEngine engine;
+        engine.setOpenEndpoints(false);
+
+        audio::proto::v1::audio::MixerState state;
+        state.set_enabled(true);
+
+        auto *busA1 = state.add_buses();
+        busA1->set_id("A1");
+        busA1->set_name("Headphones");
+
+        auto *busB1 = state.add_buses();
+        busB1->set_id("B1");
+        busB1->set_name("Mic Out");
+
+        auto *s1 = state.add_strips();
+        s1->set_id("strip-1");
+        s1->set_name("Mic");
+        s1->set_gaindb(-6.0f);
+        s1->add_routes("A1");
+        s1->add_routes("B1");
+
+        auto *s2 = state.add_strips();
+        s2->set_id("strip-2");
+        s2->set_name("Music");
+        s2->add_routes("A1");
+
+        ASSERT_TRUE(engine.applyState(state));
+
+        constexpr int N = MixerEngine::kMixerBlockSize;
+        std::vector<float> ones(N, 0.4f);
+        std::vector<float> twos(N, 0.2f);
+        std::vector<float> zeros(N, 0.0f);
+
+        // Strip 1: L=0.4, R=0.4 at -6 dB (~0.5012x => ~0.2005)
+        // Strip 2: L=0.2, R=0.2 at 0 dB
+        ASSERT_TRUE(engine.pushTestInput("strip-1", ones.data(), ones.data(), N));
+        ASSERT_TRUE(engine.pushTestInput("strip-2", twos.data(), twos.data(), N));
+
+        engine.renderBlock(N);
+
+        std::vector<float> outA1L(N), outA1R(N), outB1L(N), outB1R(N);
+        EXPECT_EQ(engine.popTestBusOutput("A1", outA1L.data(), outA1R.data(), N), N);
+        EXPECT_EQ(engine.popTestBusOutput("B1", outB1L.data(), outB1R.data(), N), N);
+
+        const float expectedS1 = 0.4f * std::pow(10.0f, -6.0f / 20.0f);
+        EXPECT_NEAR(outA1L[10], expectedS1 + 0.2f, 1e-3f);
+        EXPECT_NEAR(outB1L[10], expectedS1, 1e-3f);
+
+        // Verify live peak meters reported
+        const auto meters = engine.getMeters();
+        ASSERT_EQ(meters.strips_size(), 2);
+        ASSERT_EQ(meters.buses_size(), 2);
+        EXPECT_GT(meters.strips(0).peakleftdb(), -20.0f);
+        EXPECT_GT(meters.buses(0).peakleftdb(), -20.0f);
+
+        // Test Solo exclusivity: solo strip 2 -> B1 should be silent
+        s2->set_solo(true);
+        ASSERT_TRUE(engine.applyState(state));
+        ASSERT_TRUE(engine.pushTestInput("strip-1", ones.data(), ones.data(), N));
+        ASSERT_TRUE(engine.pushTestInput("strip-2", twos.data(), twos.data(), N));
+        engine.renderBlock(N);
+        engine.popTestBusOutput("A1", outA1L.data(), outA1R.data(), N);
+        engine.popTestBusOutput("B1", outB1L.data(), outB1R.data(), N);
+        EXPECT_NEAR(outA1L[10], 0.2f, 1e-4f);
+        EXPECT_NEAR(outB1L[10], 0.0f, 1e-4f);
+
+        // Test Mono sum on strip 1 (L=0.6, R=0.0 -> L=0.3, R=0.3)
+        s2->set_solo(false);
+        s2->set_muted(true);
+        s1->set_gaindb(0.0f);
+        s1->set_mono(true);
+        ASSERT_TRUE(engine.applyState(state));
+        std::vector<float> lOnly(N, 0.6f);
+        ASSERT_TRUE(engine.pushTestInput("strip-1", lOnly.data(), zeros.data(), N));
+        engine.renderBlock(N);
+        engine.popTestBusOutput("B1", outB1L.data(), outB1R.data(), N);
+        EXPECT_NEAR(outB1L[10], 0.3f, 1e-4f);
+        EXPECT_NEAR(outB1R[10], 0.3f, 1e-4f);
+    }
+
+    TEST(MixerEngineTest, RunsAttachedFxGraphAndSupportsBypass)
+    {
+        MixerEngine engine;
+        engine.setOpenEndpoints(false);
+        engine.setGraphFactory([](std::string_view graphId, double, int) -> std::unique_ptr<juce::AudioProcessorGraph> {
+            if (graphId == "quiet-fx")
+            {
+                // Ducks Utility Gain range is [-24, +24] dB; 0.25 = -12 dB (~0.2512x)
+                return makeGainGraph(0.25f);
+            }
+            return nullptr;
+        });
+
+        audio::proto::v1::audio::MixerState state;
+        state.set_enabled(true);
+
+        auto *bus = state.add_buses();
+        bus->set_id("A1");
+        auto *strip = state.add_strips();
+        strip->set_id("mic");
+        strip->set_graphid("quiet-fx");
+        strip->set_fxbypass(false);
+        strip->add_routes("A1");
+
+        ASSERT_TRUE(engine.applyState(state));
+
+        constexpr int N = MixerEngine::kMixerBlockSize;
+        std::vector<float> in(N, 0.8f);
+        std::vector<float> outL(N), outR(N);
+
+        ASSERT_TRUE(engine.pushTestInput("mic", in.data(), in.data(), N));
+        engine.renderBlock(N);
+        engine.popTestBusOutput("A1", outL.data(), outR.data(), N);
+        EXPECT_NEAR(outL[N - 1], 0.8f * std::pow(10.0f, -12.0f / 20.0f), 0.02f);
+
+        // Now bypass FX -> dry 0.8
+        strip->set_fxbypass(true);
+        ASSERT_TRUE(engine.applyState(state));
+        ASSERT_TRUE(engine.pushTestInput("mic", in.data(), in.data(), N));
+        engine.renderBlock(N);
+        engine.popTestBusOutput("A1", outL.data(), outR.data(), N);
+        EXPECT_NEAR(outL[N - 1], 0.8f, 1e-4f);
+    }
+} // namespace ducks

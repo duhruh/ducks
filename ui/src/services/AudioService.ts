@@ -1,8 +1,11 @@
 import { generateId } from "../core/utils";
 import type { DucksStreamCallbacks } from "../types/ducksApi";
 import type {
+  AudioAppInfo,
   AudioDevice,
   AudioGraphProto,
+  MixerMetersResponse,
+  MixerState,
   PluginInfo,
 } from "../types/models";
 
@@ -29,6 +32,12 @@ class AudioService {
   };
 
   private editPluginStream: StreamEntry<EditPluginData> = {
+    id: null,
+    cancel: null,
+    callbacks: {},
+  };
+
+  private mixerMetersStream: StreamEntry<MixerMetersResponse> = {
     id: null,
     cancel: null,
     callbacks: {},
@@ -132,6 +141,54 @@ class AudioService {
 
   SetPluginParameter = (request: Record<string, unknown> = {}) => {
     return this._call(request, "SetPluginParameter");
+  };
+
+  ListAudioApps = (request: Record<string, unknown> = {}) => {
+    return this._call<{ apps: AudioAppInfo[] }>(request, "ListAudioApps");
+  };
+
+  SetMixerState = (request: { state: MixerState }) => {
+    return this._call<{ state: MixerState; error?: { reason: string } }>(
+      request as unknown as Record<string, unknown>,
+      "SetMixerState"
+    );
+  };
+
+  GetMixerState = (request: Record<string, unknown> = {}) => {
+    return this._call<{ state: MixerState }>(request, "GetMixerState");
+  };
+
+  registerMixerMeterCallbacks = (
+    callbacks: DucksStreamCallbacks<MixerMetersResponse>
+  ): void => {
+    this.mixerMetersStream.callbacks = {
+      ...this.mixerMetersStream.callbacks,
+      ...callbacks,
+    };
+  };
+
+  StreamMixerMetersStop = (): void => {
+    if (this.mixerMetersStream.cancel) {
+      this.mixerMetersStream.cancel();
+      this.mixerMetersStream.cancel = null;
+    }
+    this.mixerMetersStream.id = null;
+  };
+
+  StreamMixerMeters = (request: Record<string, unknown> = {}): void => {
+    if (!window.ducksApi) {
+      return;
+    }
+    this.StreamMixerMetersStop();
+    const id = generateId();
+    this.mixerMetersStream.id = id;
+    this.mixerMetersStream.cancel =
+      window.ducksApi.audio.startStream<MixerMetersResponse>(
+        "StreamMixerMeters",
+        request,
+        id,
+        this.mixerMetersStream.callbacks
+      );
   };
 
   registerStreamCallbacks = (callbacks: DucksStreamCallbacks<SpectrumData>): void => {
