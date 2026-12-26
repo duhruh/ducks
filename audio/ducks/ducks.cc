@@ -150,7 +150,7 @@ namespace ducks
         std::vector<juce::PluginDescription> copy;
         runOnMessageThread([this, forceRescan, &copy]() {
             std::lock_guard<std::mutex> lock(mutex);
-            if (forceRescan || pluginRegistry.isEmpty())
+            if (forceRescan || !pluginRegistry.hasScannedExternalPlugins())
             {
                 pluginRegistry.scanPlugins(cfg.get(), forceRescan, extraPluginDirectories);
             }
@@ -380,6 +380,39 @@ namespace ducks
             if (in != nullptr && in->getName(kaudioProcessorMaximumStringLength).toStdString() == param)
             {
                 in->setValue(value);
+
+                // Keep stored graphMap parameter in sync for future snapshots/re-enables.
+                const auto parts = GraphBuilder::splitNodePath(nodePath);
+                if (parts.size() == 2)
+                {
+                    if (auto graphIt = graphMap.find(std::string(parts[0])); graphIt != graphMap.end())
+                    {
+                        for (auto &protoNode : *graphIt->second.mutable_nodes())
+                        {
+                            if (protoNode.id() != parts[1])
+                            {
+                                continue;
+                            }
+                            bool updated = false;
+                            for (auto &protoParam : *protoNode.mutable_instance()->mutable_parameters())
+                            {
+                                if (protoParam.name() == param)
+                                {
+                                    protoParam.set_value(value);
+                                    updated = true;
+                                    break;
+                                }
+                            }
+                            if (!updated)
+                            {
+                                auto *added = protoNode.mutable_instance()->add_parameters();
+                                added->set_name(param.data(), param.size());
+                                added->set_value(value);
+                            }
+                            break;
+                        }
+                    }
+                }
                 return true;
             }
         }

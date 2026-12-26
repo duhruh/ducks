@@ -20,6 +20,7 @@ import {
   clearDucksLogs,
   setAudioEndpoint,
   setAuthEndpoint,
+  setAutoStartEngine,
   setConfigPath,
   setExePath,
   setGraphEndpoint,
@@ -347,6 +348,7 @@ const Settings = ({
                 }}
                 onSetExe={(exe) => dispatch(setExePath(exe))}
                 onSetConfigPath={(cfg) => dispatch(setConfigPath(cfg))}
+                onSetAutoStartEngine={(enabled) => dispatch(setAutoStartEngine(enabled))}
                 onSetAudioEndpoint={(ep) => dispatch(setAudioEndpoint(ep))}
                 onSetAuthEndpoint={(ep) => {
                   dispatch(setAuthEndpoint(ep));

@@ -20,9 +20,9 @@ import { useMemo, useState, type DragEvent } from "react";
 import type { PluginState } from "../reducers/plugins";
 import type { PluginInfo } from "../types/models";
 
-type FilterCategory = "All" | "VST3" | "FX" | "Inst";
+type FilterCategory = "All" | "Ducks" | "VST3" | "FX" | "Inst";
 
-const FILTER_CATEGORIES: FilterCategory[] = ["All", "VST3", "FX", "Inst"];
+const FILTER_CATEGORIES: FilterCategory[] = ["All", "Ducks", "VST3", "FX", "Inst"];
 
 const RackDrawer = styled(Paper)({
   width: 300,
@@ -61,6 +61,7 @@ const RackTile = styled(ListItem)({
 const matchesCategory = (plugin: PluginInfo, category: FilterCategory): boolean => {
   if (category === "All") return true;
   const fmt = (plugin.pluginFormatName ?? "").toUpperCase();
+  if (category === "Ducks") return fmt === "DUCKS";
   if (category === "VST3") return fmt.includes("VST3");
   if (category === "Inst") return Boolean(plugin.isInstrument);
   if (category === "FX") return !plugin.isInstrument;
@@ -299,6 +300,7 @@ const PluginList = ({
           <List disablePadding>
             {filtered.map((plugin, i) => {
               const fmt = plugin.pluginFormatName || "VST3";
+              const isBuiltin = fmt.toUpperCase() === "DUCKS";
               const isInst = Boolean(plugin.isInstrument);
               return (
                 <RackTile
@@ -330,16 +332,24 @@ const PluginList = ({
                     )}
                     <Box sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 0.5, mt: 0.35 }}>
                       <Chip
-                        label={fmt}
+                        label={isBuiltin ? "DUCKS" : fmt}
                         size="small"
                         sx={{
                           height: 17,
                           fontSize: "0.6rem",
                           fontWeight: 700,
-                          color: isInst ? "#22c55e" : "#ffd43b",
-                          bgcolor: isInst ? alpha("#22c55e", 0.12) : alpha("#ffd43b", 0.12),
+                          color: isBuiltin ? "#071122" : isInst ? "#22c55e" : "#ffd43b",
+                          bgcolor: isBuiltin
+                            ? "#ffd43b"
+                            : isInst
+                            ? alpha("#22c55e", 0.12)
+                            : alpha("#ffd43b", 0.12),
                           border: `1px solid ${
-                            isInst ? alpha("#22c55e", 0.3) : alpha("#ffd43b", 0.25)
+                            isBuiltin
+                              ? "#ffd43b"
+                              : isInst
+                              ? alpha("#22c55e", 0.3)
+                              : alpha("#ffd43b", 0.25)
                           }`,
                           "& .MuiChip-label": { px: 0.6 },
                         }}

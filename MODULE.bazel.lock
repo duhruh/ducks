@@ -473,8 +473,8 @@
   "moduleExtensions": {
     "//:bazel/extensions.bzl%ducks_deps": {
       "general": {
-        "bzlTransitiveDigest": "h+eu8QXqb1MpvUBRwURKRdtWARgR1j7sXvaK3taTBOg=",
-        "usagesDigest": "y66aQNg/3BNvIUWM6w4KU8u4d1koVMoo+9eY1MSQkos=",
+        "bzlTransitiveDigest": "2MzXpf5+osH6kleftgwAfWfgK3cvj8HlnDk7P0riLiQ=",
+        "usagesDigest": "OdxLJrsahaHOVMesRFB9PykToIvBzKs4ADsUVeIQHgs=",
         "recordedInputs": [
           "REPO_MAPPING:,bazel_tools bazel_tools"
         ],
@@ -541,6 +541,17 @@
               "sha256": "b87b2d6167845ece1d373eb37f5ce49868a07ec90203de44b6bd415d6c673c6d",
               "urls": [
                 "https://github.com/electron/electron/releases/download/v35.7.5/electron-v35.7.5-win32-x64.zip"
+              ]
+            }
+          },
+          "rnnoise": {
+            "repoRuleId": "@@bazel_tools//tools/build_defs/repo:http.bzl%http_archive",
+            "attributes": {
+              "build_file": "@@//:third_party/cpp/com/github/xiph/rnnoise/BUILD.external",
+              "sha256": "90fce4b00b9ff24c08dbfe31b82ffd43bae383d85c5535676d28b0a2b11c0d37",
+              "strip_prefix": "rnnoise-0.2",
+              "urls": [
+                "https://github.com/xiph/rnnoise/releases/download/v0.2/rnnoise-0.2.tar.gz"
               ]
             }
           }

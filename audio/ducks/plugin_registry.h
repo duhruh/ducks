@@ -31,6 +31,7 @@ namespace ducks
                          bool forceRescan = false,
                          const std::vector<std::string> &extraDirs = {});
         [[nodiscard]] bool isEmpty() const noexcept;
+        [[nodiscard]] bool hasScannedExternalPlugins() const noexcept;
         [[nodiscard]] std::vector<juce::PluginDescription> getPluginListCopy() const;
         [[nodiscard]] std::optional<juce::PluginDescription> findPlugin(std::string_view name) const;
         [[nodiscard]] std::unique_ptr<juce::AudioPluginInstance> createInstance(std::string_view name,
@@ -59,5 +60,6 @@ namespace ducks
         juce::AudioPluginFormatManager pluginFormatManager;
         juce::KnownPluginList pluginList;
         juce::OwnedArray<juce::PluginDescription> pluginDescriptions;
+        bool hasScannedExternal = false;
     };
 } // namespace ducks

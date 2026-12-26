@@ -60,6 +60,16 @@ def _ducks_deps_impl(_ctx):
         ],
     )
 
+    http_archive(
+        name = "rnnoise",
+        build_file = "@//:third_party/cpp/com/github/xiph/rnnoise/BUILD.external",
+        sha256 = "90fce4b00b9ff24c08dbfe31b82ffd43bae383d85c5535676d28b0a2b11c0d37",
+        strip_prefix = "rnnoise-0.2",
+        urls = [
+            "https://github.com/xiph/rnnoise/releases/download/v0.2/rnnoise-0.2.tar.gz",
+        ],
+    )
+
 ducks_deps = module_extension(
     implementation = _ducks_deps_impl,
 )

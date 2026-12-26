@@ -7,6 +7,8 @@
 
 #include "spdlog/spdlog.h"
 
+#include "builtin/builtin_registry.h"
+
 namespace ducks
 {
     namespace
@@ -114,6 +116,11 @@ namespace ducks
         return pluginDescriptions.isEmpty();
     }
 
+    bool PluginRegistry::hasScannedExternalPlugins() const noexcept
+    {
+        return hasScannedExternal;
+    }
+
     std::vector<std::string> PluginRegistry::collectPluginFiles(
         const Config &cfg,
         const std::vector<std::string> &extraDirs)
@@ -132,12 +139,14 @@ namespace ducks
             spdlog::info("Force rescanning plugins — clearing cached plugin list");
             pluginList.clear();
             pluginDescriptions.clear();
+            hasScannedExternal = false;
         }
 
         if (cfg == nullptr && extraDirs.empty())
         {
             return;
         }
+        hasScannedExternal = true;
 
         spdlog::debug("Loading/Reloading plugins");
         std::vector<std::string> files;
@@ -235,8 +244,8 @@ namespace ducks
 
     std::vector<juce::PluginDescription> PluginRegistry::getPluginListCopy() const
     {
-        std::vector<juce::PluginDescription> copy;
-        copy.reserve(static_cast<size_t>(pluginDescriptions.size()));
+        std::vector<juce::PluginDescription> copy = builtin::listBuiltinDescriptions();
+        copy.reserve(copy.size() + static_cast<size_t>(pluginDescriptions.size()));
         for (const auto *desc : pluginDescriptions)
         {
             if (desc != nullptr)
@@ -261,6 +270,10 @@ namespace ducks
 
     std::optional<juce::PluginDescription> PluginRegistry::findPlugin(std::string_view name) const
     {
+        if (auto builtinDesc = builtin::findBuiltinDescription(name))
+        {
+            return builtinDesc;
+        }
         const int index = indexByName(name);
         if (index < 0 || index >= pluginDescriptions.size() || pluginDescriptions[index] == nullptr)
         {
@@ -274,6 +287,10 @@ namespace ducks
                                                                               double sampleRate,
                                                                               int blockSize) const
     {
+        if (auto builtinInstance = builtin::createBuiltinInstance(name, sampleRate, blockSize))
+        {
+            return builtinInstance;
+        }
         const int index = indexByName(name);
         if (index < 0 || index >= pluginDescriptions.size() || pluginDescriptions[index] == nullptr)
         {
@@ -294,6 +311,16 @@ namespace ducks
     void PluginRegistry::applyPluginMetadata(juce::AudioProcessor &processor,
                                              const audio::proto::v1::audio::Plugin &meta)
     {
+        if (!meta.state().empty())
+        {
+            juce::MemoryBlock stateBlock;
+            stateBlock.fromBase64Encoding(meta.state());
+            if (stateBlock.getSize() > 0)
+            {
+                processor.setStateInformation(stateBlock.getData(), static_cast<int>(stateBlock.getSize()));
+            }
+        }
+
         for (const auto &param : meta.parameters())
         {
             for (auto *in : processor.getParameters())
@@ -303,16 +330,6 @@ namespace ducks
                     in->setValue(param.value());
                     break;
                 }
-            }
-        }
-
-        if (!meta.state().empty())
-        {
-            juce::MemoryBlock stateBlock;
-            stateBlock.fromBase64Encoding(meta.state());
-            if (stateBlock.getSize() > 0)
-            {
-                processor.setStateInformation(stateBlock.getData(), static_cast<int>(stateBlock.getSize()));
             }
         }
 

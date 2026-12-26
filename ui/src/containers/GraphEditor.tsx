@@ -1,6 +1,6 @@
 import AddIcon from "@mui/icons-material/Add";
 import CableIcon from "@mui/icons-material/Cable";
-import { Alert, Box, Button, Paper, Snackbar, Typography } from "@mui/material";
+import { Alert, Box, Button, Chip, Paper, Snackbar, Typography } from "@mui/material";
 import { styled } from "@mui/material/styles";
 import {
   Background,
@@ -16,6 +16,7 @@ import "@xyflow/react/dist/style.css";
 import { useCallback, useEffect, useState, type DragEvent } from "react";
 import { shallowEqual, useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
+import BuiltinNodeInspector from "../components/BuiltinNodeInspector";
 import ConnectionLine from "../components/graph/ConnectionLine";
 import {
   edgeTypeNames,
@@ -24,11 +25,14 @@ import {
   idFromConnection,
   NodeEnums,
   nodeTypes,
+  protoToGraph,
 } from "../components/graph/types";
 import GraphToolbar from "../components/GraphToolbar";
 import PluginList from "../components/PluginList";
 import { deepCopy } from "../core/utils";
-import { runGraph, stopGraph } from "../reducers/dashboard";
+import { isBuiltinDucksPlugin } from "../data/builtinPlugins";
+import { STARTER_PRESETS, type StarterPreset } from "../data/starterPresets";
+import { runGraph, stopGraph, upsertSavedGraph } from "../reducers/dashboard";
 import {
   addGraphConnection,
   addGraphMessage,
@@ -41,7 +45,9 @@ import {
   newGraph,
   removeGraphConnection,
   saveGraphToAudioServer,
+  setEditGraph,
   setOwnedGraphName,
+  setPluginParameter,
   toggleGraphNodeLock,
   updateGraphNodePosition,
   updateOwnedGraph,
@@ -168,6 +174,11 @@ const GraphEditor = () => {
   const [nodeMeasured, setNodeMeasured] = useState<
     Record<string, { width: number; height: number }>
   >({});
+  const [inspectedNodeId, setInspectedNodeId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setInspectedNodeId(null);
+  }, [graph.editGraph.id]);
 
   const onNodesChange = useCallback(
     (changes: NodeChange<FlowGraphNode>[]) => {
@@ -456,6 +467,9 @@ const GraphEditor = () => {
   };
 
   const onDeleteNode = (node: { id: string }) => {
+    if (inspectedNodeId === node.id) {
+      setInspectedNodeId(null);
+    }
     void dispatch(
       deleteGraphNode({
         editGraph: graph.editGraph,
@@ -467,10 +481,43 @@ const GraphEditor = () => {
   };
 
   const onLaunchPluginEditor = (nodeId: string) => {
+    const targetNode = graph.editGraph.nodes.find((n) => n.id === nodeId);
+    if (targetNode && isBuiltinDucksPlugin(targetNode.data.instance)) {
+      setInspectedNodeId((prev) => (prev === nodeId ? null : nodeId));
+      return;
+    }
     void dispatch(
       launchPluginEditor({
         editGraphId: graph.editGraph.id,
         nodeId,
+      })
+    );
+  };
+
+  const onChangeInspectorParam = (
+    nodeId: string,
+    paramName: string,
+    value: number
+  ) => {
+    void dispatch(
+      setPluginParameter({
+        editGraphId: graph.editGraph.id,
+        nodeId,
+        paramName,
+        value,
+        updateAudioServer: isCurrentGraphRunning(),
+      })
+    );
+  };
+
+  const onLoadStarterPreset = (preset: StarterPreset) => {
+    dispatch(upsertSavedGraph(preset.graph));
+    dispatch(setEditGraph(protoToGraph(preset.graph)));
+    dispatch(setOwnedGraphName(preset.name));
+    dispatch(
+      addGraphMessage({
+        severity: "success",
+        text: `Loaded preset: ${preset.name}`,
       })
     );
   };
@@ -499,7 +546,14 @@ const GraphEditor = () => {
           (plug) => plug.name === nodeCopy.data.name
         );
         if (instance) {
-          nodeCopy.data.instance = instance;
+          // Preserve existing node parameter edits and plugin state blob when merging metadata
+          nodeCopy.data.instance = {
+            ...instance,
+            ...(nodeCopy.data.instance ?? {}),
+            parameters:
+              nodeCopy.data.instance?.parameters ?? instance.parameters,
+            state: nodeCopy.data.instance?.state ?? instance.state,
+          };
         }
         nodeCopy.data.deleteNode = onDeleteNode;
         nodeCopy.data.launchPluginEditor = (id: string) =>
@@ -720,11 +774,58 @@ const GraphEditor = () => {
                     >
                       New Graph
                     </Button>
+                    <Box sx={{ mt: 2.5, pt: 2, borderTop: "1px solid rgba(148, 163, 184, 0.16)" }}>
+                      <Typography
+                        variant="caption"
+                        sx={{ color: "#94a3b8", display: "block", mb: 1, fontWeight: 600 }}
+                      >
+                        Or start from a studio preset
+                      </Typography>
+                      <Box sx={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 0.75 }}>
+                        {STARTER_PRESETS.map((preset) => (
+                          <Chip
+                            key={preset.id}
+                            clickable
+                            size="small"
+                            label={preset.name}
+                            onClick={() => onLoadStarterPreset(preset)}
+                            sx={{
+                              fontSize: "0.7rem",
+                              fontWeight: 700,
+                              color: "#f8fafc",
+                              bgcolor: "#122a4d",
+                              border: `1px solid ${preset.accentColor}66`,
+                              "&:hover": {
+                                bgcolor: `${preset.accentColor}22`,
+                              },
+                            }}
+                          />
+                        ))}
+                      </Box>
+                    </Box>
                   </Box>
                 </Box>
               )}
             </GraphWrapper>
           </GraphArea>
+          {(() => {
+            const inspectedNode = inspectedNodeId
+              ? decoratedNodes.find((n) => n.id === inspectedNodeId)
+              : undefined;
+            if (inspectedNode && isBuiltinDucksPlugin(inspectedNode.data.instance)) {
+              return (
+                <Box sx={{ flexShrink: 0, height: "100%" }}>
+                  <BuiltinNodeInspector
+                    node={inspectedNode}
+                    isLive={isCurrentGraphRunning()}
+                    onChangeParameter={onChangeInspectorParam}
+                    onClose={() => setInspectedNodeId(null)}
+                  />
+                </Box>
+              );
+            }
+            return null;
+          })()}
           <Box sx={{ flexShrink: 0, height: "100%" }}>
             <PluginList
               plugins={plugins}
