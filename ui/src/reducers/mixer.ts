@@ -1,6 +1,7 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type {
   AudioAppInfo,
+  MidiBinding,
   MixerBusConfig,
   MixerState,
   MixerStripConfig,
@@ -8,6 +9,12 @@ import type {
 
 export interface MixerSliceState extends MixerState {
   runningApps: AudioAppInfo[];
+  collapsedStrips: Record<string, boolean>;
+  collapsedBuses: Record<string, boolean>;
+  showInputFaders: boolean;
+  showOutputFaders: boolean;
+  midiEnabled: boolean;
+  midiBindings: Record<string, MidiBinding>;
 }
 
 export const DEFAULT_MIXER_STRIPS: MixerStripConfig[] = [
@@ -117,6 +124,12 @@ const initialState: MixerSliceState = {
   strips: DEFAULT_MIXER_STRIPS,
   buses: DEFAULT_MIXER_BUSES,
   runningApps: [],
+  collapsedStrips: {},
+  collapsedBuses: {},
+  showInputFaders: true,
+  showOutputFaders: true,
+  midiEnabled: true,
+  midiBindings: {},
 };
 
 const mixerSlice = createSlice({
@@ -153,6 +166,12 @@ const mixerSlice = createSlice({
     removeMixerStrip: (state, action: PayloadAction<string>) => {
       if (state.strips.length <= 1) return;
       state.strips = state.strips.filter((s) => s.id !== action.payload);
+      if (state.collapsedStrips) {
+        delete state.collapsedStrips[action.payload];
+      }
+      if (state.midiBindings) {
+        delete state.midiBindings[`strip:${action.payload}`];
+      }
     },
     updateMixerStrip: (
       state,
@@ -186,6 +205,76 @@ const mixerSlice = createSlice({
     setRunningApps: (state, action: PayloadAction<AudioAppInfo[]>) => {
       state.runningApps = action.payload;
     },
+    toggleStripCollapsed: (state, action: PayloadAction<string>) => {
+      if (!state.collapsedStrips) {
+        state.collapsedStrips = {};
+      }
+      state.collapsedStrips[action.payload] =
+        !state.collapsedStrips[action.payload];
+    },
+    setAllStripsCollapsed: (state, action: PayloadAction<boolean>) => {
+      const next: Record<string, boolean> = {};
+      for (const strip of state.strips) {
+        next[strip.id] = action.payload;
+      }
+      state.collapsedStrips = next;
+    },
+    toggleBusCollapsed: (state, action: PayloadAction<string>) => {
+      if (!state.collapsedBuses) {
+        state.collapsedBuses = {};
+      }
+      state.collapsedBuses[action.payload] =
+        !state.collapsedBuses[action.payload];
+    },
+    setAllBusesCollapsed: (state, action: PayloadAction<boolean>) => {
+      const next: Record<string, boolean> = {};
+      for (const bus of state.buses) {
+        next[bus.id] = action.payload;
+      }
+      state.collapsedBuses = next;
+    },
+    setShowInputFaders: (state, action: PayloadAction<boolean>) => {
+      state.showInputFaders = action.payload;
+    },
+    setShowOutputFaders: (state, action: PayloadAction<boolean>) => {
+      state.showOutputFaders = action.payload;
+    },
+    setMidiBinding: (
+      state,
+      action: PayloadAction<{ targetKey: string; binding: MidiBinding }>
+    ) => {
+      if (!state.midiBindings) {
+        state.midiBindings = {};
+      }
+      state.midiBindings[action.payload.targetKey] = action.payload.binding;
+    },
+    clearMidiBinding: (state, action: PayloadAction<string>) => {
+      if (state.midiBindings) {
+        delete state.midiBindings[action.payload];
+      }
+    },
+    clearAllMidiBindings: (state) => {
+      state.midiBindings = {};
+    },
+    setMidiEnabled: (state, action: PayloadAction<boolean>) => {
+      state.midiEnabled = action.payload;
+    },
+    moveMidiBinding: (
+      state,
+      action: PayloadAction<{ fromKey: string; toKey: string }>
+    ) => {
+      const { fromKey, toKey } = action.payload;
+      if (fromKey === toKey || !state.midiBindings?.[fromKey]) {
+        return;
+      }
+      state.midiBindings[toKey] = state.midiBindings[fromKey];
+      delete state.midiBindings[fromKey];
+    },
+    toggleMidiBindingEnabled: (state, action: PayloadAction<string>) => {
+      const binding = state.midiBindings?.[action.payload];
+      if (!binding) return;
+      binding.enabled = binding.enabled === false;
+    },
     hydrateMixerState: (state, action: PayloadAction<Partial<MixerState>>) => {
       if (typeof action.payload.enabled === "boolean") {
         state.enabled = action.payload.enabled;
@@ -208,6 +297,18 @@ export const {
   toggleStripRoute,
   updateMixerBus,
   setRunningApps,
+  toggleStripCollapsed,
+  setAllStripsCollapsed,
+  toggleBusCollapsed,
+  setAllBusesCollapsed,
+  setShowInputFaders,
+  setShowOutputFaders,
+  setMidiBinding,
+  clearMidiBinding,
+  clearAllMidiBindings,
+  setMidiEnabled,
+  moveMidiBinding,
+  toggleMidiBindingEnabled,
   hydrateMixerState,
 } = mixerSlice.actions;
 

@@ -1,12 +1,14 @@
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import CropSquareRoundedIcon from "@mui/icons-material/CropSquareRounded";
 import FilterNoneRoundedIcon from "@mui/icons-material/FilterNoneRounded";
+import PianoRoundedIcon from "@mui/icons-material/PianoRounded";
 import RemoveRoundedIcon from "@mui/icons-material/RemoveRounded";
 import SystemUpdateAltRoundedIcon from "@mui/icons-material/SystemUpdateAltRounded";
 import { Box, Button, ButtonBase, IconButton, Tooltip, Typography } from "@mui/material";
 import { styled } from "@mui/material/styles";
 import { shallowEqual, useSelector } from "react-redux";
 import { isCloudAccountsEnabled } from "../config/features";
+import { useMidiLearn } from "../contexts/MidiContext";
 import {
   closeWindow,
   lowerWindow,
@@ -15,6 +17,7 @@ import {
 import {
   selectAuth,
   selectDucks,
+  selectMidi,
   selectWindow,
   useAppDispatch,
 } from "../store/hooks";
@@ -96,7 +99,13 @@ const TopBar = ({
   const win = useSelector(selectWindow, shallowEqual);
   const auth = useSelector(selectAuth, shallowEqual);
   const ducks = useSelector(selectDucks, shallowEqual);
+  const midi = useSelector(selectMidi, shallowEqual);
   const dispatch = useAppDispatch();
+  const { midiMapMode, midiStatus, toggleMidiMapMode } = useMidiLearn();
+  const midiCount =
+    Object.keys(midi?.mappings ?? {}).length +
+    Object.keys(midi?.hotkeys ?? {}).length;
+  const midiEnabled = midi?.enabled ?? true;
 
   const cloudAccountsEnabled = isCloudAccountsEnabled();
   const isDemoActive = cloudAccountsEnabled && auth.isDemo;
@@ -241,6 +250,82 @@ const TopBar = ({
 
         <Box sx={{ width: "78px", flexShrink: 0 }} />
       </DragRegion>
+
+      {(!cloudAccountsEnabled || auth.isLoggedIn) && (
+        <Tooltip
+          title={
+            midiMapMode
+              ? "Exit Controls & Hotkeys mode"
+              : "Bind keyboard hotkeys and hardware MIDI controls across Home, Mixer, Soundboard & Patchbay"
+          }
+        >
+          <ButtonBase
+            onClick={toggleMidiMapMode}
+            data-testid="topbar-midi-toggle"
+            sx={{
+              ["WebkitAppRegion" as string]: "no-drag",
+              mr: 1,
+              px: 1.05,
+              height: 24,
+              borderRadius: "999px",
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 0.55,
+              fontSize: "0.66rem",
+              fontWeight: 700,
+              whiteSpace: "nowrap",
+              color: midiMapMode
+                ? "#f8fafc"
+                : !midiEnabled && midiCount > 0
+                ? "#94a3b8"
+                : "#dbeafe",
+              bgcolor: midiMapMode
+                ? "rgba(41, 121, 255, 0.35)"
+                : "rgba(148, 163, 184, 0.1)",
+              border: `1px solid ${
+                midiMapMode
+                  ? "rgba(96, 165, 250, 0.7)"
+                  : !midiEnabled && midiCount > 0
+                  ? "rgba(148, 163, 184, 0.22)"
+                  : midiCount > 0
+                  ? "rgba(34, 211, 238, 0.4)"
+                  : "rgba(148, 163, 184, 0.24)"
+              }`,
+              transition: "all 120ms ease",
+              "&:hover": {
+                bgcolor: midiMapMode
+                  ? "rgba(41, 121, 255, 0.45)"
+                  : "rgba(148, 163, 184, 0.18)",
+              },
+            }}
+          >
+            <PianoRoundedIcon sx={{ fontSize: 13 }} />
+            <span>
+              {midiMapMode
+                ? "Done Controls"
+                : !midiEnabled && midiCount > 0
+                ? "Controls · Off"
+                : midiCount > 0
+                ? `Controls · ${midiCount}`
+                : "Controls"}
+            </span>
+            {midiStatus.inputs.length > 0 && (
+              <Box
+                component="span"
+                sx={{
+                  width: 6,
+                  height: 6,
+                  borderRadius: "50%",
+                  bgcolor: midiEnabled ? DECK_COLORS.ledGreen : "#64748b",
+                  boxShadow: midiEnabled
+                    ? `0 0 6px ${DECK_COLORS.ledGreen}`
+                    : "none",
+                }}
+              />
+            )}
+          </ButtonBase>
+        </Tooltip>
+      )}
 
       {showUpdatePill && onOpenUpdateDialog && (
         <Button
