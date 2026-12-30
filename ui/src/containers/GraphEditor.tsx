@@ -17,6 +17,7 @@ import { useCallback, useEffect, useState, type DragEvent } from "react";
 import { shallowEqual, useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import BuiltinNodeInspector from "../components/BuiltinNodeInspector";
+import PluginParamInspector from "../components/PluginParamInspector";
 import ConnectionLine from "../components/graph/ConnectionLine";
 import {
   edgeTypeNames,
@@ -974,7 +975,7 @@ const GraphEditor = () => {
                 onNodesChange={onNodesChange}
                 onNodeDragStop={onNodeDragStop}
                 onNodeClick={(_event, node) => {
-                  if (isBuiltinDucksPlugin(node.data.instance)) {
+                  if (node.type === NodeEnums.Plugin) {
                     setInspectedNodeId(node.id);
                   }
                 }}
@@ -1119,6 +1120,25 @@ const GraphEditor = () => {
                     graphId={graph.editGraph.id}
                     isLive={isCurrentGraphRunning()}
                     onChangeParameter={onChangeInspectorParam}
+                    onClose={() => setInspectedNodeId(null)}
+                  />
+                );
+              }
+              if (inspectedNode && inspectedNode.type === NodeEnums.Plugin) {
+                return (
+                  <PluginParamInspector
+                    node={inspectedNode}
+                    graphId={graph.editGraph.id}
+                    isLive={isCurrentGraphRunning()}
+                    onChangeParameter={onChangeInspectorParam}
+                    onOpenNativeEditor={(id) =>
+                      void dispatch(
+                        launchPluginEditor({
+                          editGraphId: graph.editGraph.id,
+                          nodeId: id,
+                        })
+                      )
+                    }
                     onClose={() => setInspectedNodeId(null)}
                   />
                 );

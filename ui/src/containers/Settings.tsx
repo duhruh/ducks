@@ -18,13 +18,11 @@ import {
 } from "../reducers/ducks";
 import {
   clearDucksLogs,
-  clearGlobalHotkey,
   setAudioEndpoint,
   setAuthEndpoint,
   setAutoStartEngine,
   setConfigPath,
   setExePath,
-  setGlobalHotkey,
   setGraphEndpoint,
   setLaunchAtStartup,
   setStartMinimized,
@@ -370,12 +368,6 @@ const Settings = ({
                     startMinimized: enabled,
                   });
                 }}
-                onSetGlobalHotkey={(action, binding) =>
-                  dispatch(setGlobalHotkey({ action, binding }))
-                }
-                onClearGlobalHotkey={(action) =>
-                  dispatch(clearGlobalHotkey(action))
-                }
                 onSetAudioEndpoint={(ep) => dispatch(setAudioEndpoint(ep))}
                 onSetAuthEndpoint={(ep) => {
                   dispatch(setAuthEndpoint(ep));

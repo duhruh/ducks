@@ -1,10 +1,11 @@
 import { ThemeProvider } from "@mui/material/styles";
 import { configureStore } from "@reduxjs/toolkit";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import rootReducer from "../reducers";
+import { upsertHotkeyMapping } from "../reducers/midi";
 import configureServices from "../services/configureServices";
 import configureTheme from "../theme";
 import Root from "./Root";
@@ -125,5 +126,123 @@ describe("Root cloud feature gating", () => {
     expect(screen.getByRole("link", { name: "account" })).toBeInTheDocument();
     expect(screen.getByTestId("network-settings")).toBeInTheDocument();
     expect(screen.getByTestId("logout-settings")).toBeInTheDocument();
+  });
+
+  it("executes Toggle and Hold keyboard hotkeys, ignores single keys in inputs, and opens Controls from Settings", async () => {
+    vi.stubEnv("VITE_ENABLE_CLOUD_ACCOUNTS", "");
+    const { store } = renderRoot(["/settings/ducks"]);
+
+    // Settings replaces buried Global Voice Hotkeys card with shortcut to Controls & Hotkeys
+    expect(await screen.findByTestId("settings-controls-card")).toBeInTheDocument();
+    expect(screen.queryByTestId("global-hotkeys-card")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("settings-open-controls"));
+    expect(await screen.findByTestId("global-midi-panel")).toBeInTheDocument();
+
+    // Bind Ctrl+Shift+M (Toggle) to Mic 1 mute
+    act(() => {
+      store.dispatch(
+        upsertHotkeyMapping({
+          id: "strip:strip-mic:mute",
+          binding: {
+            name: "Mic 1 · Mute",
+            sequence: "Control+Shift+m",
+            events: [
+              {
+                key: "Control",
+                code: "ControlLeft",
+                altKey: false,
+                ctrlKey: true,
+                metaKey: false,
+                shiftKey: false,
+                charCode: 0,
+                keyCode: 17,
+                which: 17,
+              },
+              {
+                key: "Shift",
+                code: "ShiftLeft",
+                altKey: false,
+                ctrlKey: true,
+                metaKey: false,
+                shiftKey: true,
+                charCode: 0,
+                keyCode: 16,
+                which: 16,
+              },
+              {
+                key: "m",
+                code: "KeyM",
+                altKey: false,
+                ctrlKey: true,
+                metaKey: false,
+                shiftKey: true,
+                charCode: 0,
+                keyCode: 77,
+                which: 77,
+              },
+            ],
+          },
+          target: { kind: "mixer.strip.mute", stripId: "strip-mic", label: "Mic 1 · Mute" },
+          triggerMode: "toggle",
+          invert: false,
+          enabled: true,
+        })
+      );
+    });
+
+    expect(store.getState().mixer.strips[0].muted).toBe(false);
+    fireEvent.keyDown(window, {
+      key: "m",
+      code: "KeyM",
+      ctrlKey: true,
+      shiftKey: true,
+    });
+    expect(store.getState().mixer.strips[0].muted).toBe(true);
+
+    // Switch to Hold mode with single key 'k' and verify input guard + keyup release
+    act(() => {
+      store.dispatch(
+        upsertHotkeyMapping({
+          id: "strip:strip-mic:mute",
+          binding: {
+            name: "Mic 1 · Mute",
+            sequence: "k",
+            events: [
+              {
+                key: "k",
+                code: "KeyK",
+                altKey: false,
+                ctrlKey: false,
+                metaKey: false,
+                shiftKey: false,
+                charCode: 0,
+                keyCode: 75,
+                which: 75,
+              },
+            ],
+          },
+          target: { kind: "mixer.strip.mute", stripId: "strip-mic", label: "Mic 1 · Mute" },
+          triggerMode: "hold",
+          invert: false,
+          enabled: true,
+        })
+      );
+    });
+
+    const input = document.createElement("input");
+    document.body.appendChild(input);
+    input.focus();
+    fireEvent.keyDown(input, { key: "k", code: "KeyK" });
+    expect(store.getState().mixer.strips[0].muted).toBe(true); // unchanged because input focused
+    document.body.removeChild(input);
+
+    // Use a separate strip/delay to avoid 80ms dedup window from the toggle press above
+    vi.useFakeTimers();
+    vi.advanceTimersByTime(120);
+    fireEvent.keyDown(window, { key: "k", code: "KeyK" });
+    expect(store.getState().mixer.strips[0].muted).toBe(true);
+    fireEvent.keyUp(window, { key: "k", code: "KeyK" });
+    expect(store.getState().mixer.strips[0].muted).toBe(false);
+    vi.useRealTimers();
   });
 });
