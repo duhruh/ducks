@@ -86,16 +86,36 @@ namespace ducks
         const std::wstring wideName = utf8ToWide(fullName);
         if (!wideName.empty())
         {
-            HANDLE hMap = CreateFileMappingW(
-                INVALID_HANDLE_VALUE,
-                nullptr,
-                PAGE_READWRITE,
-                0,
-                static_cast<DWORD>(kTotalBytes),
-                wideName.c_str());
+            const std::wstring localName = utf8ToWide("Local\\DucksVac_" + std::string(endpointName));
+            // 1. Prefer opening an existing kernel-created Global\DucksVac_* section (non-admin friendly).
+            HANDLE hMap = OpenFileMappingW(FILE_MAP_READ | FILE_MAP_WRITE, FALSE, wideName.c_str());
+            bool alreadyExists = (hMap != nullptr);
+            // 2. Otherwise try creating Global\DucksVac_* (works when elevated or in services).
+            if (hMap == nullptr)
+            {
+                hMap = CreateFileMappingW(
+                    INVALID_HANDLE_VALUE,
+                    nullptr,
+                    PAGE_READWRITE,
+                    0,
+                    static_cast<DWORD>(kTotalBytes),
+                    wideName.c_str());
+                alreadyExists = (hMap != nullptr && GetLastError() == ERROR_ALREADY_EXISTS);
+            }
+            // 3. Fall back to Local\DucksVac_* when non-elevated without SeCreateGlobalPrivilege.
+            if (hMap == nullptr && !localName.empty())
+            {
+                hMap = CreateFileMappingW(
+                    INVALID_HANDLE_VALUE,
+                    nullptr,
+                    PAGE_READWRITE,
+                    0,
+                    static_cast<DWORD>(kTotalBytes),
+                    localName.c_str());
+                alreadyExists = (hMap != nullptr && GetLastError() == ERROR_ALREADY_EXISTS);
+            }
             if (hMap != nullptr)
             {
-                const bool alreadyExists = (GetLastError() == ERROR_ALREADY_EXISTS);
                 void *view = MapViewOfFile(hMap, FILE_MAP_ALL_ACCESS, 0, 0, kTotalBytes);
                 if (view != nullptr)
                 {
@@ -113,6 +133,7 @@ namespace ducks
                         initHeader();
                     }
                     open_ = true;
+                    usingSharedMemory_ = true;
                     return true;
                 }
                 CloseHandle(hMap);
@@ -127,6 +148,7 @@ namespace ducks
         samples_ = reinterpret_cast<float *>(fallbackBuffer_.data() + sizeof(DucksVacSharedHeader));
         initHeader();
         open_ = true;
+        usingSharedMemory_ = false;
         return true;
     }
 
@@ -210,6 +232,32 @@ namespace ducks
         header_ = nullptr;
         samples_ = nullptr;
         open_ = false;
+        usingSharedMemory_ = false;
+    }
+
+    const std::vector<VirtualEndpointInfo> &VirtualDriverBridge::endpoints()
+    {
+        static const std::vector<VirtualEndpointInfo> kEndpoints = {
+            {"Ducks Microphone", "Mic", VirtualEndpointDirection::Capture},
+            {"Ducks Game", "Game", VirtualEndpointDirection::Render},
+            {"Ducks Chat", "Chat", VirtualEndpointDirection::Render},
+            {"Ducks Media", "Media", VirtualEndpointDirection::Render},
+            {"Ducks Stream", "Stream", VirtualEndpointDirection::Capture},
+        };
+        return kEndpoints;
+    }
+
+    const VirtualEndpointInfo *VirtualDriverBridge::findEndpointByName(std::string_view name)
+    {
+        const std::string lower = toLowerAscii(name);
+        for (const auto &ep : endpoints())
+        {
+            if (lower == toLowerAscii(ep.friendlyName) || lower == toLowerAscii(ep.shmSuffix))
+            {
+                return &ep;
+            }
+        }
+        return nullptr;
     }
 
     VirtualDriverDetection VirtualDriverBridge::detectVirtualDevices(
@@ -223,6 +271,10 @@ namespace ducks
         {
             const std::string lower = toLowerAscii(name);
             if (lower.find("ducks microphone") != std::string::npos ||
+                lower.find("ducks stream") != std::string::npos ||
+                lower.find("ducks game") != std::string::npos ||
+                lower.find("ducks chat") != std::string::npos ||
+                lower.find("ducks media") != std::string::npos ||
                 lower.find("ducks virtual") != std::string::npos)
             {
                 result.driverInstalled = true;

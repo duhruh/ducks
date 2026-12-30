@@ -91,6 +91,10 @@
         "to": "bin/ducks-engine.exe"
       },
       {
+        "from": "electron/bin/ducks-vac-installer.exe",
+        "to": "bin/ducks-vac-installer.exe"
+      },
+      {
         "from": "electron/config/ducks.default.toml",
         "to": "config/ducks.default.toml"
       },

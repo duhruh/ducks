@@ -471,10 +471,10 @@
   },
   "selectedYankedVersions": {},
   "moduleExtensions": {
-    "//:bazel/extensions.bzl%ducks_deps": {
+    "//bazel:extensions.bzl%ducks_deps": {
       "general": {
-        "bzlTransitiveDigest": "sXr8zdb7myhxJWZbb7oSuU/94sQPN1ihvchwaCg9Wf0=",
-        "usagesDigest": "8y4Z+bED23oDFNtzwJPzvCUbjkmhd+Ialb1aXgmF6F4=",
+        "bzlTransitiveDigest": "vwsRyYWonWYDgll5SZkflQHcUh1/aFnWF7n7hXZj2Sw=",
+        "usagesDigest": "Ws2JGcjLhTHOp7aPhzkDtLVQ71AGsJ2sgOXPnX6RNC4=",
         "recordedInputs": [
           "REPO_MAPPING:,bazel_tools bazel_tools"
         ],
@@ -638,6 +638,38 @@
               "strip_prefix": "rnnoise-0.2",
               "urls": [
                 "https://github.com/xiph/rnnoise/releases/download/v0.2/rnnoise-0.2.tar.gz"
+              ]
+            }
+          },
+          "windows_wdk_x64": {
+            "repoRuleId": "@@bazel_tools//tools/build_defs/repo:http.bzl%http_archive",
+            "attributes": {
+              "build_file": "@@//:third_party/windows_wdk/BUILD.wdk.external",
+              "sha256": "c393d03dfb640b5c92f546b32f6770ef68cd3aaf691956e7d66d8e2c28a1b55e",
+              "type": "zip",
+              "urls": [
+                "https://api.nuget.org/v3-flatcontainer/microsoft.windows.wdk.x64/10.0.26100.6584/microsoft.windows.wdk.x64.10.0.26100.6584.nupkg"
+              ]
+            }
+          },
+          "windows_sdk_cpp": {
+            "repoRuleId": "@@bazel_tools//tools/build_defs/repo:http.bzl%http_archive",
+            "attributes": {
+              "build_file": "@@//:third_party/windows_wdk/BUILD.sdk.external",
+              "sha256": "5d31b38205bdd9ac761b4cb39fbbc6b7209b01c11194324afc674d7d119483a0",
+              "type": "zip",
+              "urls": [
+                "https://api.nuget.org/v3-flatcontainer/microsoft.windows.sdk.cpp/10.0.26100.6584/microsoft.windows.sdk.cpp.10.0.26100.6584.nupkg"
+              ]
+            }
+          },
+          "windows_11_dev_vm": {
+            "repoRuleId": "@@bazel_tools//tools/build_defs/repo:http.bzl%http_file",
+            "attributes": {
+              "downloaded_file_path": "WinDev2407Eval.HyperV.zip",
+              "sha256": "b546c32894785dbaac07543d913bde9d6598972f76a440d6b5c00b2e73739684",
+              "urls": [
+                "https://download.microsoft.com/download/c/2/7/c275218e-b8d9-4adc-9344-ac3ee87349c3/WinDev2407Eval.HyperV.zip"
               ]
             }
           }

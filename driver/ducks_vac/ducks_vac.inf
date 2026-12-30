@@ -1,5 +1,5 @@
 ;
-; ducks_vac.inf — Ducks Virtual Audio Driver (MEDIA class, WaveRT/PortCls)
+; ducks_vac.inf - Ducks Virtual Audio Driver (MEDIA class, WaveRT/PortCls)
 ;
 ; Exposes 5 virtual audio endpoints matching `endpoints.h` and `shared_ring.h`:
 ;   - Ducks Microphone (Capture)
@@ -14,7 +14,7 @@ Signature   = "$WINDOWS NT$"
 Class       = MEDIA
 ClassGuid   = {4d36e96c-e325-11ce-bfc1-08002be10318}
 Provider    = %ProviderName%
-DriverVer   = 12/26/2026,0.7.0.0
+DriverVer   = 07/01/2026,0.7.0.0
 CatalogFile = ducks_vac.cat
 PnpLockdown = 1
 
@@ -43,32 +43,17 @@ Needs     = KS.Registration,WDMAUDIO.Registration
 CopyFiles = DucksVac_CopyFiles
 AddReg    = DucksVac_AddReg
 
-[DucksVac_Install.HW]
-AddReg = DucksVac_Security_AddReg
-
-[DucksVac_Security_AddReg]
-; Allow interactive users and LocalSystem full device interface access
-HKR,,Security,,"D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;IU)"
-
 [DucksVac_CopyFiles]
 ducks_vac.sys
 
 [DucksVac_AddReg]
-HKR,,AssociatedFilters,,"wdmaud,swmidi,redbook"
+HKR,,AssociatedFilters,,"wdmaud"
 HKR,,Driver,,ducks_vac.sys
-HKR,,NTMPDriver,,"ducks_vac.sys,sbemul.sys"
 HKR,Drivers,SubClasses,,"wave,mixer"
 HKR,Drivers\wave\wdmaud.drv,Driver,,wdmaud.drv
 HKR,Drivers\mixer\wdmaud.drv,Driver,,wdmaud.drv
 HKR,Drivers\wave\wdmaud.drv,Description,,%DucksVac.DeviceDesc%
 HKR,Drivers\mixer\wdmaud.drv,Description,,%DucksVac.DeviceDesc%
-
-; Friendly names registered under MediaCategories (matched to endpoints.h GUIDs)
-HKLM,%MediaCategories%\%NAME_MIC_GUID%,Name,,%DucksMic.Name%
-HKLM,%MediaCategories%\%NAME_GAME_GUID%,Name,,%DucksGame.Name%
-HKLM,%MediaCategories%\%NAME_CHAT_GUID%,Name,,%DucksChat.Name%
-HKLM,%MediaCategories%\%NAME_MEDIA_GUID%,Name,,%DucksMedia.Name%
-HKLM,%MediaCategories%\%NAME_STREAM_GUID%,Name,,%DucksStream.Name%
 
 ;------------------------------------------------------------------------------
 ; Services
@@ -136,6 +121,8 @@ AddReg = DucksVac.I.TopoMic.AddReg
 [DucksVac.I.TopoMic.AddReg]
 HKR,,CLSID,,%Proxy.CLSID%
 HKR,,FriendlyName,,%DucksMic.TopoName%
+HKR,EP\0,%PKEY_AudioEndpoint_Association%,,%KSNODETYPE_ANY%
+HKR,EP\0,%PKEY_Device_DeviceDesc%,,%DucksMic.Name%
 
 [DucksVac.I.WaveGame]
 AddReg = DucksVac.I.WaveGame.AddReg
@@ -148,6 +135,8 @@ AddReg = DucksVac.I.TopoGame.AddReg
 [DucksVac.I.TopoGame.AddReg]
 HKR,,CLSID,,%Proxy.CLSID%
 HKR,,FriendlyName,,%DucksGame.TopoName%
+HKR,EP\0,%PKEY_AudioEndpoint_Association%,,%KSNODETYPE_ANY%
+HKR,EP\0,%PKEY_Device_DeviceDesc%,,%DucksGame.Name%
 
 [DucksVac.I.WaveChat]
 AddReg = DucksVac.I.WaveChat.AddReg
@@ -160,6 +149,8 @@ AddReg = DucksVac.I.TopoChat.AddReg
 [DucksVac.I.TopoChat.AddReg]
 HKR,,CLSID,,%Proxy.CLSID%
 HKR,,FriendlyName,,%DucksChat.TopoName%
+HKR,EP\0,%PKEY_AudioEndpoint_Association%,,%KSNODETYPE_ANY%
+HKR,EP\0,%PKEY_Device_DeviceDesc%,,%DucksChat.Name%
 
 [DucksVac.I.WaveMedia]
 AddReg = DucksVac.I.WaveMedia.AddReg
@@ -172,6 +163,8 @@ AddReg = DucksVac.I.TopoMedia.AddReg
 [DucksVac.I.TopoMedia.AddReg]
 HKR,,CLSID,,%Proxy.CLSID%
 HKR,,FriendlyName,,%DucksMedia.TopoName%
+HKR,EP\0,%PKEY_AudioEndpoint_Association%,,%KSNODETYPE_ANY%
+HKR,EP\0,%PKEY_Device_DeviceDesc%,,%DucksMedia.Name%
 
 [DucksVac.I.WaveStream]
 AddReg = DucksVac.I.WaveStream.AddReg
@@ -184,6 +177,8 @@ AddReg = DucksVac.I.TopoStream.AddReg
 [DucksVac.I.TopoStream.AddReg]
 HKR,,CLSID,,%Proxy.CLSID%
 HKR,,FriendlyName,,%DucksStream.TopoName%
+HKR,EP\0,%PKEY_AudioEndpoint_Association%,,%KSNODETYPE_ANY%
+HKR,EP\0,%PKEY_Device_DeviceDesc%,,%DucksStream.Name%
 
 ;------------------------------------------------------------------------------
 ; Strings
@@ -202,7 +197,10 @@ KSCATEGORY_RENDER    = "{65E8773E-8F56-11D0-A3B9-00A0C9223196}"
 KSCATEGORY_CAPTURE   = "{65E8773D-8F56-11D0-A3B9-00A0C9223196}"
 KSCATEGORY_REALTIME  = "{EB115FFC-10C8-4964-831D-6DCB02E6F23F}"
 KSCATEGORY_TOPOLOGY  = "{DDA54A40-1E4C-11D1-A050-405705C10000}"
-MediaCategories      = "SYSTEM\CurrentControlSet\Control\MediaCategories"
+
+PKEY_AudioEndpoint_Association = "{1DA5D803-D492-4EDD-8C23-E0C0FFEE7F0E},2"
+PKEY_Device_DeviceDesc         = "{A45C254E-DF1C-4EFD-8020-67D146A850E0},2"
+KSNODETYPE_ANY                 = "{00000000-0000-0000-0000-000000000000}"
 
 ; Subdevice names (MUST match endpoints.h)
 KSNAME_WaveMic       = "DucksWaveMic"

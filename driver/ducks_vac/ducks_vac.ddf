@@ -1,0 +1,21 @@
+;
+; ducks_vac.ddf — MakeCab directive file for Microsoft Partner Center
+; Hardware Dev Center Attestation Signing submission.
+;
+; Usage (run from driver\ducks_vac\out\x64\Release):
+;   makecab.exe /f ..\..\..\ducks_vac.ddf
+;
+
+.OPTION EXPLICIT
+.Set CabinetNameTemplate=ducks_vac_submission.cab
+.Set DiskDirectory1=.
+.Set CompressionType=MSZIP
+.Set Cabinet=on
+.Set Compress=on
+.Set InfFileName=NUL
+.Set RptFileName=NUL
+
+.Set DestinationDir=ducks_vac
+ducks_vac.sys
+ducks_vac.inf
+ducks_vac.pdb

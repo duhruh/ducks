@@ -1,0 +1,14 @@
+package(default_visibility = ["//visibility:public"])
+
+filegroup(
+    name = "sdk_headers",
+    srcs = glob([
+        "c/Include/10.0.26100.0/shared/**",
+        "c/Include/10.0.26100.0/um/**",
+    ]),
+)
+
+filegroup(
+    name = "signtool",
+    srcs = ["c/bin/10.0.26100.0/x64/signtool.exe"],
+)

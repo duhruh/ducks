@@ -29,19 +29,8 @@ extern "C" NTSTATUS DucksVacCreateMiniportWaveRT(
     _In_  const DucksVacEndpointDesc* Endpoint,
     _In_  POOL_TYPE PoolType);
 
-/*
- * Minimal Topology Miniport Factory Placeholder
- * ---------------------------------------------
- * In a full SysVAD-derived build, provide `CMiniportTopologyDucksVac`
- * implementing `IMiniportTopology` with bridge/host pins matching the WaveRT
- * miniport's physical connection pins (e.g. KSPIN_WAVE_RENDER_SOURCE <->
- * KSPIN_TOPO_WAVEOUT_SOURCE).
- *
- * Until custom hardware volume/mute controls are needed, a pass-through
- * topology filter with KSPROPSETID_Audio Volume/Mute nodes lets Windows Audio
- * Engine expose per-endpoint volume sliders and mute switches cleanly.
- */
-extern "C" NTSTATUS DucksVacCreateMiniportTopologyPlaceholder(
+/* Implemented in miniport_topology.cpp */
+extern "C" NTSTATUS DucksVacCreateMiniportTopology(
     _Out_ PUNKNOWN* Unknown,
     _In_  const DucksVacEndpointDesc* Endpoint,
     _In_  POOL_TYPE PoolType);
@@ -52,6 +41,7 @@ extern "C" NTSTATUS DucksVacCreateMiniportTopologyPlaceholder(
 
 static NTSTATUS DucksVacRegisterEndpoint(
     _In_ PDEVICE_OBJECT DeviceObject,
+    _In_ PIRP Irp,
     _In_ PRESOURCELIST ResourceList,
     _In_ const DucksVacEndpointDesc* Endpoint)
 {
@@ -82,7 +72,7 @@ static NTSTATUS DucksVacRegisterEndpoint(
 
     status = wavePort->Init(
         DeviceObject,
-        nullptr,
+        Irp,
         waveMiniport,
         nullptr,
         ResourceList);
@@ -92,7 +82,7 @@ static NTSTATUS DucksVacRegisterEndpoint(
 
     status = PcRegisterSubdevice(
         DeviceObject,
-        Endpoint->waveSubdeviceName,
+        const_cast<PWSTR>(Endpoint->waveSubdeviceName),
         wavePort);
     if (!NT_SUCCESS(status)) {
         goto Exit;
@@ -104,11 +94,7 @@ static NTSTATUS DucksVacRegisterEndpoint(
         goto Exit;
     }
 
-    /*
-     * NOTE: Link your SysVAD-style CMiniportTopology implementation to satisfy
-     * DucksVacCreateMiniportTopologyPlaceholder when building with the WDK.
-     */
-    status = DucksVacCreateMiniportTopologyPlaceholder(
+    status = DucksVacCreateMiniportTopology(
         &topoMiniport,
         Endpoint,
         NonPagedPoolNx);
@@ -118,7 +104,7 @@ static NTSTATUS DucksVacRegisterEndpoint(
 
     status = topoPort->Init(
         DeviceObject,
-        nullptr,
+        Irp,
         topoMiniport,
         nullptr,
         ResourceList);
@@ -128,7 +114,7 @@ static NTSTATUS DucksVacRegisterEndpoint(
 
     status = PcRegisterSubdevice(
         DeviceObject,
-        Endpoint->topoSubdeviceName,
+        const_cast<PWSTR>(Endpoint->topoSubdeviceName),
         topoPort);
     if (!NT_SUCCESS(status)) {
         goto Exit;
@@ -183,7 +169,6 @@ extern "C" NTSTATUS DucksVacStartDevice(
     _In_ PRESOURCELIST ResourceList)
 {
     PAGED_CODE();
-    UNREFERENCED_PARAMETER(Irp);
 
     if (!DeviceObject || !ResourceList) {
         return STATUS_INVALID_PARAMETER;
@@ -197,6 +182,7 @@ extern "C" NTSTATUS DucksVacStartDevice(
     for (UINT32 i = 0; i < DucksVacEndpoint_Count; ++i) {
         NTSTATUS status = DucksVacRegisterEndpoint(
             DeviceObject,
+            Irp,
             ResourceList,
             &kDucksVacEndpoints[i]);
         if (!NT_SUCCESS(status)) {

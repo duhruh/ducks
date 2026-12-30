@@ -1,5 +1,5 @@
 load("@aspect_rules_js//js:defs.bzl", "js_library")
-load("//:bazel/rules.bzl", "native_js_binary")
+load("//bazel:rules.bzl", "native_js_binary")
 load("@npm//:defs.bzl", "npm_link_all_packages")
 load("@npm//ui:electron-builder/package_json.bzl", electron_builder_bin = "bin")
 load("@npm//ui:eslint/package_json.bzl", eslint_bin = "bin")
@@ -67,6 +67,7 @@ ELECTRON_DEPS = [
     "//ui/electron:spawner",
     "//ui/electron:tray",
     "//ui/electron:updater",
+    "//ui/electron:virtual_driver",
     "//ui/electron:window",
     "//ui/electron:zip_extract",
     "//ui/public:electron",
@@ -82,6 +83,7 @@ ELECTRON_DEPS = [
 
 PACKAGE_RESOURCES = [
     "//ui/electron:ducks_engine",
+    "//ui/electron:ducks_vac_installer",
     "//ui/electron:ducks_default_config",
     "//ui/electron:uiohook_packaged",
 ]

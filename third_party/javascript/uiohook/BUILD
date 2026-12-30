@@ -1,5 +1,5 @@
 load("@aspect_rules_js//js:defs.bzl", "js_library")
-load("//:bazel/rules.bzl", "node_api_import_lib", "node_native_module")
+load("//bazel:rules.bzl", "node_api_import_lib", "node_native_module")
 
 node_api_import_lib(
     name = "node_api_lib",

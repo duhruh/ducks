@@ -16,6 +16,7 @@
 #include "device_endpoint.h"
 #include "soundboard_player.h"
 #include "stereo_ring_buffer.h"
+#include "virtual_driver_bridge.h"
 #include "wasapi_app_capture.h"
 
 namespace ducks
@@ -43,6 +44,7 @@ namespace ducks
         void setGraphFactory(GraphFactory factory);
         void setSpectrumCallback(SpectrumCallback cb);
         void setOpenEndpoints(bool openEndpoints) noexcept;
+        void setAllowVirtualBridges(bool allow) noexcept;
 
         bool playSoundboardClip(std::string_view clipId,
                                 std::string_view filePath,
@@ -86,6 +88,7 @@ namespace ducks
             std::shared_ptr<StereoRingBuffer> inputRing = std::make_shared<StereoRingBuffer>();
             std::unique_ptr<DeviceInputEndpoint> deviceInput;
             std::unique_ptr<WasapiAppCapture> appCapture;
+            std::unique_ptr<VirtualDriverBridge> virtualInput;
             std::unique_ptr<juce::AudioProcessorGraph> fxGraph;
 
             std::atomic<float> gainLinear{1.0f};
@@ -104,6 +107,7 @@ namespace ducks
             audio::proto::v1::audio::MixerBusConfig config;
             std::shared_ptr<StereoRingBuffer> outputRing = std::make_shared<StereoRingBuffer>();
             std::unique_ptr<DeviceOutputEndpoint> deviceOutput;
+            std::unique_ptr<VirtualDriverBridge> virtualOutput;
 
             std::atomic<float> gainLinear{1.0f};
             std::atomic<bool> muted{false};
@@ -129,6 +133,7 @@ namespace ducks
         SpectrumCallback spectrumCallback_;
         SoundboardPlayer soundboardPlayer_;
         bool openEndpoints_ = true;
+        bool allowVirtualBridges_ = false;
         bool enabled_ = false;
 
         std::vector<std::unique_ptr<StripRuntime>> strips_;

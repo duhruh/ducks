@@ -1,0 +1,136 @@
+name: Ducks Virtual Audio Driver
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+    paths:
+      - "driver/ducks_vac/**"
+      - "third_party/windows_wdk/**"
+      - "bazel/extensions.bzl"
+      - "MODULE.bazel"
+      - ".github/workflows/driver.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "driver/ducks_vac/**"
+      - "third_party/windows_wdk/**"
+      - "bazel/extensions.bzl"
+      - "MODULE.bazel"
+      - ".github/workflows/driver.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+
+jobs:
+  build-driver:
+    name: Build & Validate ducks_vac.sys (Bazel, x64)
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Bazelisk
+        uses: bazelbuild/setup-bazelisk@v3
+
+      - name: Configure short Bazel root (avoid Windows MAX_PATH)
+        shell: bash
+        run: |
+          if [ -d "/d" ]; then
+            BAZEL_ROOT="D:/b"
+          else
+            BAZEL_ROOT="C:/b"
+          fi
+          mkdir -p "$BAZEL_ROOT/rc" "$BAZEL_ROOT/dc"
+          cat > "$HOME/.bazelrc" <<EOF
+          startup --output_user_root=$BAZEL_ROOT
+          startup --output_base=$BAZEL_ROOT/o
+          common --repository_cache=$BAZEL_ROOT/rc
+          common --disk_cache=$BAZEL_ROOT/dc
+          EOF
+          echo "BAZEL_ROOT=$BAZEL_ROOT" >> "$GITHUB_ENV"
+
+      - name: Restore Bazel repository cache
+        id: restore-rc
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ${{ env.BAZEL_ROOT }}/rc
+            ~/.cache/bazelisk
+          key: bazel-rc-v3-driver-${{ runner.os }}-${{ hashFiles('MODULE.bazel', 'MODULE.bazel.lock', 'bazel/extensions.bzl', 'third_party/windows_wdk/**', '.bazelversion', '.bazelrc') }}
+          restore-keys: |
+            bazel-rc-v3-driver-${{ runner.os }}-
+
+      - name: Restore Bazel disk cache
+        id: restore-dc
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.BAZEL_ROOT }}/dc
+          key: bazel-dc-v3-driver-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            bazel-dc-v3-driver-${{ runner.os }}-
+
+      - name: Test INF validation & build unsigned driver package + Partner Center CAB
+        shell: bash
+        run: |
+          bazel test --test_output=errors //driver/ducks_vac/...
+          bazel build //driver/ducks_vac:package
+
+      - name: Create test-signed driver package (local/VM testing)
+        shell: bash
+        run: bazel run //driver/ducks_vac:test_sign -- --out driver-test-signed
+
+      - name: Verify driver artifacts
+        shell: pwsh
+        run: |
+          $checks = @(
+            "driver-test-signed\ducks_vac.sys",
+            "driver-test-signed\ducks_vac.inf",
+            "driver-test-signed\ducks_vac.cat",
+            "driver-test-signed\ducks_vac_test.cer",
+            "bazel-bin\driver\ducks_vac\ducks_vac_submission.cab",
+            "bazel-bin\driver\ducks_vac\ducks_vac.pdb"
+          )
+          foreach ($path in $checks) {
+            if (-not (Test-Path $path)) {
+              throw "Missing expected driver artifact: $path"
+            }
+            Write-Host "Verified: $path ($((Get-Item $path).Length) bytes)"
+          }
+
+      - name: Upload test-signed driver package (local/VM testing)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ducks-vac-test-signed-x64
+          path: driver-test-signed/*
+          if-no-files-found: error
+
+      - name: Upload Partner Center CAB submission package
+        uses: actions/upload-artifact@v4
+        with:
+          name: ducks-vac-partner-center-cab-x64
+          path: |
+            bazel-bin/driver/ducks_vac/ducks_vac_submission.cab
+            bazel-bin/driver/ducks_vac/ducks_vac.pdb
+          if-no-files-found: error
+
+      - name: Save Bazel repository cache
+        if: always() && steps.restore-rc.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ${{ env.BAZEL_ROOT }}/rc
+            ~/.cache/bazelisk
+          key: ${{ steps.restore-rc.outputs.cache-primary-key }}
+
+      - name: Save Bazel disk cache
+        if: always() && steps.restore-dc.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.BAZEL_ROOT }}/dc
+          key: ${{ steps.restore-dc.outputs.cache-primary-key }}
