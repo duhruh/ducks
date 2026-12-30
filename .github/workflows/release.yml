@@ -306,12 +306,12 @@ jobs:
       - name: Build audio engine and native addon (PR check)
         if: github.event_name == 'pull_request'
         shell: bash
-        run: bazel build //audio/ducks:main //third_party/javascript/uiohook:uiohook_js
+        run: bazel build //audio/ducks:main //audio/native:main //third_party/javascript/uiohook:uiohook_js
 
       - name: Build audio engine, native addon, and desktop bundle
         if: github.event_name != 'pull_request'
         shell: bash
-        run: bazel build //audio/ducks:main //third_party/javascript/uiohook:uiohook_js //ui:build //ui:package
+        run: bazel build //audio/ducks:main //audio/native:main //third_party/javascript/uiohook:uiohook_js //ui:build //ui:package
 
       - name: Verify bundled resources
         if: github.event_name != 'pull_request'

@@ -1,18 +1,31 @@
 #include <napi.h>
-#include <uiohook.h>
 
 #include <algorithm>
 #include <atomic>
-#include <cstdarg>
+#include <chrono>
+#include <condition_variable>
 #include <cstdint>
 #include <memory>
 #include <mutex>
 #include <set>
+#include <string>
 #include <thread>
 #include <unordered_set>
 #include <vector>
 
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
+
 namespace {
+
+constexpr uint16_t kMaskShift = 1u << 0;
+constexpr uint16_t kMaskCtrl = 1u << 1;
+constexpr uint16_t kMaskMeta = 1u << 2;
+constexpr uint16_t kMaskAlt = 1u << 3;
 
 struct KeyEventData {
   std::string type;
@@ -47,26 +60,55 @@ class UiohookManager {
       return true;
     }
 
-    hook_set_logger_proc(&LogProc);
-    hook_set_dispatch_proc(&DispatchProc);
+#ifdef _WIN32
+    {
+      std::lock_guard<std::mutex> ready_lock(thread_ready_mutex_);
+      hook_thread_ready_ = false;
+      hook_installed_ = false;
+      hook_thread_id_ = 0;
+    }
 
     running_.store(true);
-    hook_thread_ = std::thread([this]() {
-      int status = hook_run();
+    hook_thread_ = std::thread([this]() { RunWindowsHookLoop(); });
+
+    std::unique_lock<std::mutex> ready_lock(thread_ready_mutex_);
+    thread_ready_cv_.wait(ready_lock, [this]() { return hook_thread_ready_; });
+    if (!hook_installed_) {
+      ready_lock.unlock();
+      if (hook_thread_.joinable()) {
+        hook_thread_.join();
+      }
       running_.store(false);
-      (void)status;
-    });
+      return false;
+    }
     return true;
+#else
+    running_.store(true);
+    return true;
+#endif
   }
 
   void Stop() {
     std::lock_guard<std::mutex> lock(lifecycle_mutex_);
-    if (running_.load()) {
-      hook_stop();
+#ifdef _WIN32
+    DWORD tid = 0;
+    {
+      std::lock_guard<std::mutex> ready_lock(thread_ready_mutex_);
+      tid = hook_thread_id_;
+    }
+    if (running_.load() && tid != 0) {
+      PostThreadMessageW(tid, WM_QUIT, 0, 0);
     }
     if (hook_thread_.joinable()) {
       hook_thread_.join();
     }
+    {
+      std::lock_guard<std::mutex> ready_lock(thread_ready_mutex_);
+      hook_thread_id_ = 0;
+      hook_thread_ready_ = false;
+      hook_installed_ = false;
+    }
+#endif
     running_.store(false);
 
     std::lock_guard<std::mutex> state_lock(state_mutex_);
@@ -162,19 +204,66 @@ class UiohookManager {
   UiohookManager() = default;
   ~UiohookManager() { Shutdown(); }
 
-  static bool LogProc(unsigned int /*level*/, const char* /*format*/, ...) {
-    return true;
+#ifdef _WIN32
+  static uint16_t QueryModifierMask() {
+    uint16_t mask = 0;
+    if ((GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0) mask |= kMaskShift;
+    if ((GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0) mask |= kMaskCtrl;
+    if ((GetAsyncKeyState(VK_MENU) & 0x8000) != 0) mask |= kMaskAlt;
+    if ((GetAsyncKeyState(VK_LWIN) & 0x8000) != 0 ||
+        (GetAsyncKeyState(VK_RWIN) & 0x8000) != 0) {
+      mask |= kMaskMeta;
+    }
+    return mask;
   }
 
-  static int32_t NormalizeKeyCode(const keyboard_event_data& kb) {
-#ifdef _WIN32
-    return kb.rawcode != 0 ? static_cast<int32_t>(kb.rawcode)
-                           : static_cast<int32_t>(kb.keycode);
-#else
-    return kb.keycode != 0 ? static_cast<int32_t>(kb.keycode)
-                           : static_cast<int32_t>(kb.rawcode);
-#endif
+  static LRESULT CALLBACK LowLevelKeyboardProc(int nCode,
+                                               WPARAM wParam,
+                                               LPARAM lParam) {
+    if (nCode == HC_ACTION && lParam != 0) {
+      const bool is_down = (wParam == WM_KEYDOWN || wParam == WM_SYSKEYDOWN);
+      const bool is_up = (wParam == WM_KEYUP || wParam == WM_SYSKEYUP);
+      if (is_down || is_up) {
+        const auto* kb = reinterpret_cast<const KBDLLHOOKSTRUCT*>(lParam);
+        const uint16_t vk = static_cast<uint16_t>(kb->vkCode & 0xFFFFu);
+        const uint16_t scan = static_cast<uint16_t>(kb->scanCode & 0xFFFFu);
+        const uint16_t mask = QueryModifierMask();
+        const uint64_t ts = static_cast<uint64_t>(kb->time);
+        Instance().HandleKeyEvent(is_down, scan, vk, 0, mask, ts);
+      }
+    }
+    // Always pass through so focused games/apps continue receiving keystrokes.
+    return CallNextHookEx(nullptr, nCode, wParam, lParam);
   }
+
+  void RunWindowsHookLoop() {
+    // Force message queue creation before signalling ready so WM_QUIT is never lost.
+    MSG msg{};
+    PeekMessageW(&msg, nullptr, WM_USER, WM_USER, PM_NOREMOVE);
+
+    HHOOK hook = SetWindowsHookExW(WH_KEYBOARD_LL, LowLevelKeyboardProc, nullptr, 0);
+    {
+      std::lock_guard<std::mutex> ready_lock(thread_ready_mutex_);
+      hook_thread_id_ = GetCurrentThreadId();
+      hook_installed_ = (hook != nullptr);
+      hook_thread_ready_ = true;
+    }
+    thread_ready_cv_.notify_all();
+
+    if (hook == nullptr) {
+      running_.store(false);
+      return;
+    }
+
+    while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
+      TranslateMessage(&msg);
+      DispatchMessageW(&msg);
+    }
+
+    UnhookWindowsHookEx(hook);
+    running_.store(false);
+  }
+#endif
 
   static void EmitKeyEvent(Napi::Env env,
                            Napi::Function js_cb,
@@ -191,10 +280,10 @@ class UiohookManager {
     obj.Set("keychar", Napi::Number::New(env, owned->keychar));
     obj.Set("mask", Napi::Number::New(env, owned->mask));
     obj.Set("time", Napi::Number::New(env, static_cast<double>(owned->time)));
-    obj.Set("altKey", Napi::Boolean::New(env, (owned->mask & MASK_ALT) != 0));
-    obj.Set("ctrlKey", Napi::Boolean::New(env, (owned->mask & MASK_CTRL) != 0));
-    obj.Set("shiftKey", Napi::Boolean::New(env, (owned->mask & MASK_SHIFT) != 0));
-    obj.Set("metaKey", Napi::Boolean::New(env, (owned->mask & MASK_META) != 0));
+    obj.Set("altKey", Napi::Boolean::New(env, (owned->mask & kMaskAlt) != 0));
+    obj.Set("ctrlKey", Napi::Boolean::New(env, (owned->mask & kMaskCtrl) != 0));
+    obj.Set("shiftKey", Napi::Boolean::New(env, (owned->mask & kMaskShift) != 0));
+    obj.Set("metaKey", Napi::Boolean::New(env, (owned->mask & kMaskMeta) != 0));
 
     if (owned->is_shortcut) {
       obj.Set("shortcutId", Napi::Number::New(env, owned->shortcut_id));
@@ -209,49 +298,45 @@ class UiohookManager {
     js_cb.Call({obj});
   }
 
-  static void DispatchProc(uiohook_event* const event) {
-    if (event == nullptr) {
-      return;
-    }
+  void HandleKeyEvent(bool is_down,
+                      uint16_t keycode,
+                      uint16_t rawcode,
+                      uint16_t keychar,
+                      uint16_t mask,
+                      uint64_t time) {
+    const int32_t key =
+        rawcode != 0 ? static_cast<int32_t>(rawcode) : static_cast<int32_t>(keycode);
+    const std::string event_type = is_down ? "keydown" : "keyup";
 
-    UiohookManager& self = Instance();
-    if (event->type != EVENT_KEY_PRESSED && event->type != EVENT_KEY_RELEASED) {
-      return;
-    }
+    std::lock_guard<std::mutex> lock(state_mutex_);
 
-    const int32_t key = NormalizeKeyCode(event->data.keyboard);
-    const std::string event_type =
-        event->type == EVENT_KEY_PRESSED ? "keydown" : "keyup";
-
-    std::lock_guard<std::mutex> lock(self.state_mutex_);
-
-    if (self.has_event_tsfn_) {
+    if (has_event_tsfn_) {
       auto* ev = new KeyEventData{
           event_type,
-          event->data.keyboard.keycode,
-          event->data.keyboard.rawcode,
-          event->data.keyboard.keychar,
-          event->mask,
-          event->time,
+          keycode,
+          rawcode,
+          keychar,
+          mask,
+          time,
           {},
           false,
           -1,
       };
-      napi_status status = self.event_tsfn_.NonBlockingCall(ev, EmitKeyEvent);
+      napi_status status = event_tsfn_.NonBlockingCall(ev, EmitKeyEvent);
       if (status != napi_ok) {
         delete ev;
       }
     }
 
-    if (event->type == EVENT_KEY_PRESSED) {
-      self.pressed_keys_.insert(key);
-      for (auto& entry : self.shortcuts_) {
+    if (is_down) {
+      pressed_keys_.insert(key);
+      for (auto& entry : shortcuts_) {
         if (entry->triggered) {
           continue;
         }
         bool all_pressed = true;
         for (int32_t required_key : entry->key_set) {
-          if (self.pressed_keys_.find(required_key) == self.pressed_keys_.end()) {
+          if (pressed_keys_.find(required_key) == pressed_keys_.end()) {
             all_pressed = false;
             break;
           }
@@ -260,11 +345,11 @@ class UiohookManager {
           entry->triggered = true;
           auto* sc_ev = new KeyEventData{
               "shortcut",
-              event->data.keyboard.keycode,
-              event->data.keyboard.rawcode,
-              event->data.keyboard.keychar,
-              event->mask,
-              event->time,
+              keycode,
+              rawcode,
+              keychar,
+              mask,
+              time,
               entry->keys,
               true,
               entry->id,
@@ -275,9 +360,9 @@ class UiohookManager {
           }
         }
       }
-    } else if (event->type == EVENT_KEY_RELEASED) {
-      self.pressed_keys_.erase(key);
-      for (auto& entry : self.shortcuts_) {
+    } else {
+      pressed_keys_.erase(key);
+      for (auto& entry : shortcuts_) {
         if (entry->triggered &&
             entry->key_set.find(key) != entry->key_set.end()) {
           entry->triggered = false;
@@ -290,6 +375,14 @@ class UiohookManager {
   std::mutex state_mutex_;
   std::atomic<bool> running_{false};
   std::thread hook_thread_;
+
+#ifdef _WIN32
+  std::mutex thread_ready_mutex_;
+  std::condition_variable thread_ready_cv_;
+  bool hook_thread_ready_{false};
+  bool hook_installed_{false};
+  DWORD hook_thread_id_{0};
+#endif
 
   bool has_event_tsfn_{false};
   Napi::ThreadSafeFunction event_tsfn_;

@@ -51,11 +51,24 @@ function resolveDefaultEnginePaths() {
     };
   }
 
-  const exeCandidates = [
+  const envJuceExe = (process.env.DUCKS_AUDIO_EXE_JUCE || "").trim();
+  const envNativeExe = (process.env.DUCKS_AUDIO_EXE_NATIVE || "").trim();
+
+  const juceCandidates = [
     path.resolve(__dirname, "../../audio/ducks", devExeName),
     path.resolve(__dirname, "../../bazel-bin/audio/ducks", devExeName),
   ];
-  const exe = envExe || exeCandidates.find((p) => fs.existsSync(p)) || "";
+  const juceExe =
+    envJuceExe || envExe || juceCandidates.find((p) => fs.existsSync(p)) || "";
+
+  const nativeCandidates = [
+    path.resolve(__dirname, "../../audio/native", devExeName),
+    path.resolve(__dirname, "../../bazel-bin/audio/native", devExeName),
+  ];
+  const nativeExe =
+    envNativeExe || nativeCandidates.find((p) => fs.existsSync(p)) || "";
+
+  const exe = envExe || juceExe || nativeExe || "";
 
   const configCandidates = [
     path.resolve(__dirname, "../../audio/ducks.toml"),
@@ -67,6 +80,11 @@ function resolveDefaultEnginePaths() {
     exe,
     configPath,
     isBundled: false,
+    engines: {
+      juce: juceExe || undefined,
+      native: nativeExe || undefined,
+      activeDefault: juceExe ? "juce" : nativeExe ? "native" : "juce",
+    },
   };
 }
 

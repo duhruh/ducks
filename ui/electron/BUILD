@@ -9,7 +9,10 @@ copy_file(
 
 copy_file(
     name = "ducks_engine_bin",
-    src = "//audio/ducks:main",
+    src = select({
+        "//audio:use_native_engine": "//audio/native:main",
+        "//conditions:default": "//audio/ducks:main",
+    }),
     out = "bin/ducks-engine.exe",
     is_executable = True,
 )

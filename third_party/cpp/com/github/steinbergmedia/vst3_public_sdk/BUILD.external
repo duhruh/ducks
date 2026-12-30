@@ -1,0 +1,90 @@
+load("@rules_cc//cc:defs.bzl", "cc_library")
+
+cc_library(
+    name = "hosting",
+    srcs = [
+        "public.sdk/source/common/commoniids.cpp",
+        "public.sdk/source/common/commonstringconvert.cpp",
+        "public.sdk/source/common/memorystream.cpp",
+        "public.sdk/source/common/readfile.cpp",
+        "public.sdk/source/vst/hosting/connectionproxy.cpp",
+        "public.sdk/source/vst/hosting/eventlist.cpp",
+        "public.sdk/source/vst/hosting/hostclasses.cpp",
+        "public.sdk/source/vst/hosting/module.cpp",
+        "public.sdk/source/vst/hosting/parameterchanges.cpp",
+        "public.sdk/source/vst/hosting/pluginterfacesupport.cpp",
+        "public.sdk/source/vst/hosting/plugprovider.cpp",
+        "public.sdk/source/vst/hosting/processdata.cpp",
+        "public.sdk/source/vst/moduleinfo/moduleinfocreator.cpp",
+        "public.sdk/source/vst/moduleinfo/moduleinfoparser.cpp",
+        "public.sdk/source/vst/utility/stringconvert.cpp",
+        "public.sdk/source/vst/vstinitiids.cpp",
+        "public.sdk/source/vst/vstpresetfile.cpp",
+    ] + select({
+        "@platforms//os:windows": [
+            "public.sdk/source/common/threadchecker_win32.cpp",
+            "public.sdk/source/vst/hosting/module_win32.cpp",
+        ],
+        "//conditions:default": [],
+    }),
+    hdrs = glob([
+        "public.sdk/source/common/*.h",
+        "public.sdk/source/vst/hosting/*.h",
+        "public.sdk/source/vst/moduleinfo/*.h",
+        "public.sdk/source/vst/utility/*.h",
+        "public.sdk/source/vst/vstpresetfile.h",
+    ]),
+    includes = ["."],
+    linkopts = select({
+        "@platforms//os:windows": [
+            "-DEFAULTLIB:ole32.lib",
+            "-DEFAULTLIB:shell32.lib",
+        ],
+        "//conditions:default": [],
+    }),
+    visibility = ["//visibility:public"],
+    deps = [
+        "@vst3_base//:base",
+        "@vst3_pluginterfaces//:pluginterfaces",
+    ],
+)
+
+cc_library(
+    name = "plugin_sdk",
+    srcs = [
+        "public.sdk/source/common/commoniids.cpp",
+        "public.sdk/source/common/commonstringconvert.cpp",
+        "public.sdk/source/common/memorystream.cpp",
+        "public.sdk/source/common/pluginview.cpp",
+        "public.sdk/source/main/dllmain.cpp",
+        "public.sdk/source/main/pluginfactory.cpp",
+        "public.sdk/source/vst/utility/stringconvert.cpp",
+        "public.sdk/source/vst/vstaudioeffect.cpp",
+        "public.sdk/source/vst/vstbus.cpp",
+        "public.sdk/source/vst/vstcomponent.cpp",
+        "public.sdk/source/vst/vstcomponentbase.cpp",
+        "public.sdk/source/vst/vstinitiids.cpp",
+        "public.sdk/source/vst/vstparameters.cpp",
+        "public.sdk/source/vst/vstsinglecomponenteffect.cpp",
+    ] + select({
+        "@platforms//os:windows": [
+            "public.sdk/source/common/threadchecker_win32.cpp",
+        ],
+        "//conditions:default": [],
+    }),
+    hdrs = glob([
+        "public.sdk/source/common/*.h",
+        "public.sdk/source/main/*.h",
+        "public.sdk/source/vst/*.h",
+        "public.sdk/source/vst/utility/*.h",
+    ]),
+    includes = ["."],
+    textual_hdrs = [
+        "public.sdk/source/vst/vsteditcontroller.cpp",
+    ],
+    visibility = ["//visibility:public"],
+    deps = [
+        "@vst3_base//:base",
+        "@vst3_pluginterfaces//:pluginterfaces",
+    ],
+)

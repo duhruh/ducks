@@ -1,0 +1,27 @@
+load("@rules_cc//cc:defs.bzl", "cc_library")
+
+cc_library(
+    name = "base",
+    srcs = [
+        "base/source/baseiids.cpp",
+        "base/source/fbuffer.cpp",
+        "base/source/fdebug.cpp",
+        "base/source/fdynlib.cpp",
+        "base/source/fobject.cpp",
+        "base/source/fstreamer.cpp",
+        "base/source/fstring.cpp",
+        "base/source/timer.cpp",
+        "base/source/updatehandler.cpp",
+        "base/thread/source/fcondition.cpp",
+        "base/thread/source/flock.cpp",
+    ],
+    hdrs = glob([
+        "base/source/*.h",
+        "base/thread/include/*.h",
+    ]),
+    includes = ["."],
+    visibility = ["//visibility:public"],
+    deps = [
+        "@vst3_pluginterfaces//:pluginterfaces",
+    ],
+)

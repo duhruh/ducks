@@ -1,0 +1,193 @@
+import { ThemeProvider } from "@mui/material/styles";
+import { configureStore } from "@reduxjs/toolkit";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { Provider } from "react-redux";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import rootReducer from "../reducers";
+import type { DucksState } from "../reducers/ducks";
+import type { SettingsState } from "../reducers/settings";
+import configureTheme from "../theme";
+import type { EngineDefaults } from "../types/ducksApi";
+import DuckSettings, { type DuckSettingsProps } from "./DuckSettings";
+
+const baseSettings: SettingsState = {
+  ducks: {
+    exe: "C:/dev/audio/ducks/main.exe",
+    configPath: "C:/dev/audio/ducks.toml",
+    engineVariant: "juce",
+    autoStartEngine: true,
+    onboardingCompleted: true,
+    launchAtStartup: false,
+    startMinimized: false,
+    logs: [],
+    endpoints: {
+      audio: "127.0.0.1:50051",
+      auth: "http://127.0.0.1:8081",
+      graph: "http://127.0.0.1:8081",
+    },
+  },
+  auth: {
+    refreshBeforeTokenExpire: 60_000,
+  },
+};
+
+const baseDucks: DucksState = {
+  debug: false,
+  isStarted: false,
+  isRunning: false,
+  audioDevices: [],
+  currentAudioDevice: {
+    type: "",
+    name: "",
+    inputDeviceName: "",
+    outputDeviceName: "",
+    bufferSize: 0,
+    sampleRate: 0,
+  },
+};
+
+function stubEngineDefaults(defaults: EngineDefaults) {
+  window.ducksApi = {
+    platform: { getPlatform: () => "win32" },
+    window: {
+      close: vi.fn(),
+      minimize: vi.fn(),
+      maximize: vi.fn(async () => ({ state: "maximized" as const })),
+      getPosition: vi.fn(() => [0, 0] as [number, number]),
+      onMaximized: vi.fn(() => () => {}),
+      onRestored: vi.fn(() => () => {}),
+    },
+    audio: {
+      initialize: vi.fn(async () => ({ ok: true })),
+      call: vi.fn(async () => ({ error: null, response: null })),
+      startStream: vi.fn(() => () => {}),
+    },
+    process: {
+      start: vi.fn(),
+      kill: vi.fn(),
+      isRunning: vi.fn(() => false),
+      getDefaults: vi.fn(() => defaults),
+      onStdout: vi.fn(() => () => {}),
+      onStderr: vi.fn(() => () => {}),
+      onExit: vi.fn(() => () => {}),
+    },
+    keybinding: {
+      register: vi.fn(),
+      unregister: vi.fn(),
+      unregisterAll: vi.fn(),
+      onEvent: vi.fn(() => () => {}),
+    },
+  };
+}
+
+function renderDuckSettings(overrides: Partial<DuckSettingsProps> = {}) {
+  const props: DuckSettingsProps = {
+    settings: baseSettings,
+    ducks: baseDucks,
+    onClearDucksLogs: vi.fn(),
+    onStart: vi.fn(),
+    onStop: vi.fn(),
+    onRestart: vi.fn(),
+    updateProcessConfig: vi.fn(),
+    initializeClient: vi.fn(),
+    onSetExe: vi.fn(),
+    onSetConfigPath: vi.fn(),
+    onSelectEngineVariant: vi.fn(),
+    onSetAudioEndpoint: vi.fn(),
+    ...overrides,
+  };
+
+  const store = configureStore({
+    reducer: rootReducer,
+    middleware: (g) => g({ serializableCheck: false }),
+  });
+
+  render(
+    <Provider store={store}>
+      <ThemeProvider theme={configureTheme()}>
+        <DuckSettings {...props} />
+      </ThemeProvider>
+    </Provider>
+  );
+
+  return props;
+}
+
+describe("DuckSettings Engine Backend switcher", () => {
+  afterEach(() => {
+    delete window.ducksApi;
+  });
+
+  it("switches to native engine, updates executable path, and restarts when running", () => {
+    stubEngineDefaults({
+      exe: "C:/dev/audio/ducks/main.exe",
+      configPath: "C:/dev/audio/ducks.toml",
+      isBundled: false,
+      engines: {
+        juce: "C:/dev/audio/ducks/main.exe",
+        native: "C:/dev/audio/native/main.exe",
+        activeDefault: "juce",
+      },
+    });
+
+    const props = renderDuckSettings({
+      ducks: { ...baseDucks, isStarted: true, isRunning: true },
+    });
+
+    expect(screen.getByTestId("engine-variant-juce")).toBeInTheDocument();
+    const nativeButton = screen.getByTestId("engine-variant-native");
+    expect(nativeButton).toBeInTheDocument();
+
+    fireEvent.click(nativeButton);
+
+    expect(props.onSelectEngineVariant).toHaveBeenCalledWith("native");
+    expect(props.onSetExe).toHaveBeenCalledWith("C:/dev/audio/native/main.exe");
+    expect(props.updateProcessConfig).toHaveBeenCalledWith(
+      "C:/dev/audio/native/main.exe",
+      "C:/dev/audio/ducks.toml"
+    );
+    expect(props.onRestart).toHaveBeenCalledTimes(1);
+  });
+
+  it("updates executable path without restarting when engine is stopped", () => {
+    stubEngineDefaults({
+      exe: "C:/dev/audio/ducks/main.exe",
+      configPath: "C:/dev/audio/ducks.toml",
+      isBundled: false,
+      engines: {
+        juce: "C:/dev/audio/ducks/main.exe",
+        native: "C:/dev/audio/native/main.exe",
+        activeDefault: "juce",
+      },
+    });
+
+    const props = renderDuckSettings({
+      ducks: { ...baseDucks, isStarted: false, isRunning: false },
+    });
+
+    fireEvent.click(screen.getByTestId("engine-variant-native"));
+
+    expect(props.onSelectEngineVariant).toHaveBeenCalledWith("native");
+    expect(props.onSetExe).toHaveBeenCalledWith("C:/dev/audio/native/main.exe");
+    expect(props.updateProcessConfig).toHaveBeenCalledWith(
+      "C:/dev/audio/native/main.exe",
+      "C:/dev/audio/ducks.toml"
+    );
+    expect(props.onRestart).not.toHaveBeenCalled();
+  });
+
+  it("hides the engine backend switcher in packaged mode when engines map is absent", () => {
+    stubEngineDefaults({
+      exe: "C:/Program Files/Ducks/resources/bin/ducks-engine.exe",
+      configPath: "C:/Users/dev/AppData/Roaming/Ducks/ducks.toml",
+      isBundled: true,
+    });
+
+    renderDuckSettings();
+
+    expect(screen.queryByTestId("engine-variant-juce")).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("engine-variant-native")
+    ).not.toBeInTheDocument();
+  });
+});
