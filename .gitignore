@@ -54,3 +54,7 @@ yarn-error.log*
 
 # Local SQLite dev database
 .ducks-dev.db*
+
+# Python bytecode
+__pycache__/
+*.py[cod]
