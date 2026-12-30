@@ -35,7 +35,23 @@
 /* Advertised Pin Data Ranges (48 kHz Stereo IEEE Float32)                   */
 /* ------------------------------------------------------------------------- */
 
-static KSDATARANGE_AUDIO gDucksVacPinDataRangesFloat[] = {
+static KSDATARANGE_AUDIO gDucksVacPinDataRanges[2] = {
+    {
+        {
+            sizeof(KSDATARANGE_AUDIO),
+            0,
+            0,
+            0,
+            STATICGUIDOF(KSDATAFORMAT_TYPE_AUDIO),
+            STATICGUIDOF(KSDATAFORMAT_SUBTYPE_PCM),
+            STATICGUIDOF(KSDATAFORMAT_SPECIFIER_WAVEFORMATEX)
+        },
+        DUCKS_VAC_CHANNELS,
+        16,
+        32,
+        DUCKS_VAC_SAMPLE_RATE,
+        DUCKS_VAC_SAMPLE_RATE
+    },
     {
         {
             sizeof(KSDATARANGE_AUDIO),
@@ -55,7 +71,8 @@ static KSDATARANGE_AUDIO gDucksVacPinDataRangesFloat[] = {
 };
 
 static PKSDATARANGE gDucksVacHostPinRanges[] = {
-    reinterpret_cast<PKSDATARANGE>(&gDucksVacPinDataRangesFloat[0])
+    reinterpret_cast<PKSDATARANGE>(&gDucksVacPinDataRanges[0]),
+    reinterpret_cast<PKSDATARANGE>(&gDucksVacPinDataRanges[1])
 };
 
 static KSDATARANGE gDucksVacBridgeDataRange = {
@@ -132,7 +149,7 @@ static PCFILTER_DESCRIPTOR gDucksVacRenderFilterDescriptor = {
     sizeof(PCPIN_DESCRIPTOR),
     SIZEOF_ARRAY(gDucksVacRenderPins),
     gDucksVacRenderPins,
-    0,
+    sizeof(PCNODE_DESCRIPTOR),
     0,
     nullptr,
     SIZEOF_ARRAY(gDucksVacRenderConnections),
@@ -155,7 +172,7 @@ static PCPIN_DESCRIPTOR gDucksVacCapturePins[] = {
             gDucksVacHostPinRanges,
             KSPIN_DATAFLOW_OUT,
             KSPIN_COMMUNICATION_SINK,
-            &KSCATEGORY_AUDIO,
+            &PINNAME_CAPTURE,
             nullptr,
             0
         }
@@ -189,7 +206,7 @@ static PCFILTER_DESCRIPTOR gDucksVacCaptureFilterDescriptor = {
     sizeof(PCPIN_DESCRIPTOR),
     SIZEOF_ARRAY(gDucksVacCapturePins),
     gDucksVacCapturePins,
-    0,
+    sizeof(PCNODE_DESCRIPTOR),
     0,
     nullptr,
     SIZEOF_ARRAY(gDucksVacCaptureConnections),
@@ -353,10 +370,12 @@ private:
     BOOLEAN m_Capture;
     KSSTATE m_State;
 
-    /* Format details (strictly 48 kHz, 2 ch, 32-bit IEEE Float) */
+    /* Format details (48 kHz, 2 ch; 32-bit IEEE Float or 16/32-bit PCM) */
     ULONG m_SampleRate;
     ULONG m_Channels;
     ULONG m_BytesPerSample;
+    BOOLEAN m_IsFloat;
+    ULONG m_BitsPerSample;
 
     /* Cyclic DMA buffer mapped from NonPagedPoolNx */
     PVOID m_DmaBuffer;
@@ -452,6 +471,8 @@ CMiniportWaveRTStreamDucksVac::CMiniportWaveRTStreamDucksVac(
       m_SampleRate(DUCKS_VAC_SAMPLE_RATE),
       m_Channels(DUCKS_VAC_CHANNELS),
       m_BytesPerSample(sizeof(float)),
+      m_IsFloat(TRUE),
+      m_BitsPerSample(32),
       m_DmaBuffer(nullptr),
       m_DmaMdl(nullptr),
       m_DmaBufferBytes(0),
@@ -484,11 +505,12 @@ CMiniportWaveRTStreamDucksVac::CMiniportWaveRTStreamDucksVac(
 CMiniportWaveRTStreamDucksVac::~CMiniportWaveRTStreamDucksVac()
 {
     SetState(KSSTATE_STOP);
+    KeFlushQueuedDpcs();
     ClearNotificationEvents();
     CloseSharedRing();
 
-    if (m_DmaBuffer) {
-        FreeAudioBuffer(m_DmaMdl, m_DmaBufferBytes);
+    if (m_DmaMdl || m_DmaBuffer) {
+        FreeBufferWithNotification(m_DmaMdl, m_DmaBufferBytes);
     }
     if (m_PortStream) {
         m_PortStream->Release();
@@ -732,8 +754,12 @@ STDMETHODIMP_(NTSTATUS) CMiniportWaveRTStreamDucksVac::SetFormat(_In_ PKSDATAFOR
     }
 
     BOOLEAN isFloat32 = FALSE;
+    BOOLEAN isPcm = FALSE;
     if (wfx->wFormatTag == WAVE_FORMAT_IEEE_FLOAT && wfx->wBitsPerSample == 32) {
         isFloat32 = TRUE;
+    } else if (wfx->wFormatTag == WAVE_FORMAT_PCM &&
+               (wfx->wBitsPerSample == 16 || wfx->wBitsPerSample == 32)) {
+        isPcm = TRUE;
     } else if (wfx->wFormatTag == WAVE_FORMAT_EXTENSIBLE &&
                DataFormat->FormatSize >= sizeof(KSDATAFORMAT_WAVEFORMATEXTENSIBLE) &&
                wfx->cbSize >= (sizeof(WAVEFORMATEXTENSIBLE) - sizeof(WAVEFORMATEX))) {
@@ -741,19 +767,27 @@ STDMETHODIMP_(NTSTATUS) CMiniportWaveRTStreamDucksVac::SetFormat(_In_ PKSDATAFOR
         if (IsEqualGUIDAligned(wfxe->SubFormat, KSDATAFORMAT_SUBTYPE_IEEE_FLOAT) &&
             wfx->wBitsPerSample == 32) {
             isFloat32 = TRUE;
+        } else if (IsEqualGUIDAligned(wfxe->SubFormat, KSDATAFORMAT_SUBTYPE_PCM) &&
+                   (wfx->wBitsPerSample == 16 || wfx->wBitsPerSample == 32)) {
+            isPcm = TRUE;
         }
     } else if (IsEqualGUIDAligned(DataFormat->SubFormat, KSDATAFORMAT_SUBTYPE_IEEE_FLOAT) &&
                wfx->wBitsPerSample == 32) {
         isFloat32 = TRUE;
+    } else if (IsEqualGUIDAligned(DataFormat->SubFormat, KSDATAFORMAT_SUBTYPE_PCM) &&
+               (wfx->wBitsPerSample == 16 || wfx->wBitsPerSample == 32)) {
+        isPcm = TRUE;
     }
 
-    if (!isFloat32) {
+    if (!isFloat32 && !isPcm) {
         return STATUS_NOT_SUPPORTED;
     }
 
     m_SampleRate = wfx->nSamplesPerSec;
     m_Channels = wfx->nChannels;
-    m_BytesPerSample = sizeof(float);
+    m_IsFloat = isFloat32;
+    m_BitsPerSample = wfx->wBitsPerSample;
+    m_BytesPerSample = wfx->wBitsPerSample / 8u;
     return STATUS_SUCCESS;
 }
 
@@ -791,34 +825,43 @@ STDMETHODIMP_(NTSTATUS) CMiniportWaveRTStreamDucksVac::AllocateBufferWithNotific
     PAGED_CODE();
 
     if (RequestedSize == 0 || !AudioBufferMdl || !ActualSize ||
-        !OffsetFromFirstPage || !CacheType) {
+        !OffsetFromFirstPage || !CacheType || !m_PortStream) {
         return STATUS_INVALID_PARAMETER;
     }
 
-    const ULONG alignedSize = ALIGN_UP_BY(RequestedSize, PAGE_SIZE);
-    m_DmaBuffer = ExAllocatePool2(POOL_FLAG_NON_PAGED, alignedSize, DUCKS_VAC_WAVERT_TAG);
-    if (!m_DmaBuffer) {
-        return STATUS_INSUFFICIENT_RESOURCES;
+    const ULONG frameBytes = (m_Channels * m_BytesPerSample) > 0 ? (m_Channels * m_BytesPerSample) : 4u;
+    const ULONG notifCount = (NotificationCount > 0) ? NotificationCount : 1u;
+    const ULONG alignUnit = frameBytes * notifCount;
+    ULONG actualSize = (RequestedSize / alignUnit) * alignUnit;
+    if (actualSize == 0) {
+        actualSize = alignUnit;
     }
-    RtlZeroMemory(m_DmaBuffer, alignedSize);
 
-    m_DmaMdl = IoAllocateMdl(m_DmaBuffer, alignedSize, FALSE, FALSE, nullptr);
+    PHYSICAL_ADDRESS highAddress;
+    highAddress.HighPart = 0;
+    highAddress.LowPart = MAXULONG;
+
+    m_DmaMdl = m_PortStream->AllocatePagesForMdl(highAddress, actualSize);
     if (!m_DmaMdl) {
-        ExFreePoolWithTag(m_DmaBuffer, DUCKS_VAC_WAVERT_TAG);
-        m_DmaBuffer = nullptr;
         return STATUS_INSUFFICIENT_RESOURCES;
     }
 
-    MmBuildMdlForNonPagedPool(m_DmaMdl);
+    m_DmaBuffer = m_PortStream->MapAllocatedPages(m_DmaMdl, MmCached);
+    if (!m_DmaBuffer) {
+        m_PortStream->FreePagesFromMdl(m_DmaMdl);
+        m_DmaMdl = nullptr;
+        return STATUS_INSUFFICIENT_RESOURCES;
+    }
+    RtlZeroMemory(m_DmaBuffer, actualSize);
 
-    m_DmaBufferBytes = alignedSize;
+    m_DmaBufferBytes = actualSize;
     m_DmaCursorBytes = 0;
-    m_NotificationCount = (NotificationCount > 0) ? NotificationCount : 1;
-    m_NotificationIntervalBytes = alignedSize / m_NotificationCount;
+    m_NotificationCount = notifCount;
+    m_NotificationIntervalBytes = actualSize / notifCount;
     m_BytesSinceLastNotify = 0;
 
     *AudioBufferMdl = m_DmaMdl;
-    *ActualSize = alignedSize;
+    *ActualSize = actualSize;
     *OffsetFromFirstPage = 0;
     *CacheType = MmCached;
     return STATUS_SUCCESS;
@@ -830,14 +873,17 @@ STDMETHODIMP_(VOID) CMiniportWaveRTStreamDucksVac::FreeBufferWithNotification(
 {
     UNREFERENCED_PARAMETER(BufferSize);
 
-    if (AudioBufferMdl && AudioBufferMdl == m_DmaMdl) {
-        IoFreeMdl(m_DmaMdl);
-        m_DmaMdl = nullptr;
+    PMDL mdlToFree = AudioBufferMdl ? AudioBufferMdl : m_DmaMdl;
+    if (m_PortStream) {
+        if (m_DmaBuffer && mdlToFree) {
+            m_PortStream->UnmapAllocatedPages(m_DmaBuffer, mdlToFree);
+        }
+        if (mdlToFree) {
+            m_PortStream->FreePagesFromMdl(mdlToFree);
+        }
     }
-    if (m_DmaBuffer) {
-        ExFreePoolWithTag(m_DmaBuffer, DUCKS_VAC_WAVERT_TAG);
-        m_DmaBuffer = nullptr;
-    }
+    m_DmaBuffer = nullptr;
+    m_DmaMdl = nullptr;
     m_DmaBufferBytes = 0;
 }
 
@@ -892,7 +938,7 @@ STDMETHODIMP_(NTSTATUS) CMiniportWaveRTStreamDucksVac::UnregisterNotificationEve
 STDMETHODIMP_(VOID) CMiniportWaveRTStreamDucksVac::GetHWLatency(
     _Out_ PKSRTAUDIO_HWLATENCY HwLatency)
 {
-    HwLatency->FifoSize = DUCKS_VAC_SAMPLE_RATE / 100 * m_Channels * m_BytesPerSample;
+    HwLatency->FifoSize = 0;
     HwLatency->ChipsetDelay = 0;
     HwLatency->CodecDelay = 0;
 }
@@ -1034,18 +1080,69 @@ VOID CMiniportWaveRTStreamDucksVac::PumpFrames(_In_ ULONG FrameCount)
         auto* dmaPtr = static_cast<UCHAR*>(m_DmaBuffer) + offset;
 
         if (m_SharedHeader) {
-            if (m_Capture) {
-                /* Capture (Mic / Stream): read from Ducks user-mode ring -> DMA */
-                DucksVacRingReadFrames(
-                    m_SharedHeader,
-                    reinterpret_cast<float*>(dmaPtr),
-                    sliceFrames);
+            if (m_IsFloat) {
+                if (m_Capture) {
+                    /* Capture (Mic / Stream): read from Ducks user-mode ring -> DMA */
+                    DucksVacRingReadFrames(
+                        m_SharedHeader,
+                        reinterpret_cast<float*>(dmaPtr),
+                        sliceFrames);
+                } else {
+                    /* Render (Game / Chat / Media): DMA -> Ducks user-mode ring */
+                    DucksVacRingWriteFrames(
+                        m_SharedHeader,
+                        reinterpret_cast<const float*>(dmaPtr),
+                        sliceFrames);
+                }
             } else {
-                /* Render (Game / Chat / Media): DMA -> Ducks user-mode ring */
-                DucksVacRingWriteFrames(
-                    m_SharedHeader,
-                    reinterpret_cast<const float*>(dmaPtr),
-                    sliceFrames);
+                constexpr ULONG kBatchFrames = 128u;
+                float tmp[kBatchFrames * DUCKS_VAC_CHANNELS];
+                ULONG batchDone = 0;
+
+                while (batchDone < sliceFrames) {
+                    ULONG batch = sliceFrames - batchDone;
+                    if (batch > kBatchFrames) {
+                        batch = kBatchFrames;
+                    }
+                    const ULONG sampleCount = batch * m_Channels;
+                    UCHAR* batchPtr = dmaPtr + (batchDone * frameBytes);
+
+                    if (m_Capture) {
+                        DucksVacRingReadFrames(m_SharedHeader, tmp, batch);
+                        if (m_BitsPerSample == 16) {
+                            auto* dst = reinterpret_cast<SHORT*>(batchPtr);
+                            for (ULONG s = 0; s < sampleCount; ++s) {
+                                float v = tmp[s];
+                                if (v > 1.0f) v = 1.0f;
+                                else if (v < -1.0f) v = -1.0f;
+                                dst[s] = static_cast<SHORT>(v * 32767.0f);
+                            }
+                        } else {
+                            auto* dst = reinterpret_cast<LONG*>(batchPtr);
+                            for (ULONG s = 0; s < sampleCount; ++s) {
+                                float v = tmp[s];
+                                if (v > 1.0f) v = 1.0f;
+                                else if (v < -1.0f) v = -1.0f;
+                                dst[s] = static_cast<LONG>(v * 2147483647.0f);
+                            }
+                        }
+                    } else {
+                        if (m_BitsPerSample == 16) {
+                            const auto* src = reinterpret_cast<const SHORT*>(batchPtr);
+                            for (ULONG s = 0; s < sampleCount; ++s) {
+                                tmp[s] = static_cast<float>(src[s]) * (1.0f / 32768.0f);
+                            }
+                        } else {
+                            const auto* src = reinterpret_cast<const LONG*>(batchPtr);
+                            for (ULONG s = 0; s < sampleCount; ++s) {
+                                tmp[s] = static_cast<float>(src[s]) * (1.0f / 2147483648.0f);
+                            }
+                        }
+                        DucksVacRingWriteFrames(m_SharedHeader, tmp, batch);
+                    }
+
+                    batchDone += batch;
+                }
             }
         } else if (m_Capture) {
             RtlZeroMemory(dmaPtr, sliceBytes);
@@ -1057,7 +1154,7 @@ VOID CMiniportWaveRTStreamDucksVac::PumpFrames(_In_ ULONG FrameCount)
 
     m_DmaCursorBytes = offset;
     InterlockedExchange64(&m_PlayPositionBytes, offset);
-    InterlockedExchange64(&m_WritePositionBytes, (offset + chunkBytes) % m_DmaBufferBytes);
+    InterlockedExchange64(&m_WritePositionBytes, offset);
 
     m_BytesSinceLastNotify += chunkBytes;
     if (m_NotificationIntervalBytes > 0 &&
@@ -1163,22 +1260,47 @@ STDMETHODIMP_(NTSTATUS) CMiniportWaveRTDucksVac::DataRangeIntersection(
     _Out_ ULONG* ResultantFormatLength)
 {
     PAGED_CODE();
-    UNREFERENCED_PARAMETER(MatchingDataRange);
 
     if (PinId != 0 || !DataRange || !ResultantFormatLength) {
         return STATUS_NO_MATCH;
     }
 
-    if (!IsGuidMatchOrWildcard(DataRange->MajorFormat, KSDATAFORMAT_TYPE_AUDIO) ||
-        !IsGuidMatchOrWildcard(DataRange->SubFormat, KSDATAFORMAT_SUBTYPE_IEEE_FLOAT)) {
+    if (!IsGuidMatchOrWildcard(DataRange->MajorFormat, KSDATAFORMAT_TYPE_AUDIO)) {
+        return STATUS_NO_MATCH;
+    }
+
+    BOOLEAN useFloat = FALSE;
+    ULONG bits = 16;
+
+    if (IsEqualGUIDAligned(DataRange->SubFormat, KSDATAFORMAT_SUBTYPE_IEEE_FLOAT) ||
+        (MatchingDataRange != nullptr &&
+         IsEqualGUIDAligned(MatchingDataRange->SubFormat, KSDATAFORMAT_SUBTYPE_IEEE_FLOAT) &&
+         IsGuidMatchOrWildcard(DataRange->SubFormat, KSDATAFORMAT_SUBTYPE_IEEE_FLOAT))) {
+        useFloat = TRUE;
+        bits = 32;
+    } else if (IsGuidMatchOrWildcard(DataRange->SubFormat, KSDATAFORMAT_SUBTYPE_PCM)) {
+        useFloat = FALSE;
+        if (DataRange->FormatSize >= sizeof(KSDATARANGE_AUDIO)) {
+            const auto* audioRange = reinterpret_cast<const KSDATARANGE_AUDIO*>(DataRange);
+            if (audioRange->MinimumBitsPerSample <= 32 && audioRange->MaximumBitsPerSample >= 32) {
+                bits = 32;
+            } else if (audioRange->MinimumBitsPerSample <= 16 && audioRange->MaximumBitsPerSample >= 16) {
+                bits = 16;
+            } else {
+                return STATUS_NO_MATCH;
+            }
+        } else {
+            bits = 16;
+        }
+    } else {
         return STATUS_NO_MATCH;
     }
 
     if (DataRange->FormatSize >= sizeof(KSDATARANGE_AUDIO)) {
         const auto* audioRange = reinterpret_cast<const KSDATARANGE_AUDIO*>(DataRange);
         if (audioRange->MaximumChannels < DUCKS_VAC_CHANNELS ||
-            audioRange->MinimumBitsPerSample > 32 ||
-            audioRange->MaximumBitsPerSample < 32 ||
+            audioRange->MinimumBitsPerSample > bits ||
+            audioRange->MaximumBitsPerSample < bits ||
             audioRange->MinimumSampleFrequency > DUCKS_VAC_SAMPLE_RATE ||
             audioRange->MaximumSampleFrequency < DUCKS_VAC_SAMPLE_RATE) {
             return STATUS_NO_MATCH;
@@ -1194,26 +1316,27 @@ STDMETHODIMP_(NTSTATUS) CMiniportWaveRTDucksVac::DataRangeIntersection(
         return STATUS_BUFFER_TOO_SMALL;
     }
 
+    const ULONG bytesPerSample = bits / 8u;
     auto* out = static_cast<PKSDATAFORMAT_WAVEFORMATEXTENSIBLE>(ResultantFormat);
     RtlZeroMemory(out, requiredSize);
 
     out->DataFormat.FormatSize = requiredSize;
-    out->DataFormat.SampleSize = DUCKS_VAC_CHANNELS * sizeof(float);
+    out->DataFormat.SampleSize = DUCKS_VAC_CHANNELS * bytesPerSample;
     out->DataFormat.MajorFormat = KSDATAFORMAT_TYPE_AUDIO;
-    out->DataFormat.SubFormat = KSDATAFORMAT_SUBTYPE_IEEE_FLOAT;
+    out->DataFormat.SubFormat = useFloat ? KSDATAFORMAT_SUBTYPE_IEEE_FLOAT : KSDATAFORMAT_SUBTYPE_PCM;
     out->DataFormat.Specifier = KSDATAFORMAT_SPECIFIER_WAVEFORMATEX;
 
     WAVEFORMATEXTENSIBLE* wfxe = &out->WaveFormatExt;
     wfxe->Format.wFormatTag = WAVE_FORMAT_EXTENSIBLE;
     wfxe->Format.nChannels = static_cast<WORD>(DUCKS_VAC_CHANNELS);
     wfxe->Format.nSamplesPerSec = DUCKS_VAC_SAMPLE_RATE;
-    wfxe->Format.wBitsPerSample = 32;
-    wfxe->Format.nBlockAlign = static_cast<WORD>(DUCKS_VAC_CHANNELS * sizeof(float));
+    wfxe->Format.wBitsPerSample = static_cast<WORD>(bits);
+    wfxe->Format.nBlockAlign = static_cast<WORD>(DUCKS_VAC_CHANNELS * bytesPerSample);
     wfxe->Format.nAvgBytesPerSec = DUCKS_VAC_SAMPLE_RATE * wfxe->Format.nBlockAlign;
     wfxe->Format.cbSize = sizeof(WAVEFORMATEXTENSIBLE) - sizeof(WAVEFORMATEX);
-    wfxe->Samples.wValidBitsPerSample = 32;
+    wfxe->Samples.wValidBitsPerSample = static_cast<WORD>(bits);
     wfxe->dwChannelMask = KSAUDIO_SPEAKER_STEREO;
-    wfxe->SubFormat = KSDATAFORMAT_SUBTYPE_IEEE_FLOAT;
+    wfxe->SubFormat = useFloat ? KSDATAFORMAT_SUBTYPE_IEEE_FLOAT : KSDATAFORMAT_SUBTYPE_PCM;
 
     return STATUS_SUCCESS;
 }

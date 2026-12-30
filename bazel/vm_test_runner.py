@@ -11,6 +11,7 @@ import argparse
 import json
 import os
 import shutil
+import socket
 import stat
 import subprocess
 import sys
@@ -138,12 +139,36 @@ def _stage_payload(stage_dir: str, guest_script_name: str, test_sign_driver: boo
     return staged
 
 
-def _ps(command: str, timeout: int = 300) -> subprocess.CompletedProcess:
+def _ps_exe() -> str:
+    sys_root = os.environ.get("SystemRoot") or r"C:\Windows"
+    candidate = os.path.join(sys_root, "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+    return candidate if os.path.exists(candidate) else "powershell.exe"
+
+
+def _ps_env() -> dict:
+    env = os.environ.copy()
+    sys_root = env.get("SystemRoot") or r"C:\Windows"
+    env.setdefault("SystemRoot", sys_root)
+    env.setdefault("COMPUTERNAME", socket.gethostname())
+    modules_dir = os.path.join(sys_root, "System32", "WindowsPowerShell", "v1.0", "Modules")
+    existing = env.get("PSModulePath", "")
+    parts = [p for p in existing.split(";") if p]
+    if not any(os.path.normcase(p) == os.path.normcase(modules_dir) for p in parts):
+        parts.insert(0, modules_dir)
+    env["PSModulePath"] = ";".join(parts)
+    return env
+
+
+def _ps(command: str, timeout: int = 300, hyperv: bool = True) -> subprocess.CompletedProcess:
+    full_cmd = command
+    if hyperv:
+        full_cmd = "Import-Module Hyper-V -ErrorAction Stop;\n" + command
     return subprocess.run(
-        ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", command],
+        [_ps_exe(), "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", full_cmd],
         capture_output=True,
         text=True,
         timeout=timeout,
+        env=_ps_env(),
     )
 
 
@@ -167,7 +192,21 @@ if (-not $svc -or $svc.Status -ne 'Running') {{
     Write-Output 'ERROR:HYPERV_MISSING'
     exit 10
 }}
-$vm = Get-VM -Name {_ps_quote(vm_name)} -ErrorAction SilentlyContinue
+try {{
+    $vm = Get-VM -Name {_ps_quote(vm_name)} -ErrorAction Stop
+}} catch {{
+    $msg = $_.Exception.Message
+    if ($msg -match 'permission|authorization|access is denied') {{
+        Write-Output "ERROR:HYPERV_PERMISSION_DENIED: $msg"
+        exit 14
+    }}
+    if ($msg -match 'unable to find a virtual machine|was not found') {{
+        Write-Output "ERROR:VM_MISSING: $msg"
+        exit 11
+    }}
+    Write-Output "ERROR:HYPERV_QUERY_FAILED: $msg"
+    exit 15
+}}
 if (-not $vm) {{
     Write-Output 'ERROR:VM_MISSING'
     exit 11
@@ -187,9 +226,9 @@ Write-Output 'OK'
         print("\nOne-time Hyper-V setup (Windows 11 Pro, Administrator PowerShell):")
         print("  1. Enable-WindowsOptionalFeature -Online -FeatureName Microsoft-Hyper-V -All")
         print("  2. Reboot Windows once")
-        print("  3. bazel run //driver/ducks_vac:setup_test_vm -- --iso <path-to-Win11.iso>")
-        print(f"  4. Inside the VM: bcdedit /set testsigning on && reboot, then:")
-        print(f"     Checkpoint-VM -Name {vm_name} -SnapshotName {checkpoint}")
+        print("  3. bazel run //driver/ducks_vac:setup_test_vm")
+        print("  4. Inside the VM: net user User ducks123; bcdedit /set testsigning on; Restart-Computer")
+        print(f"     On host: Stop-VM -Name {vm_name} -Force; Checkpoint-VM -Name {vm_name} -SnapshotName {checkpoint}")
         return check.returncode
 
     if not guest_pass:
@@ -219,22 +258,28 @@ Write-Output 'OK'
             print(r.stderr, file=sys.stderr)
             return r.returncode
 
-        print("[vm_test] Waiting for PowerShell Direct readiness (up to 120s)...")
-        deadline = time.time() + 120
+        print("[vm_test] Waiting for PowerShell Direct readiness (up to 180s)...", flush=True)
+        deadline = time.time() + 180
         cred_block = (
             f"$sec = ConvertTo-SecureString {_ps_quote(guest_pass)} -AsPlainText -Force; "
             f"$cred = New-Object System.Management.Automation.PSCredential({_ps_quote(guest_user)}, $sec); "
         )
         ready = False
+        attempt = 0
         while time.time() < deadline:
-            probe = _ps(
-                cred_block
-                + f"Invoke-Command -VMName {_ps_quote(vm_name)} -Credential $cred -ScriptBlock {{ 'READY' }} -ErrorAction Stop",
-                timeout=30,
-            )
-            if probe.returncode == 0 and "READY" in probe.stdout:
-                ready = True
-                break
+            attempt += 1
+            try:
+                probe = _ps(
+                    cred_block
+                    + f"Invoke-Command -VMName {_ps_quote(vm_name)} -Credential $cred -ScriptBlock {{ 'READY' }} -ErrorAction Stop",
+                    timeout=20,
+                )
+                if probe.returncode == 0 and "READY" in probe.stdout:
+                    ready = True
+                    print(f"[vm_test] PowerShell Direct ready (attempt {attempt}).", flush=True)
+                    break
+            except subprocess.TimeoutExpired:
+                pass
             time.sleep(3)
         if not ready:
             print("ERROR: Timed out waiting for PowerShell Direct inside VM.", file=sys.stderr)
@@ -251,14 +296,17 @@ try {{
         New-Item -ItemType Directory -Force -Path 'C:\\DucksTest' | Out-Null
     }}
     Copy-Item -Path {_ps_quote(os.path.join(stage_dir, '*'))} -Destination 'C:\\DucksTest\\' -ToSession $sess -Force -Recurse
-    $exitCode = Invoke-Command -Session $sess -ScriptBlock {{
+    $result = Invoke-Command -Session $sess -ScriptBlock {{
         param($scriptName)
         Set-Location 'C:\\DucksTest'
-        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\\DucksTest\\$scriptName"
-        return $LASTEXITCODE
+        $out = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\\DucksTest\\$scriptName" 2>&1 | Out-String
+        return @{{ Output = $out; ExitCode = $LASTEXITCODE }}
     }} -ArgumentList {_ps_quote(args.guest_script)}
-    if ($exitCode -ne 0) {{
-        exit $exitCode
+    if ($result.Output) {{
+        Write-Host $result.Output
+    }}
+    if ($result.ExitCode -ne 0) {{
+        exit $result.ExitCode
     }}
 }} catch {{
     Write-Error $_.Exception.Message

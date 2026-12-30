@@ -41,6 +41,7 @@ extern "C" NTSTATUS DucksVacCreateMiniportTopology(
 
 static NTSTATUS DucksVacRegisterEndpoint(
     _In_ PDEVICE_OBJECT DeviceObject,
+    _In_ PIRP Irp,
     _In_ PRESOURCELIST ResourceList,
     _In_ const DucksVacEndpointDesc* Endpoint)
 {
@@ -71,7 +72,7 @@ static NTSTATUS DucksVacRegisterEndpoint(
 
     status = wavePort->Init(
         DeviceObject,
-        nullptr,
+        Irp,
         waveMiniport,
         nullptr,
         ResourceList);
@@ -103,7 +104,7 @@ static NTSTATUS DucksVacRegisterEndpoint(
 
     status = topoPort->Init(
         DeviceObject,
-        nullptr,
+        Irp,
         topoMiniport,
         nullptr,
         ResourceList);
@@ -168,7 +169,6 @@ extern "C" NTSTATUS DucksVacStartDevice(
     _In_ PRESOURCELIST ResourceList)
 {
     PAGED_CODE();
-    UNREFERENCED_PARAMETER(Irp);
 
     if (!DeviceObject || !ResourceList) {
         return STATUS_INVALID_PARAMETER;
@@ -182,6 +182,7 @@ extern "C" NTSTATUS DucksVacStartDevice(
     for (UINT32 i = 0; i < DucksVacEndpoint_Count; ++i) {
         NTSTATUS status = DucksVacRegisterEndpoint(
             DeviceObject,
+            Irp,
             ResourceList,
             &kDucksVacEndpoints[i]);
         if (!NT_SUCCESS(status)) {

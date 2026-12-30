@@ -21,8 +21,11 @@ function Assert-True([bool]$Condition, [string]$Message) {
 }
 
 Write-Host "=== [1/6] Ensuring Windows audio services are running ==="
-Start-Service AudioEndpointBuilder -ErrorAction SilentlyContinue
-Start-Service Audiosrv -ErrorAction SilentlyContinue
+Set-Service -Name AudioEndpointBuilder -StartupType Automatic
+Set-Service -Name Audiosrv -StartupType Automatic
+Start-Service -Name AudioEndpointBuilder
+Start-Service -Name Audiosrv
+Get-Service AudioEndpointBuilder, Audiosrv | Format-Table Name, Status, StartType -AutoSize | Out-String | Write-Host
 
 Write-Host "=== [2/6] Pre-install status check ==="
 $preRaw = & $Installer --status --inf $Inf
@@ -53,11 +56,96 @@ Assert-True $post.driverInstalled "Driver did not report driverInstalled=true af
 Assert-True ($post.problemCode -eq 0) "Device Manager reported non-zero problem code: $($post.problemCode)"
 
 Write-Host "=== [5/6] Running live WASAPI <-> shared-memory E2E audio probe ==="
-$probeRaw = & $Probe
+Get-PnpDevice | Where-Object { $_.Class -eq 'AudioEndpoint' -or $_.InstanceId -like 'ROOT\MEDIA*' } |
+    Select-Object Status, Class, InstanceId, FriendlyName |
+    Format-Table -AutoSize | Out-String | Write-Host
+
+$listOut = (& $Probe --list-only | Out-String).Trim()
+Write-Host "Endpoints: $listOut"
+
+if ($listOut -notlike '*"state":1*') {
+    Write-Host "--- Diagnostics: no active (state=1) endpoints detected ---"
+    foreach ($flow in @("Render", "Capture")) {
+        $mmPath = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\$flow"
+        if (Test-Path $mmPath) {
+            Get-ChildItem $mmPath -ErrorAction SilentlyContinue | ForEach-Object {
+                $props = Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue
+                $ds = if ($null -ne $props -and $null -ne $props.PSObject.Properties["DeviceState"]) { $props.DeviceState } else { "(none)" }
+                Write-Host "  $flow\$($_.PSChildName) DeviceState=$ds"
+            }
+        }
+    }
+    try {
+        Get-WinEvent -LogName "Microsoft-Windows-Audio/Operational" -MaxEvents 15 -ErrorAction Stop |
+            Select-Object TimeCreated, Id, LevelDisplayName, Message |
+            Format-List | Out-String | Write-Host
+    } catch {
+        Write-Host "(No Audio/Operational events: $($_.Exception.Message))"
+    }
+    try {
+        $since = (Get-Date).AddMinutes(-3)
+        Get-WinEvent -FilterHashtable @{ LogName = 'System'; Level = 1, 2, 3; StartTime = $since } -MaxEvents 20 -ErrorAction Stop |
+            Select-Object TimeCreated, ProviderName, Id, LevelDisplayName, Message |
+            Format-List | Out-String | Write-Host
+    } catch {
+        Write-Host "(No recent System error/warning events: $($_.Exception.Message))"
+    }
+}
+
+$micConsentPaths = @(
+    "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone",
+    "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone\NonPackaged"
+)
+foreach ($p in $micConsentPaths) {
+    if (-not (Test-Path $p)) {
+        New-Item -Path $p -Force | Out-Null
+    }
+    Set-ItemProperty -Path $p -Name "Value" -Value "Allow" -Type String
+}
+
+$probeOutFile = Join-Path $TestDir "probe_out.json"
+if (Test-Path $probeOutFile) {
+    Remove-Item $probeOutFile -Force
+}
+
+$explorerProcs = @(Get-Process explorer -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -gt 0 })
+if ($explorerProcs.Count -gt 0) {
+    $interactiveUser = (Get-CimInstance Win32_ComputerSystem -ErrorAction SilentlyContinue).UserName
+    if ([string]::IsNullOrWhiteSpace($interactiveUser)) {
+        $interactiveUser = "$env:COMPUTERNAME\User"
+    }
+    Write-Host "Running Shared Mode probe in interactive session ($interactiveUser, SessionId=$($explorerProcs[0].SessionId))..."
+    $taskName = "DucksVacE2EProbe"
+    $action = New-ScheduledTaskAction -Execute $Probe -Argument "--output-file $probeOutFile"
+    $principal = New-ScheduledTaskPrincipal -UserId $interactiveUser -LogonType Interactive -RunLevel Highest
+    Register-ScheduledTask -TaskName $taskName -Action $action -Principal $principal -Force | Out-Null
+    Start-ScheduledTask -TaskName $taskName
+
+    $deadline = (Get-Date).AddSeconds(25)
+    do {
+        Start-Sleep -Milliseconds 500
+        $taskState = (Get-ScheduledTask -TaskName $taskName).State
+    } while ($taskState -eq 'Running' -and (Get-Date) -lt $deadline)
+
+    $taskInfo = Get-ScheduledTaskInfo -TaskName $taskName
+    Write-Host "Scheduled task state=$taskState LastTaskResult=$($taskInfo.LastTaskResult)"
+    Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
+
+    Assert-True (Test-Path $probeOutFile) "Interactive probe did not write $probeOutFile."
+    $probeRaw = (Get-Content $probeOutFile -Raw).Trim()
+    $probeExit = [int]$taskInfo.LastTaskResult
+} else {
+    Write-Host "Running headless in Session 0 (Windows 11 silences Shared Mode audiodg.exe in Session 0); using --exclusive against the WaveRT MDL buffer."
+    $probeRaw = (& $Probe --exclusive --output-file $probeOutFile | Out-String).Trim()
+    $probeExit = $LASTEXITCODE
+}
+
 Write-Host $probeRaw
-Assert-True ($LASTEXITCODE -eq 0) "Live audio probe failed."
+Assert-True ($probeExit -eq 0) "Live audio probe failed (exit=$probeExit)."
 $probe = $probeRaw | ConvertFrom-Json
 Assert-True $probe.ok "Audio probe reported ok=false."
+Assert-True (@($probe.endpointsFound).Count -eq 5) "Expected 5 active endpoints, found $(@($probe.endpointsFound).Count)."
+Assert-True (@($probe.missingEndpoints).Count -eq 0) "Missing endpoints: $(@($probe.missingEndpoints) -join ', ')"
 
 Write-Host "=== [6/6] Uninstalling ducks_vac.sys cleanly ==="
 $uninstallRaw = & $Installer --uninstall

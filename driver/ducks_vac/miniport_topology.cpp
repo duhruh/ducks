@@ -108,6 +108,27 @@ NTSTATUS CMiniportTopologyDucksVac::PropertyHandlerJackDescription(
         return STATUS_INVALID_PARAMETER;
     }
 
+    if (PropertyRequest->MajorTarget &&
+        PropertyRequest->Instance && PropertyRequest->InstanceSize >= sizeof(ULONG)) {
+        PMINIPORTTOPOLOGY topo = nullptr;
+        if (NT_SUCCESS(PropertyRequest->MajorTarget->QueryInterface(
+                IID_IMiniportTopology,
+                reinterpret_cast<PVOID*>(&topo))) && topo) {
+            auto* self = static_cast<CMiniportTopologyDucksVac*>(topo);
+            const DucksVacEndpointDesc* endpoint = self->m_Endpoint;
+            topo->Release();
+
+            if (endpoint) {
+                const ULONG pinId = *static_cast<const ULONG*>(PropertyRequest->Instance);
+                const ULONG expectedPinId =
+                    (endpoint->direction == DucksVacDirection_Render) ? 1u : 0u;
+                if (pinId != expectedPinId) {
+                    return STATUS_INVALID_PARAMETER;
+                }
+            }
+        }
+    }
+
     if (PropertyRequest->Verb & KSPROPERTY_TYPE_BASICSUPPORT) {
         if (PropertyRequest->ValueSize == 0) {
             PropertyRequest->ValueSize = sizeof(ULONG);
@@ -203,16 +224,15 @@ VOID CMiniportTopologyDucksVac::InitFilterDescriptor()
     m_Pins[0].KsPinDescriptor.DataRanges = gDucksVacTopoBridgeDataRanges;
     m_Pins[0].KsPinDescriptor.DataFlow = KSPIN_DATAFLOW_IN;
     m_Pins[0].KsPinDescriptor.Communication = KSPIN_COMMUNICATION_NONE;
+    m_Pins[0].AutomationTable = nullptr;
     if (isRender) {
         /* Render Pin 0: internal bridge receiving from WaveRT Pin 1 */
         m_Pins[0].KsPinDescriptor.Category = &KSCATEGORY_AUDIO;
         m_Pins[0].KsPinDescriptor.Name = nullptr;
-        m_Pins[0].AutomationTable = nullptr;
     } else {
         /* Capture Pin 0: external microphone bridge pin */
         m_Pins[0].KsPinDescriptor.Category = endpointCategory;
         m_Pins[0].KsPinDescriptor.Name = endpointName;
-        m_Pins[0].AutomationTable = &m_FilterAutomation;
     }
 
     /* Pin 1 */
@@ -220,25 +240,24 @@ VOID CMiniportTopologyDucksVac::InitFilterDescriptor()
     m_Pins[1].KsPinDescriptor.DataRanges = gDucksVacTopoBridgeDataRanges;
     m_Pins[1].KsPinDescriptor.DataFlow = KSPIN_DATAFLOW_OUT;
     m_Pins[1].KsPinDescriptor.Communication = KSPIN_COMMUNICATION_NONE;
+    m_Pins[1].AutomationTable = nullptr;
     if (isRender) {
         /* Render Pin 1: external speaker bridge pin */
         m_Pins[1].KsPinDescriptor.Category = endpointCategory;
         m_Pins[1].KsPinDescriptor.Name = endpointName;
-        m_Pins[1].AutomationTable = &m_FilterAutomation;
     } else {
         /* Capture Pin 1: internal bridge feeding WaveRT Pin 1 */
         m_Pins[1].KsPinDescriptor.Category = &KSCATEGORY_AUDIO;
         m_Pins[1].KsPinDescriptor.Name = nullptr;
-        m_Pins[1].AutomationTable = nullptr;
     }
 
     /* Root filter descriptor */
     m_FilterDescriptor.Version = 0;
-    m_FilterDescriptor.AutomationTable = nullptr;
+    m_FilterDescriptor.AutomationTable = &m_FilterAutomation;
     m_FilterDescriptor.PinSize = sizeof(PCPIN_DESCRIPTOR);
     m_FilterDescriptor.PinCount = SIZEOF_ARRAY(m_Pins);
     m_FilterDescriptor.Pins = m_Pins;
-    m_FilterDescriptor.NodeSize = 0;
+    m_FilterDescriptor.NodeSize = sizeof(PCNODE_DESCRIPTOR);
     m_FilterDescriptor.NodeCount = 0;
     m_FilterDescriptor.Nodes = nullptr;
     m_FilterDescriptor.ConnectionCount = SIZEOF_ARRAY(gDucksVacTopoConnections);
