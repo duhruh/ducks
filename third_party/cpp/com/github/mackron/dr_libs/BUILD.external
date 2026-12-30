@@ -1,0 +1,12 @@
+load("@rules_cc//cc:defs.bzl", "cc_library")
+
+cc_library(
+    name = "dr_libs",
+    hdrs = [
+        "dr_flac.h",
+        "dr_mp3.h",
+        "dr_wav.h",
+    ],
+    includes = ["."],
+    visibility = ["//visibility:public"],
+)

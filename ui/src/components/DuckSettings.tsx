@@ -25,7 +25,7 @@ import { useMidiLearn } from "../contexts/MidiContext";
 import type { DucksState } from "../reducers/ducks";
 import type { SettingsState } from "../reducers/settings";
 import { selectMidi } from "../store/hooks";
-import type { EngineDefaults } from "../types/ducksApi";
+import type { EngineDefaults, EngineVariant } from "../types/ducksApi";
 
 export interface DuckSettingsProps {
   settings: SettingsState;
@@ -38,6 +38,7 @@ export interface DuckSettingsProps {
   initializeClient: (endpoint: string) => void;
   onSetExe: (exe: string) => void;
   onSetConfigPath: (configPath: string) => void;
+  onSelectEngineVariant?: (variant: EngineVariant) => void;
   onSetAutoStartEngine?: (enabled: boolean) => void;
   onSetLaunchAtStartup?: (enabled: boolean) => void;
   onSetStartMinimized?: (enabled: boolean) => void;
@@ -111,6 +112,7 @@ const DuckSettings = ({
   initializeClient,
   onSetExe,
   onSetConfigPath,
+  onSelectEngineVariant,
   onSetAutoStartEngine,
   onSetLaunchAtStartup,
   onSetStartMinimized,
@@ -131,6 +133,30 @@ const DuckSettings = ({
     onSetExe("");
     onSetConfigPath("");
     updateProcessConfig("", "");
+  };
+
+  const activeEngineVariant: EngineVariant =
+    settings.ducks.exe &&
+    defaults?.engines?.native &&
+    settings.ducks.exe === defaults.engines.native
+      ? "native"
+      : settings.ducks.exe &&
+        defaults?.engines?.juce &&
+        settings.ducks.exe === defaults.engines.juce
+      ? "juce"
+      : settings.ducks.engineVariant ?? defaults?.engines?.activeDefault ?? "juce";
+
+  const handleSelectEngineVariant = (variant: EngineVariant) => {
+    const targetExe = defaults?.engines?.[variant];
+    if (!targetExe) {
+      return;
+    }
+    onSelectEngineVariant?.(variant);
+    onSetExe(targetExe);
+    updateProcessConfig(targetExe, settings.ducks.configPath);
+    if (ducks.isStarted) {
+      onRestart();
+    }
   };
 
   const handleStart = () => {
@@ -413,6 +439,100 @@ const DuckSettings = ({
             </Button>
           </Box>
         </Box>
+
+        {defaults?.engines?.juce && defaults?.engines?.native && (
+          <Box
+            data-testid="engine-variant-switcher"
+            sx={{
+              mb: 2.5,
+              px: 1.5,
+              py: 1.25,
+              borderRadius: "8px",
+              bgcolor: "#102544",
+              border: "1px solid rgba(147, 197, 253, 0.16)",
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 1.5,
+            }}
+          >
+            <Box>
+              <Typography variant="body2" sx={{ fontWeight: 700, color: "#f1f5f9" }}>
+                Engine Backend
+              </Typography>
+              <Typography variant="caption" sx={{ color: "#94a3b8" }}>
+                Switch between the legacy JUCE engine and the native JUCE-free C++ engine in dev mode.
+              </Typography>
+            </Box>
+            <Box
+              role="group"
+              aria-label="Engine Backend"
+              sx={{
+                display: "inline-flex",
+                p: 0.4,
+                borderRadius: "8px",
+                bgcolor: "#071122",
+                border: "1px solid rgba(147, 197, 253, 0.18)",
+                gap: 0.5,
+              }}
+            >
+              <Button
+                size="small"
+                data-testid="engine-variant-juce"
+                aria-pressed={activeEngineVariant === "juce"}
+                onClick={() => handleSelectEngineVariant("juce")}
+                sx={{
+                  px: 1.5,
+                  py: 0.5,
+                  borderRadius: "6px",
+                  textTransform: "none",
+                  fontWeight: 700,
+                  fontSize: "0.78rem",
+                  bgcolor:
+                    activeEngineVariant === "juce" ? "#2979ff" : "transparent",
+                  color: activeEngineVariant === "juce" ? "#f8fafc" : "#94a3b8",
+                  "&:hover": {
+                    bgcolor:
+                      activeEngineVariant === "juce"
+                        ? "#1d4ed8"
+                        : "rgba(148, 163, 184, 0.1)",
+                    color: "#f8fafc",
+                  },
+                }}
+              >
+                JUCE (Legacy)
+              </Button>
+              <Button
+                size="small"
+                data-testid="engine-variant-native"
+                aria-pressed={activeEngineVariant === "native"}
+                onClick={() => handleSelectEngineVariant("native")}
+                sx={{
+                  px: 1.5,
+                  py: 0.5,
+                  borderRadius: "6px",
+                  textTransform: "none",
+                  fontWeight: 700,
+                  fontSize: "0.78rem",
+                  bgcolor:
+                    activeEngineVariant === "native" ? "#ffd43b" : "transparent",
+                  color: activeEngineVariant === "native" ? "#071122" : "#94a3b8",
+                  "&:hover": {
+                    bgcolor:
+                      activeEngineVariant === "native"
+                        ? "#f59e0b"
+                        : "rgba(148, 163, 184, 0.1)",
+                    color:
+                      activeEngineVariant === "native" ? "#071122" : "#f8fafc",
+                  },
+                }}
+              >
+                Native (JUCE-Free)
+              </Button>
+            </Box>
+          </Box>
+        )}
 
         <Box
           sx={{

@@ -24,12 +24,14 @@ node_native_module(
         "NAPI_DISABLE_CPP_EXCEPTIONS",
     ],
     linkopts = select({
+        "@platforms//os:windows": [
+            "-DEFAULTLIB:user32.lib",
+        ],
         "@platforms//os:macos": ["-undefined", "dynamic_lookup"],
         "//conditions:default": [],
     }),
     visibility = ["//visibility:public"],
     deps = [
-        "@libuiohook//:uiohook",
         "@node_addon_api//:node_addon_api",
     ] + select({
         "@platforms//os:windows": [":node_api_lib"],

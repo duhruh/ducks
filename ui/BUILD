@@ -211,6 +211,7 @@ native_js_binary(
     data = UI_DEPS + ELECTRON_DEPS + [
         "//audio:ducks.example.toml",
         "//audio/ducks:main",
+        "//audio/native:main",
         "//backend:ducks.dev.toml",
         "//backend/cmd:main",
         ":launcher",
@@ -228,6 +229,7 @@ native_js_binary(
     env = select({
         "@platforms//os:windows": {
             "AUDIO_BIN": "$(rlocationpath //audio/ducks:main)",
+            "NATIVE_AUDIO_BIN": "$(rlocationpath //audio/native:main)",
             "AUDIO_CONFIG": "$(rlocationpath //audio:ducks.example.toml)",
             "BACKEND_BIN": "$(rlocationpath //backend/cmd:main)",
             "BACKEND_CONFIG": "$(rlocationpath //backend:ducks.dev.toml)",
@@ -235,6 +237,7 @@ native_js_binary(
         },
         "//conditions:default": {
             "AUDIO_BIN": "$(rlocationpath //audio/ducks:main)",
+            "NATIVE_AUDIO_BIN": "$(rlocationpath //audio/native:main)",
             "AUDIO_CONFIG": "$(rlocationpath //audio:ducks.example.toml)",
             "BACKEND_BIN": "$(rlocationpath //backend/cmd:main)",
             "BACKEND_CONFIG": "$(rlocationpath //backend:ducks.dev.toml)",
@@ -243,6 +246,7 @@ native_js_binary(
     no_copy_to_bin = [
         "//audio:ducks.example.toml",
         "//audio/ducks:main",
+        "//audio/native:main",
         "//backend:ducks.dev.toml",
         "//backend/cmd:main",
     ] + select({
