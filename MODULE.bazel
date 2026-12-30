@@ -39,6 +39,8 @@ use_repo(
     "node_api_headers",
     "rnnoise",
     "toml11",
+    "windows_sdk_cpp",
+    "windows_wdk_x64",
 )
 
 # Go dependencies (updated by Backend workstream via go.mod)

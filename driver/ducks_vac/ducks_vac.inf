@@ -1,5 +1,5 @@
 ;
-; ducks_vac.inf — Ducks Virtual Audio Driver (MEDIA class, WaveRT/PortCls)
+; ducks_vac.inf - Ducks Virtual Audio Driver (MEDIA class, WaveRT/PortCls)
 ;
 ; Exposes 5 virtual audio endpoints matching `endpoints.h` and `shared_ring.h`:
 ;   - Ducks Microphone (Capture)

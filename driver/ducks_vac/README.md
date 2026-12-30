@@ -1,6 +1,6 @@
 # Ducks Virtual Audio Driver (`ducks_vac`)
 
-First-party WDM / PortCls WaveRT kernel-mode virtual audio driver for Ducks Studio Mixer.
+First-party WDM / PortCls WaveRT kernel-mode virtual audio driver for Ducks Studio Mixer, built **exclusively with Bazel** (`//driver/ducks_vac/...`).
 
 ## Architecture
 
@@ -31,6 +31,7 @@ Windows Apps / Games / OBS / Discord
 
 ## File Layout
 
+- [`BUILD`](BUILD) & [`driver.bzl`](driver.bzl) — Hermetic Bazel kernel driver rule compiling against `@windows_wdk_x64` and `@windows_sdk_cpp` (fetched directly from NuGet.org via `bazel/extensions.bzl`).
 - [`shared_ring.h`](shared_ring.h) — Binary-compatible 40-byte ring header and lock-free SPSC read/write helpers.
 - [`endpoints.h`](endpoints.h) — Static catalog of all 5 endpoints, GUIDs, names, and shared section paths.
 - [`driver.cpp`](driver.cpp) — `DriverEntry`, `PcInitializeAdapterDriver`, `AddDevice`, PnP/Power dispatch.
@@ -38,28 +39,28 @@ Windows Apps / Games / OBS / Discord
 - [`miniport_wavert.cpp`](miniport_wavert.cpp) — WaveRT miniport and stream (`GetDescription`, `DataRangeIntersection`, QPC drift-locked timer, notification event list, DACL-protected & MDL-pinned shared-memory bridge).
 - [`miniport_topology.cpp`](miniport_topology.cpp) — Minimal pass-through Topology miniport exposing `KSNODETYPE_SPEAKER` / `KSNODETYPE_MICROPHONE` bridge pins and `KSPROPERTY_JACK_DESCRIPTION` (`IsConnected = TRUE`).
 - [`ducks_vac.inf`](ducks_vac.inf) — `MEDIA` class INF installing `Ducks Virtual Audio Driver` on `ROOT\DucksVac`.
-- [`ducks_vac.vcxproj`](ducks_vac.vcxproj) / [`packages.config`](packages.config) / [`Directory.Build.props`](Directory.Build.props) — Portable MSBuild project consuming `Microsoft.Windows.WDK.x64` via NuGet (no standalone WDK MSI required).
 - [`ducks_vac.ddf`](ducks_vac.ddf) — MakeCab directive for Microsoft Partner Center submission.
-- [`build-driver.ps1`](build-driver.ps1) — Auto-restores WDK NuGet packages, builds `ducks_vac.sys`, stamps `DriverVer`, runs `InfVerif` + `Inf2Cat`, optionally test-signs (`-TestSign`) and builds Partner Center `.cab` (`-BuildCab`).
+- [`stamp_inf.py`](stamp_inf.py), [`infverif_test.py`](infverif_test.py), [`build_cat.py`](build_cat.py), [`build_cab.py`](build_cab.py), [`test_sign.py`](test_sign.py) — Bazel helper scripts.
 
-## Building Locally (No Standalone WDK Installer Needed)
+## Building & Validating with Bazel
+
+No standalone WDK installer, MSBuild, or NuGet CLI is required — Bazel fetches and caches the WDK/SDK packages hermetically:
 
 ```powershell
-# Compile Release|x64, validate INF, generate catalog, test-sign (user store only), and build Partner Center .cab
-.\driver\ducks_vac\build-driver.ps1 -Configuration Release -Platform x64 -TestSign -BuildCab
-```
+# Run InfVerif /w validation
+bazel test --test_output=errors //driver/ducks_vac/...
 
-Outputs land in `driver\ducks_vac\out\x64\Release\`:
-- `ducks_vac.sys`
-- `ducks_vac.cat`
-- `ducks_vac.inf` (stamped with current UTC `DriverVer`)
-- `ducks_vac.pdb`
-- `ducks_vac_test.cer` (when `-TestSign` is passed)
-- `ducks_vac_submission.cab` (when `-BuildCab` is passed)
+# Build ducks_vac.sys, ducks_vac.pdb, stamped ducks_vac.inf, ducks_vac.cat, and unsigned ducks_vac_submission.cab
+bazel build //driver/ducks_vac:package
+
+# Optional: self-sign a copy in Cert:\CurrentUser\My for local/VM Test Signing
+# (never touches bcdedit, Secure Boot, or LocalMachine certificate stores)
+bazel run //driver/ducks_vac:test_sign -- --out bazel-bin/driver/ducks_vac/test-signed
+```
 
 ## Local VM / Test-Signing Installation
 
-> **Warning:** Enabling Windows Test Signing requires Secure Boot disabled and causes kernel anti-cheat games (Vanguard, FACEIT, EA AntiCheat) to refuse to launch. Test in a Windows 11 VM or dedicated dev machine.
+> **Warning:** Enabling Windows Test Signing requires Secure Boot disabled and causes kernel anti-cheat games (Vanguard, FACEIT, EA AntiCheat) to refuse to launch. Test in a Windows 11 VM (e.g. Hyper-V with a Checkpoint) or create a System Restore Point first.
 
 ```powershell
 # Administrator PowerShell (once, then reboot)
@@ -69,10 +70,10 @@ bcdedit /set testsigning on
 bazel build //tools/ducks_vac_installer:ducks-vac-installer
 
 # Trust the local test certificate (once)
-.\bazel-bin\tools\ducks_vac_installer\ducks-vac-installer.exe --trust-test-cert .\driver\ducks_vac\out\x64\Release\ducks_vac_test.cer
+.\bazel-bin\tools\ducks_vac_installer\ducks-vac-installer.exe --trust-test-cert .\bazel-bin\driver\ducks_vac\test-signed\ducks_vac_test.cer
 
 # Install ROOT\DucksVac and all 5 endpoints
-.\bazel-bin\tools\ducks_vac_installer\ducks-vac-installer.exe --install .\driver\ducks_vac\out\x64\Release\ducks_vac.inf
+.\bazel-bin\tools\ducks_vac_installer\ducks-vac-installer.exe --install .\bazel-bin\driver\ducks_vac\test-signed\ducks_vac.inf
 
 # Uninstall cleanly
 .\bazel-bin\tools\ducks_vac_installer\ducks-vac-installer.exe --uninstall
@@ -84,7 +85,7 @@ Modern Windows 10/11 machines with Secure Boot enabled only load Microsoft-signe
 
 1. Obtain an **EV Code Signing Certificate** from a Microsoft-trusted CA (DigiCert, Sectigo, SSL.com, etc.). *(Azure Trusted Signing cannot be used for Hardware Dev Center kernel submissions.)*
 2. Enroll your organization in **Microsoft Partner Center (Hardware Dev Center)**.
-3. Download `ducks-vac-partner-center-cab-x64` from the `Ducks Virtual Audio Driver` GitHub Actions workflow (or run `build-driver.ps1 -BuildCab`).
+3. Download `ducks-vac-partner-center-cab-x64` from the `Ducks Virtual Audio Driver` GitHub Actions workflow (or build `bazel build //driver/ducks_vac:partner_center_cab`).
 4. Sign `ducks_vac_submission.cab` with your EV certificate using `signtool.exe`.
 5. Upload the signed `.cab` to Partner Center → Hardware → Driver submissions (Attestation Signing).
-6. Download the Microsoft-signed `ducks_vac.sys` + `ducks_vac.cat` + `ducks_vac.inf`, place them under `driver/ducks_vac/signed/` (or set `DUCKS_VAC_SIGNED_ZIP_URL` in GitHub repo variables), and the release workflow will bundle them into `Ducks-win-Setup.exe` automatically.
+6. Place the returned Microsoft-signed `ducks_vac.sys`, `ducks_vac.cat`, and `ducks_vac.inf` in `driver/ducks_vac/signed/` (or set `DUCKS_VAC_SIGNED_ZIP_URL` in GitHub repo variables) so `Ducks-win-Setup.exe` bundles them automatically.

@@ -29,7 +29,10 @@ function resolveDriverInfPath() {
   }
   const repoRoot = path.resolve(__dirname, "../..");
   candidates.push(
-    path.join(repoRoot, "driver", "ducks_vac", "out", "x64", "Release", "ducks_vac.inf")
+    path.join(repoRoot, "bazel-bin", "driver", "ducks_vac", "test-signed", "ducks_vac.inf")
+  );
+  candidates.push(
+    path.join(repoRoot, "bazel-bin", "driver", "ducks_vac", "staged", "ducks_vac.inf")
   );
   candidates.push(path.join(repoRoot, "driver", "ducks_vac", "signed", "ducks_vac.inf"));
   for (const c of candidates) {

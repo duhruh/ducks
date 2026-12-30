@@ -70,6 +70,26 @@ def _ducks_deps_impl(_ctx):
         ],
     )
 
+    http_archive(
+        name = "windows_wdk_x64",
+        build_file = "@//:third_party/windows_wdk/BUILD.wdk.external",
+        sha256 = "c393d03dfb640b5c92f546b32f6770ef68cd3aaf691956e7d66d8e2c28a1b55e",
+        type = "zip",
+        urls = [
+            "https://api.nuget.org/v3-flatcontainer/microsoft.windows.wdk.x64/10.0.26100.6584/microsoft.windows.wdk.x64.10.0.26100.6584.nupkg",
+        ],
+    )
+
+    http_archive(
+        name = "windows_sdk_cpp",
+        build_file = "@//:third_party/windows_wdk/BUILD.sdk.external",
+        sha256 = "5d31b38205bdd9ac761b4cb39fbbc6b7209b01c11194324afc674d7d119483a0",
+        type = "zip",
+        urls = [
+            "https://api.nuget.org/v3-flatcontainer/microsoft.windows.sdk.cpp/10.0.26100.6584/microsoft.windows.sdk.cpp.10.0.26100.6584.nupkg",
+        ],
+    )
+
 ducks_deps = module_extension(
     implementation = _ducks_deps_impl,
 )

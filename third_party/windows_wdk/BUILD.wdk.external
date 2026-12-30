@@ -1,0 +1,42 @@
+package(default_visibility = ["//visibility:public"])
+
+filegroup(
+    name = "km_headers",
+    srcs = glob([
+        "c/Include/10.0.26100.0/km/**",
+        "c/Include/10.0.26100.0/shared/**",
+    ]),
+)
+
+filegroup(
+    name = "km_libs",
+    srcs = [
+        "c/Lib/10.0.26100.0/km/x64/bufferoverflowfastfailk.lib",
+        "c/Lib/10.0.26100.0/km/x64/hal.lib",
+        "c/Lib/10.0.26100.0/km/x64/ksguid.lib",
+        "c/Lib/10.0.26100.0/km/x64/libcntpr.lib",
+        "c/Lib/10.0.26100.0/km/x64/ntoskrnl.lib",
+        "c/Lib/10.0.26100.0/km/x64/portcls.lib",
+        "c/Lib/10.0.26100.0/km/x64/stdunk.lib",
+    ],
+)
+
+filegroup(
+    name = "infverif",
+    srcs = ["c/Tools/10.0.26100.0/x64/infverif.exe"],
+)
+
+filegroup(
+    name = "infverif_files",
+    srcs = glob(["c/Tools/10.0.26100.0/x64/**"]),
+)
+
+filegroup(
+    name = "inf2cat",
+    srcs = ["c/bin/10.0.26100.0/x86/Inf2Cat.exe"],
+)
+
+filegroup(
+    name = "inf2cat_files",
+    srcs = glob(["c/bin/10.0.26100.0/x86/**"]),
+)
