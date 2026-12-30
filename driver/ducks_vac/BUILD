@@ -164,7 +164,9 @@ cc_binary(
 py_binary(
     name = "setup_test_vm",
     srcs = ["setup_test_vm.py"],
+    data = ["@windows_11_dev_vm//file"],
     legacy_create_init = 0,
+    tags = ["manual"],
     target_compatible_with = WIN_ONLY,
 )
 

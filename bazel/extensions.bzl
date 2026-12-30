@@ -1,4 +1,4 @@
-load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive", "http_file")
 
 def _ducks_deps_impl(_ctx):
     http_archive(
@@ -87,6 +87,16 @@ def _ducks_deps_impl(_ctx):
         type = "zip",
         urls = [
             "https://api.nuget.org/v3-flatcontainer/microsoft.windows.sdk.cpp/10.0.26100.6584/microsoft.windows.sdk.cpp.10.0.26100.6584.nupkg",
+        ],
+    )
+
+    # Lazy download (~21.7 GB): only fetched when explicitly running //driver/ducks_vac:setup_test_vm (tags = ["manual"]).
+    http_file(
+        name = "windows_11_dev_vm",
+        downloaded_file_path = "WinDev2407Eval.HyperV.zip",
+        sha256 = "b546c32894785dbaac07543d913bde9d6598972f76a440d6b5c00b2e73739684",
+        urls = [
+            "https://download.microsoft.com/download/c/2/7/c275218e-b8d9-4adc-9344-ac3ee87349c3/WinDev2407Eval.HyperV.zip",
         ],
     )
 

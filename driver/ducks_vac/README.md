@@ -87,17 +87,20 @@ Ducks includes a reusable Bazel macro (`//bazel:vm_test.bzl`) that restores a cl
 # 1. One-time: enable Hyper-V on Windows 11 Pro (Admin PowerShell, then reboot)
 Enable-WindowsOptionalFeature -Online -FeatureName Microsoft-Hyper-V -All
 
-# 2. One-time: create the isolated VM (Secure Boot OFF on the VM only)
-bazel run //driver/ducks_vac:setup_test_vm -- --iso <path-to-Windows11.iso>
+# 2. One-time: auto-download Microsoft's pre-installed Windows 11 Hyper-V VHDX
+#    (lazy Bazel http_file @windows_11_dev_vm, ~21.7 GB — NEVER fetched by CI or normal builds)
+#    and create the isolated VM with Secure Boot OFF on the VM only:
+bazel run //driver/ducks_vac:setup_test_vm
+#    (Or pass `-- --iso <path-to-Windows11.iso>` to use your own ISO instead.)
 
-# 3. After Windows setup inside the VM: enable testsigning, reboot, and snapshot:
-#    (inside VM) bcdedit /set testsigning on; Restart-Computer
+# 3. Boot VM once, set a guest password & enable testsigning, then snapshot:
+#    (inside VM) net user User ducks123; bcdedit /set testsigning on; Restart-Computer
 #    (on host)   Stop-VM -Name DucksDriverTest -Force; Checkpoint-VM -Name DucksDriverTest -SnapshotName CleanTestSign
 
 # 4. Run the full E2E driver test via Bazel anytime:
 bazel test --test_output=streamed `
-  --test_env=DUCKS_VM_USER=<guest-user> `
-  --test_env=DUCKS_VM_PASS=<guest-password> `
+  --test_env=DUCKS_VM_USER=User `
+  --test_env=DUCKS_VM_PASS=ducks123 `
   //driver/ducks_vac:ducks_vac_vm_e2e_test
 ```
 
