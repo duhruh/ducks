@@ -54,3 +54,11 @@ yarn-error.log*
 
 # Local SQLite dev database
 .ducks-dev.db*
+
+# Ducks Virtual Audio Driver (WDK NuGet packages & build outputs)
+driver/ducks_vac/packages/
+driver/ducks_vac/out/
+driver/ducks_vac/x64/
+driver/ducks_vac/ARM64/
+driver/ducks_vac/obj/
+driver/ducks_vac/.nuget/

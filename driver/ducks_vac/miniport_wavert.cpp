@@ -1,5 +1,5 @@
 /*
- * miniport_wavert.cpp — WaveRT Miniport & Stream implementation kit for the
+ * miniport_wavert.cpp — WaveRT Miniport & Stream implementation for the
  * Ducks Virtual Audio Driver (derived from Microsoft SysVAD architecture).
  *
  * Each of the 5 endpoints instantiates one `CMiniportWaveRTDucksVac` bound
@@ -7,16 +7,20 @@
  *   - Render  (Game, Chat, Media): WaveRT cyclic buffer -> shared ring write
  *   - Capture (Mic, Stream)      : shared ring read -> WaveRT cyclic buffer
  *
- * Required Windows Driver Kit (WDK) headers:
- *   <ntddk.h>, <wdm.h>, <portcls.h>, <ks.h>, <ksmedia.h>, <stdunk.h>
- *
- * NOTE: Floating-point sample conversion runs inside a DPC timer callback.
- *       In kernel mode on x64, guard SSE/FPU usage with KeSaveExtendedProcessorState
- *       or stick to integer/bit-exact memcpy when endpoint format is IEEE Float32
- *       (preferred). This kit copies IEEE Float32 directly to avoid FPU state saves!
+ * Kernel-safety notes:
+ *   - Exclusively negotiates 48 kHz stereo IEEE Float32 so the DPC timer
+ *     performs exact memcpy without touching FPU/SSE registers at
+ *     DISPATCH_LEVEL. Windows Audio Engine handles any per-app conversion.
+ *   - The named shared-memory section is opened with an explicit DACL granting
+ *     interactive/authenticated users read/write/query access so non-elevated
+ *     Ducks (`VirtualDriverBridge`) attaches without Administrator rights.
+ *   - The section view is mapped via ObReferenceObjectByHandle +
+ *     MmMapViewInSystemSpace and pinned into non-paged memory with an MDL
+ *     (MmProbeAndLockPages + MmGetSystemAddressForMdlSafe) so DPC access at
+ *     DISPATCH_LEVEL can never fault on paged memory.
  */
 
-#include <ntddk.h>
+#include <ntifs.h>
 #include <portcls.h>
 #include <ks.h>
 #include <ksmedia.h>
@@ -28,7 +32,7 @@
 #define DUCKS_VAC_WAVERT_TAG 'wVcD'
 
 /* ------------------------------------------------------------------------- */
-/* Advertised Pin Data Ranges (48 kHz Stereo Float32 primary, PCM16 fallback)*/
+/* Advertised Pin Data Ranges (48 kHz Stereo IEEE Float32)                   */
 /* ------------------------------------------------------------------------- */
 
 static KSDATARANGE_AUDIO gDucksVacPinDataRangesFloat[] = {
@@ -50,29 +54,231 @@ static KSDATARANGE_AUDIO gDucksVacPinDataRangesFloat[] = {
     }
 };
 
-static KSDATARANGE_AUDIO gDucksVacPinDataRangesPcm16[] = {
+static PKSDATARANGE gDucksVacHostPinRanges[] = {
+    reinterpret_cast<PKSDATARANGE>(&gDucksVacPinDataRangesFloat[0])
+};
+
+static KSDATARANGE gDucksVacBridgeDataRange = {
+    sizeof(KSDATARANGE),
+    0,
+    0,
+    0,
+    STATICGUIDOF(KSDATAFORMAT_TYPE_AUDIO),
+    STATICGUIDOF(KSDATAFORMAT_SUBTYPE_ANALOG),
+    STATICGUIDOF(KSDATAFORMAT_SPECIFIER_NONE)
+};
+
+static PKSDATARANGE gDucksVacBridgePinRanges[] = {
+    &gDucksVacBridgeDataRange
+};
+
+static GUID gDucksVacRenderCategories[] = {
+    STATICGUIDOF(KSCATEGORY_AUDIO),
+    STATICGUIDOF(KSCATEGORY_RENDER),
+    STATICGUIDOF(KSCATEGORY_REALTIME)
+};
+
+static GUID gDucksVacCaptureCategories[] = {
+    STATICGUIDOF(KSCATEGORY_AUDIO),
+    STATICGUIDOF(KSCATEGORY_CAPTURE),
+    STATICGUIDOF(KSCATEGORY_REALTIME)
+};
+
+/* Render Filter: Pin 0 (Host IN) -> Pin 1 (Bridge OUT to Topo Pin 0) */
+static PCPIN_DESCRIPTOR gDucksVacRenderPins[] = {
     {
+        1, /* MaxGlobalInstanceCount */
+        1, /* MaxFilterInstanceCount */
+        0, /* MinFilterInstanceCount */
+        nullptr,
         {
-            sizeof(KSDATARANGE_AUDIO),
-            0,
-            0,
-            0,
-            STATICGUIDOF(KSDATAFORMAT_TYPE_AUDIO),
-            STATICGUIDOF(KSDATAFORMAT_SUBTYPE_PCM),
-            STATICGUIDOF(KSDATAFORMAT_SPECIFIER_WAVEFORMATEX)
-        },
-        DUCKS_VAC_CHANNELS,
-        16,
-        16,
-        DUCKS_VAC_SAMPLE_RATE,
-        DUCKS_VAC_SAMPLE_RATE
+            0, nullptr,
+            0, nullptr,
+            SIZEOF_ARRAY(gDucksVacHostPinRanges),
+            gDucksVacHostPinRanges,
+            KSPIN_DATAFLOW_IN,
+            KSPIN_COMMUNICATION_SINK,
+            &KSCATEGORY_AUDIO,
+            nullptr,
+            0
+        }
+    },
+    {
+        0,
+        0,
+        0,
+        nullptr,
+        {
+            0, nullptr,
+            0, nullptr,
+            SIZEOF_ARRAY(gDucksVacBridgePinRanges),
+            gDucksVacBridgePinRanges,
+            KSPIN_DATAFLOW_OUT,
+            KSPIN_COMMUNICATION_NONE,
+            &KSCATEGORY_AUDIO,
+            nullptr,
+            0
+        }
     }
 };
 
-static PKSDATARANGE gDucksVacHostPinRanges[] = {
-    reinterpret_cast<PKSDATARANGE>(&gDucksVacPinDataRangesFloat[0]),
-    reinterpret_cast<PKSDATARANGE>(&gDucksVacPinDataRangesPcm16[0])
+static PCCONNECTION_DESCRIPTOR gDucksVacRenderConnections[] = {
+    { PCFILTER_NODE, 0, PCFILTER_NODE, 1 }
 };
+
+static PCFILTER_DESCRIPTOR gDucksVacRenderFilterDescriptor = {
+    0,
+    nullptr,
+    sizeof(PCPIN_DESCRIPTOR),
+    SIZEOF_ARRAY(gDucksVacRenderPins),
+    gDucksVacRenderPins,
+    0,
+    0,
+    nullptr,
+    SIZEOF_ARRAY(gDucksVacRenderConnections),
+    gDucksVacRenderConnections,
+    SIZEOF_ARRAY(gDucksVacRenderCategories),
+    gDucksVacRenderCategories
+};
+
+/* Capture Filter: Pin 1 (Bridge IN from Topo Pin 1) -> Pin 0 (Host OUT) */
+static PCPIN_DESCRIPTOR gDucksVacCapturePins[] = {
+    {
+        1, /* MaxGlobalInstanceCount */
+        1, /* MaxFilterInstanceCount */
+        0, /* MinFilterInstanceCount */
+        nullptr,
+        {
+            0, nullptr,
+            0, nullptr,
+            SIZEOF_ARRAY(gDucksVacHostPinRanges),
+            gDucksVacHostPinRanges,
+            KSPIN_DATAFLOW_OUT,
+            KSPIN_COMMUNICATION_SINK,
+            &KSCATEGORY_AUDIO,
+            nullptr,
+            0
+        }
+    },
+    {
+        0,
+        0,
+        0,
+        nullptr,
+        {
+            0, nullptr,
+            0, nullptr,
+            SIZEOF_ARRAY(gDucksVacBridgePinRanges),
+            gDucksVacBridgePinRanges,
+            KSPIN_DATAFLOW_IN,
+            KSPIN_COMMUNICATION_NONE,
+            &KSCATEGORY_AUDIO,
+            nullptr,
+            0
+        }
+    }
+};
+
+static PCCONNECTION_DESCRIPTOR gDucksVacCaptureConnections[] = {
+    { PCFILTER_NODE, 1, PCFILTER_NODE, 0 }
+};
+
+static PCFILTER_DESCRIPTOR gDucksVacCaptureFilterDescriptor = {
+    0,
+    nullptr,
+    sizeof(PCPIN_DESCRIPTOR),
+    SIZEOF_ARRAY(gDucksVacCapturePins),
+    gDucksVacCapturePins,
+    0,
+    0,
+    nullptr,
+    SIZEOF_ARRAY(gDucksVacCaptureConnections),
+    gDucksVacCaptureConnections,
+    SIZEOF_ARRAY(gDucksVacCaptureCategories),
+    gDucksVacCaptureCategories
+};
+
+/* ------------------------------------------------------------------------- */
+/* Notification Event Entry                                                  */
+/* ------------------------------------------------------------------------- */
+
+struct DucksVacNotificationEntry {
+    LIST_ENTRY ListEntry;
+    PKEVENT Event;
+};
+
+/* ------------------------------------------------------------------------- */
+/* Format Validation Helper                                                  */
+/* ------------------------------------------------------------------------- */
+
+static BOOLEAN IsGuidMatchOrWildcard(_In_ REFGUID Candidate, _In_ REFGUID Expected)
+{
+    return IsEqualGUIDAligned(Candidate, Expected) ||
+           IsEqualGUIDAligned(Candidate, GUID_NULL);
+}
+
+static NTSTATUS BuildUserAccessibleSectionDacl(
+    _Out_ PSECURITY_DESCRIPTOR SecurityDescriptor,
+    _Outptr_ PACL* OutDacl)
+{
+    PAGED_CODE();
+
+    *OutDacl = nullptr;
+    RtlZeroMemory(SecurityDescriptor, sizeof(SECURITY_DESCRIPTOR));
+
+    if (!SeExports) {
+        return STATUS_UNSUCCESSFUL;
+    }
+
+    PSID systemSid = SeExports->SeLocalSystemSid;
+    PSID adminsSid = SeExports->SeAliasAdminsSid;
+    PSID authUsersSid = SeExports->SeAuthenticatedUsersSid;
+    PSID interactiveSid = SeExports->SeInteractiveSid;
+
+    ULONG aclSize = sizeof(ACL)
+        + (4u * (sizeof(ACCESS_ALLOWED_ACE) - sizeof(ULONG)))
+        + RtlLengthSid(systemSid)
+        + RtlLengthSid(adminsSid)
+        + RtlLengthSid(authUsersSid)
+        + RtlLengthSid(interactiveSid);
+
+    auto* dacl = static_cast<PACL>(ExAllocatePool2(POOL_FLAG_PAGED, aclSize, DUCKS_VAC_WAVERT_TAG));
+    if (!dacl) {
+        return STATUS_INSUFFICIENT_RESOURCES;
+    }
+
+    NTSTATUS status = RtlCreateAcl(dacl, aclSize, ACL_REVISION);
+    if (!NT_SUCCESS(status)) {
+        ExFreePoolWithTag(dacl, DUCKS_VAC_WAVERT_TAG);
+        return status;
+    }
+
+    const ACCESS_MASK userAccess = SECTION_MAP_READ | SECTION_MAP_WRITE | SECTION_QUERY;
+    status = RtlAddAccessAllowedAce(dacl, ACL_REVISION, SECTION_ALL_ACCESS, systemSid);
+    if (NT_SUCCESS(status)) {
+        status = RtlAddAccessAllowedAce(dacl, ACL_REVISION, SECTION_ALL_ACCESS, adminsSid);
+    }
+    if (NT_SUCCESS(status)) {
+        status = RtlAddAccessAllowedAce(dacl, ACL_REVISION, userAccess, authUsersSid);
+    }
+    if (NT_SUCCESS(status)) {
+        status = RtlAddAccessAllowedAce(dacl, ACL_REVISION, userAccess, interactiveSid);
+    }
+    if (NT_SUCCESS(status)) {
+        status = RtlCreateSecurityDescriptor(SecurityDescriptor, SECURITY_DESCRIPTOR_REVISION);
+    }
+    if (NT_SUCCESS(status)) {
+        status = RtlSetDaclSecurityDescriptor(SecurityDescriptor, TRUE, dacl, FALSE);
+    }
+
+    if (!NT_SUCCESS(status)) {
+        ExFreePoolWithTag(dacl, DUCKS_VAC_WAVERT_TAG);
+        return status;
+    }
+
+    *OutDacl = dacl;
+    return STATUS_SUCCESS;
+}
 
 /* ------------------------------------------------------------------------- */
 /* Forward Declarations                                                      */
@@ -81,7 +287,7 @@ static PKSDATARANGE gDucksVacHostPinRanges[] = {
 class CMiniportWaveRTDucksVac;
 
 /* ------------------------------------------------------------------------- */
-/* WaveRT Stream (Cyclic Buffer <-> Shared-Memory Ring Bridge)               */
+/* WaveRT Stream (Cyclic Buffer <-> Pinned Shared-Memory Ring Bridge)        */
 /* ------------------------------------------------------------------------- */
 
 class CMiniportWaveRTStreamDucksVac :
@@ -138,6 +344,7 @@ private:
     VOID OnTimerTick();
     NTSTATUS OpenOrCreateSharedRing();
     VOID CloseSharedRing();
+    VOID ClearNotificationEvents();
     VOID PumpFrames(_In_ ULONG FrameCount);
 
     CMiniportWaveRTDucksVac* m_Miniport;
@@ -146,11 +353,10 @@ private:
     BOOLEAN m_Capture;
     KSSTATE m_State;
 
-    /* Format details */
+    /* Format details (strictly 48 kHz, 2 ch, 32-bit IEEE Float) */
     ULONG m_SampleRate;
     ULONG m_Channels;
     ULONG m_BytesPerSample;
-    BOOLEAN m_IsFloat;
 
     /* Cyclic DMA buffer mapped from NonPagedPoolNx */
     PVOID m_DmaBuffer;
@@ -161,20 +367,27 @@ private:
     ULONG m_NotificationIntervalBytes;
     ULONG m_BytesSinceLastNotify;
 
-    /* Virtual hardware position counters */
+    /* Virtual hardware position counters & QPC wall-clock tracking */
     volatile LONG64 m_PlayPositionBytes;
     volatile LONG64 m_WritePositionBytes;
+    LARGE_INTEGER m_QpcFreq;
+    LARGE_INTEGER m_LastQpc;
+    LONGLONG m_QpcRemainderTicks;
 
-    /* Shared-memory ring section mapping */
+    /* Shared-memory ring section mapping (pinned for DISPATCH_LEVEL access) */
     HANDLE m_SectionHandle;
-    DucksVacSharedHeader* m_SharedHeader;
+    PVOID m_SectionObject;
+    PVOID m_MappedSectionBase;
     SIZE_T m_SharedViewSize;
+    PMDL m_SharedMdl;
+    BOOLEAN m_SharedMdlLocked;
+    DucksVacSharedHeader* m_SharedHeader;
 
     /* Timer / DPC driving real-time cyclic buffer progress */
     KTIMER m_Timer;
     KDPC m_Dpc;
     KSPIN_LOCK m_EventLock;
-    PKEVENT m_NotificationEvent;
+    LIST_ENTRY m_NotificationList;
 };
 
 /* ------------------------------------------------------------------------- */
@@ -239,7 +452,6 @@ CMiniportWaveRTStreamDucksVac::CMiniportWaveRTStreamDucksVac(
       m_SampleRate(DUCKS_VAC_SAMPLE_RATE),
       m_Channels(DUCKS_VAC_CHANNELS),
       m_BytesPerSample(sizeof(float)),
-      m_IsFloat(TRUE),
       m_DmaBuffer(nullptr),
       m_DmaMdl(nullptr),
       m_DmaBufferBytes(0),
@@ -249,22 +461,30 @@ CMiniportWaveRTStreamDucksVac::CMiniportWaveRTStreamDucksVac(
       m_BytesSinceLastNotify(0),
       m_PlayPositionBytes(0),
       m_WritePositionBytes(0),
+      m_QpcRemainderTicks(0),
       m_SectionHandle(nullptr),
-      m_SharedHeader(nullptr),
+      m_SectionObject(nullptr),
+      m_MappedSectionBase(nullptr),
       m_SharedViewSize(0),
-      m_NotificationEvent(nullptr)
+      m_SharedMdl(nullptr),
+      m_SharedMdlLocked(FALSE),
+      m_SharedHeader(nullptr)
 {
+    m_QpcFreq.QuadPart = 0;
+    m_LastQpc.QuadPart = 0;
     if (m_Miniport) {
         m_Miniport->AddRef();
     }
     KeInitializeTimerEx(&m_Timer, NotificationTimer);
     KeInitializeDpc(&m_Dpc, TimerDpcThunk, this);
     KeInitializeSpinLock(&m_EventLock);
+    InitializeListHead(&m_NotificationList);
 }
 
 CMiniportWaveRTStreamDucksVac::~CMiniportWaveRTStreamDucksVac()
 {
     SetState(KSSTATE_STOP);
+    ClearNotificationEvents();
     CloseSharedRing();
 
     if (m_DmaBuffer) {
@@ -332,24 +552,25 @@ NTSTATUS CMiniportWaveRTStreamDucksVac::OpenOrCreateSharedRing()
     UNICODE_STRING sectionName;
     RtlInitUnicodeString(&sectionName, m_Endpoint->shmKernelName);
 
+    SECURITY_DESCRIPTOR sd;
+    PACL dacl = nullptr;
+    NTSTATUS status = BuildUserAccessibleSectionDacl(&sd, &dacl);
+    if (!NT_SUCCESS(status)) {
+        return status;
+    }
+
     OBJECT_ATTRIBUTES objAttr;
-    /*
-     * NOTE: For production builds, attach a SECURITY_DESCRIPTOR granting
-     *       SECTION_MAP_READ | SECTION_MAP_WRITE | SECTION_QUERY to the
-     *       interactive user session so non-elevated Ducks (`VirtualDriverBridge`)
-     *       can open `Global\DucksVac_*` without administrator privileges.
-     */
     InitializeObjectAttributes(
         &objAttr,
         &sectionName,
         OBJ_CASE_INSENSITIVE | OBJ_KERNEL_HANDLE,
         nullptr,
-        nullptr);
+        &sd);
 
     LARGE_INTEGER maxSize;
     maxSize.QuadPart = kDucksVacBufferBytes;
 
-    NTSTATUS status = ZwCreateSection(
+    status = ZwCreateSection(
         &m_SectionHandle,
         SECTION_ALL_ACCESS,
         &objAttr,
@@ -361,29 +582,81 @@ NTSTATUS CMiniportWaveRTStreamDucksVac::OpenOrCreateSharedRing()
     BOOLEAN createdNew = NT_SUCCESS(status);
     if (!createdNew) {
         /* If user-mode Ducks created the section first, open it directly. */
+        OBJECT_ATTRIBUTES openAttr;
+        InitializeObjectAttributes(
+            &openAttr,
+            &sectionName,
+            OBJ_CASE_INSENSITIVE | OBJ_KERNEL_HANDLE,
+            nullptr,
+            nullptr);
+
         status = ZwOpenSection(
             &m_SectionHandle,
             SECTION_MAP_READ | SECTION_MAP_WRITE | SECTION_QUERY,
-            &objAttr);
-        if (!NT_SUCCESS(status)) {
-            return status;
-        }
+            &openAttr);
     }
 
-    PVOID baseAddr = nullptr;
-    SIZE_T viewSize = kDucksVacBufferBytes;
-    status = ZwMapViewInSystemSpace(
-        m_SectionHandle,
-        &baseAddr,
-        &viewSize);
+    if (dacl) {
+        ExFreePoolWithTag(dacl, DUCKS_VAC_WAVERT_TAG);
+        dacl = nullptr;
+    }
+
     if (!NT_SUCCESS(status)) {
-        ZwClose(m_SectionHandle);
-        m_SectionHandle = nullptr;
         return status;
     }
 
-    m_SharedHeader = static_cast<DucksVacSharedHeader*>(baseAddr);
+    status = ObReferenceObjectByHandle(
+        m_SectionHandle,
+        SECTION_MAP_READ | SECTION_MAP_WRITE,
+        nullptr,
+        KernelMode,
+        &m_SectionObject,
+        nullptr);
+    if (!NT_SUCCESS(status)) {
+        CloseSharedRing();
+        return status;
+    }
+
+    SIZE_T viewSize = kDucksVacBufferBytes;
+    status = MmMapViewInSystemSpace(
+        m_SectionObject,
+        &m_MappedSectionBase,
+        &viewSize);
+    if (!NT_SUCCESS(status)) {
+        CloseSharedRing();
+        return status;
+    }
     m_SharedViewSize = viewSize;
+
+    /* Pin section pages into non-paged memory so DISPATCH_LEVEL DPC access never faults. */
+    m_SharedMdl = IoAllocateMdl(
+        m_MappedSectionBase,
+        kDucksVacBufferBytes,
+        FALSE,
+        FALSE,
+        nullptr);
+    if (!m_SharedMdl) {
+        CloseSharedRing();
+        return STATUS_INSUFFICIENT_RESOURCES;
+    }
+
+    __try {
+        MmProbeAndLockPages(m_SharedMdl, KernelMode, IoModifyAccess);
+        m_SharedMdlLocked = TRUE;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        status = GetExceptionCode();
+        CloseSharedRing();
+        return status;
+    }
+
+    m_SharedHeader = static_cast<DucksVacSharedHeader*>(
+        MmGetSystemAddressForMdlSafe(
+            m_SharedMdl,
+            NormalPagePriority | MdlMappingNoExecute));
+    if (!m_SharedHeader) {
+        CloseSharedRing();
+        return STATUS_INSUFFICIENT_RESOURCES;
+    }
 
     if (createdNew || !DucksVacIsHeaderValid(m_SharedHeader)) {
         RtlZeroMemory(m_SharedHeader, kDucksVacBufferBytes);
@@ -395,14 +668,51 @@ NTSTATUS CMiniportWaveRTStreamDucksVac::OpenOrCreateSharedRing()
 
 VOID CMiniportWaveRTStreamDucksVac::CloseSharedRing()
 {
-    if (m_SharedHeader) {
-        ZwUnmapViewInSystemSpace(m_SharedHeader);
-        m_SharedHeader = nullptr;
+    m_SharedHeader = nullptr;
+
+    if (m_SharedMdl) {
+        if (m_SharedMdlLocked) {
+            MmUnlockPages(m_SharedMdl);
+            m_SharedMdlLocked = FALSE;
+        }
+        IoFreeMdl(m_SharedMdl);
+        m_SharedMdl = nullptr;
+    }
+
+    if (m_MappedSectionBase) {
+        MmUnmapViewInSystemSpace(m_MappedSectionBase);
+        m_MappedSectionBase = nullptr;
         m_SharedViewSize = 0;
     }
+
+    if (m_SectionObject) {
+        ObDereferenceObject(m_SectionObject);
+        m_SectionObject = nullptr;
+    }
+
     if (m_SectionHandle) {
         ZwClose(m_SectionHandle);
         m_SectionHandle = nullptr;
+    }
+}
+
+VOID CMiniportWaveRTStreamDucksVac::ClearNotificationEvents()
+{
+    KIRQL oldIrql;
+    LIST_ENTRY toFree;
+    InitializeListHead(&toFree);
+
+    KeAcquireSpinLock(&m_EventLock, &oldIrql);
+    while (!IsListEmpty(&m_NotificationList)) {
+        PLIST_ENTRY entry = RemoveHeadList(&m_NotificationList);
+        InsertTailList(&toFree, entry);
+    }
+    KeReleaseSpinLock(&m_EventLock, oldIrql);
+
+    while (!IsListEmpty(&toFree)) {
+        PLIST_ENTRY entry = RemoveHeadList(&toFree);
+        auto* notif = CONTAINING_RECORD(entry, DucksVacNotificationEntry, ListEntry);
+        ExFreePoolWithTag(notif, DUCKS_VAC_WAVERT_TAG);
     }
 }
 
@@ -421,20 +731,29 @@ STDMETHODIMP_(NTSTATUS) CMiniportWaveRTStreamDucksVac::SetFormat(_In_ PKSDATAFOR
         return STATUS_NOT_SUPPORTED;
     }
 
-    if (IsEqualGUIDAligned(DataFormat->SubFormat, KSDATAFORMAT_SUBTYPE_IEEE_FLOAT) &&
-        wfx->wBitsPerSample == 32) {
-        m_IsFloat = TRUE;
-        m_BytesPerSample = 4;
-    } else if (IsEqualGUIDAligned(DataFormat->SubFormat, KSDATAFORMAT_SUBTYPE_PCM) &&
-               wfx->wBitsPerSample == 16) {
-        m_IsFloat = FALSE;
-        m_BytesPerSample = 2;
-    } else {
+    BOOLEAN isFloat32 = FALSE;
+    if (wfx->wFormatTag == WAVE_FORMAT_IEEE_FLOAT && wfx->wBitsPerSample == 32) {
+        isFloat32 = TRUE;
+    } else if (wfx->wFormatTag == WAVE_FORMAT_EXTENSIBLE &&
+               DataFormat->FormatSize >= sizeof(KSDATAFORMAT_WAVEFORMATEXTENSIBLE) &&
+               wfx->cbSize >= (sizeof(WAVEFORMATEXTENSIBLE) - sizeof(WAVEFORMATEX))) {
+        const auto* wfxe = reinterpret_cast<const WAVEFORMATEXTENSIBLE*>(wfx);
+        if (IsEqualGUIDAligned(wfxe->SubFormat, KSDATAFORMAT_SUBTYPE_IEEE_FLOAT) &&
+            wfx->wBitsPerSample == 32) {
+            isFloat32 = TRUE;
+        }
+    } else if (IsEqualGUIDAligned(DataFormat->SubFormat, KSDATAFORMAT_SUBTYPE_IEEE_FLOAT) &&
+               wfx->wBitsPerSample == 32) {
+        isFloat32 = TRUE;
+    }
+
+    if (!isFloat32) {
         return STATUS_NOT_SUPPORTED;
     }
 
     m_SampleRate = wfx->nSamplesPerSec;
     m_Channels = wfx->nChannels;
+    m_BytesPerSample = sizeof(float);
     return STATUS_SUCCESS;
 }
 
@@ -481,6 +800,7 @@ STDMETHODIMP_(NTSTATUS) CMiniportWaveRTStreamDucksVac::AllocateBufferWithNotific
     if (!m_DmaBuffer) {
         return STATUS_INSUFFICIENT_RESOURCES;
     }
+    RtlZeroMemory(m_DmaBuffer, alignedSize);
 
     m_DmaMdl = IoAllocateMdl(m_DmaBuffer, alignedSize, FALSE, FALSE, nullptr);
     if (!m_DmaMdl) {
@@ -524,9 +844,20 @@ STDMETHODIMP_(VOID) CMiniportWaveRTStreamDucksVac::FreeBufferWithNotification(
 STDMETHODIMP_(NTSTATUS) CMiniportWaveRTStreamDucksVac::RegisterNotificationEvent(
     _In_ PKEVENT NotificationEvent)
 {
+    if (!NotificationEvent) {
+        return STATUS_INVALID_PARAMETER;
+    }
+
+    auto* notif = static_cast<DucksVacNotificationEntry*>(
+        ExAllocatePool2(POOL_FLAG_NON_PAGED, sizeof(DucksVacNotificationEntry), DUCKS_VAC_WAVERT_TAG));
+    if (!notif) {
+        return STATUS_INSUFFICIENT_RESOURCES;
+    }
+    notif->Event = NotificationEvent;
+
     KIRQL oldIrql;
     KeAcquireSpinLock(&m_EventLock, &oldIrql);
-    m_NotificationEvent = NotificationEvent;
+    InsertTailList(&m_NotificationList, &notif->ListEntry);
     KeReleaseSpinLock(&m_EventLock, oldIrql);
     return STATUS_SUCCESS;
 }
@@ -534,12 +865,27 @@ STDMETHODIMP_(NTSTATUS) CMiniportWaveRTStreamDucksVac::RegisterNotificationEvent
 STDMETHODIMP_(NTSTATUS) CMiniportWaveRTStreamDucksVac::UnregisterNotificationEvent(
     _In_ PKEVENT NotificationEvent)
 {
+    DucksVacNotificationEntry* found = nullptr;
+
     KIRQL oldIrql;
     KeAcquireSpinLock(&m_EventLock, &oldIrql);
-    if (m_NotificationEvent == NotificationEvent) {
-        m_NotificationEvent = nullptr;
+    for (PLIST_ENTRY entry = m_NotificationList.Flink;
+         entry != &m_NotificationList;
+         entry = entry->Flink) {
+        auto* notif = CONTAINING_RECORD(entry, DucksVacNotificationEntry, ListEntry);
+        if (notif->Event == NotificationEvent) {
+            RemoveEntryList(entry);
+            found = notif;
+            break;
+        }
     }
     KeReleaseSpinLock(&m_EventLock, oldIrql);
+
+    if (!found) {
+        return STATUS_NOT_FOUND;
+    }
+
+    ExFreePoolWithTag(found, DUCKS_VAC_WAVERT_TAG);
     return STATUS_SUCCESS;
 }
 
@@ -555,7 +901,7 @@ STDMETHODIMP_(NTSTATUS) CMiniportWaveRTStreamDucksVac::GetPositionRegister(
     _Out_ PKSRTAUDIO_HWREGISTER Register)
 {
     UNREFERENCED_PARAMETER(Register);
-    return STATUS_NOT_SUPPORTED; /* Use GetPosition() polling / notifications */
+    return STATUS_NOT_SUPPORTED;
 }
 
 STDMETHODIMP_(NTSTATUS) CMiniportWaveRTStreamDucksVac::GetClockRegister(
@@ -572,6 +918,9 @@ STDMETHODIMP_(NTSTATUS) CMiniportWaveRTStreamDucksVac::SetState(_In_ KSSTATE Sta
     }
 
     if (State == KSSTATE_RUN) {
+        m_LastQpc = KeQueryPerformanceCounter(&m_QpcFreq);
+        m_QpcRemainderTicks = 0;
+
         const ULONG periodMs = m_Endpoint ? m_Endpoint->notificationPeriodMs : 10u;
         LARGE_INTEGER dueTime;
         dueTime.QuadPart = -10000LL * static_cast<LONGLONG>(periodMs);
@@ -581,6 +930,7 @@ STDMETHODIMP_(NTSTATUS) CMiniportWaveRTStreamDucksVac::SetState(_In_ KSSTATE Sta
         if (State == KSSTATE_STOP) {
             m_DmaCursorBytes = 0;
             m_BytesSinceLastNotify = 0;
+            m_QpcRemainderTicks = 0;
             InterlockedExchange64(&m_PlayPositionBytes, 0);
             InterlockedExchange64(&m_WritePositionBytes, 0);
         }
@@ -626,16 +976,43 @@ VOID CMiniportWaveRTStreamDucksVac::OnTimerTick()
         return;
     }
 
-    const ULONG periodMs = m_Endpoint ? m_Endpoint->notificationPeriodMs : 10u;
-    const ULONG framesPerTick = (m_SampleRate * periodMs) / 1000u;
-    PumpFrames(framesPerTick);
+    const ULONG frameBytes = m_Channels * m_BytesPerSample;
+    ULONG framesToPump = 0;
+
+    if (m_QpcFreq.QuadPart > 0) {
+        LARGE_INTEGER now = KeQueryPerformanceCounter(nullptr);
+        LONGLONG deltaTicks = (now.QuadPart - m_LastQpc.QuadPart) + m_QpcRemainderTicks;
+        m_LastQpc = now;
+
+        if (deltaTicks > 0) {
+            LONGLONG num = deltaTicks * static_cast<LONGLONG>(m_SampleRate);
+            LONGLONG elapsedFrames = num / m_QpcFreq.QuadPart;
+            if (elapsedFrames > 0) {
+                LONGLONG consumedTicks = (elapsedFrames * m_QpcFreq.QuadPart) / static_cast<LONGLONG>(m_SampleRate);
+                m_QpcRemainderTicks = deltaTicks - consumedTicks;
+                const ULONG maxFrames = m_DmaBufferBytes / frameBytes;
+                framesToPump = (elapsedFrames > static_cast<LONGLONG>(maxFrames))
+                    ? maxFrames
+                    : static_cast<ULONG>(elapsedFrames);
+            } else {
+                m_QpcRemainderTicks = deltaTicks;
+            }
+        }
+    } else {
+        const ULONG periodMs = m_Endpoint ? m_Endpoint->notificationPeriodMs : 10u;
+        framesToPump = (m_SampleRate * periodMs) / 1000u;
+    }
+
+    if (framesToPump > 0) {
+        PumpFrames(framesToPump);
+    }
 }
 
 VOID CMiniportWaveRTStreamDucksVac::PumpFrames(_In_ ULONG FrameCount)
 {
     const ULONG frameBytes = m_Channels * m_BytesPerSample;
     const ULONG chunkBytes = FrameCount * frameBytes;
-    if (frameBytes == 0 || chunkBytes == 0) {
+    if (frameBytes == 0 || chunkBytes == 0 || !m_DmaBuffer || m_DmaBufferBytes == 0) {
         return;
     }
 
@@ -656,7 +1033,7 @@ VOID CMiniportWaveRTStreamDucksVac::PumpFrames(_In_ ULONG FrameCount)
         const ULONG sliceBytes = sliceFrames * frameBytes;
         auto* dmaPtr = static_cast<UCHAR*>(m_DmaBuffer) + offset;
 
-        if (m_SharedHeader && m_IsFloat) {
+        if (m_SharedHeader) {
             if (m_Capture) {
                 /* Capture (Mic / Stream): read from Ducks user-mode ring -> DMA */
                 DucksVacRingReadFrames(
@@ -670,8 +1047,7 @@ VOID CMiniportWaveRTStreamDucksVac::PumpFrames(_In_ ULONG FrameCount)
                     reinterpret_cast<const float*>(dmaPtr),
                     sliceFrames);
             }
-        } else if (m_Capture && !m_IsFloat) {
-            /* PCM16 conversion stub: zero-fill when float conversion is skipped at DISPATCH_LEVEL. */
+        } else if (m_Capture) {
             RtlZeroMemory(dmaPtr, sliceBytes);
         }
 
@@ -690,8 +1066,13 @@ VOID CMiniportWaveRTStreamDucksVac::PumpFrames(_In_ ULONG FrameCount)
 
         KIRQL oldIrql;
         KeAcquireSpinLock(&m_EventLock, &oldIrql);
-        if (m_NotificationEvent) {
-            KeSetEvent(m_NotificationEvent, IO_SOUND_INCREMENT, FALSE);
+        for (PLIST_ENTRY entry = m_NotificationList.Flink;
+             entry != &m_NotificationList;
+             entry = entry->Flink) {
+            auto* notif = CONTAINING_RECORD(entry, DucksVacNotificationEntry, ListEntry);
+            if (notif->Event) {
+                KeSetEvent(notif->Event, IO_SOUND_INCREMENT, FALSE);
+            }
         }
         KeReleaseSpinLock(&m_EventLock, oldIrql);
     }
@@ -762,14 +1143,15 @@ STDMETHODIMP_(NTSTATUS) CMiniportWaveRTDucksVac::GetDescription(
     _Out_ PPCFILTER_DESCRIPTOR* Description)
 {
     PAGED_CODE();
-    /*
-     * Provide a SysVAD-style static PCFILTER_DESCRIPTOR exposing:
-     *   - Pin 0: Host streaming pin (KSPIN_DATAFLOW_IN for Render, OUT for Capture)
-     *   - Pin 1: Bridge pin connected to the paired Topology subdevice
-     * using gDucksVacHostPinRanges.
-     */
-    UNREFERENCED_PARAMETER(Description);
-    return STATUS_NOT_IMPLEMENTED;
+
+    if (!Description || !m_Endpoint) {
+        return STATUS_INVALID_PARAMETER;
+    }
+
+    *Description = (m_Endpoint->direction == DucksVacDirection_Render)
+        ? &gDucksVacRenderFilterDescriptor
+        : &gDucksVacCaptureFilterDescriptor;
+    return STATUS_SUCCESS;
 }
 
 STDMETHODIMP_(NTSTATUS) CMiniportWaveRTDucksVac::DataRangeIntersection(
@@ -781,13 +1163,59 @@ STDMETHODIMP_(NTSTATUS) CMiniportWaveRTDucksVac::DataRangeIntersection(
     _Out_ ULONG* ResultantFormatLength)
 {
     PAGED_CODE();
-    UNREFERENCED_PARAMETER(PinId);
-    UNREFERENCED_PARAMETER(DataRange);
     UNREFERENCED_PARAMETER(MatchingDataRange);
-    UNREFERENCED_PARAMETER(OutputBufferLength);
-    UNREFERENCED_PARAMETER(ResultantFormat);
-    UNREFERENCED_PARAMETER(ResultantFormatLength);
-    return STATUS_NO_MATCH;
+
+    if (PinId != 0 || !DataRange || !ResultantFormatLength) {
+        return STATUS_NO_MATCH;
+    }
+
+    if (!IsGuidMatchOrWildcard(DataRange->MajorFormat, KSDATAFORMAT_TYPE_AUDIO) ||
+        !IsGuidMatchOrWildcard(DataRange->SubFormat, KSDATAFORMAT_SUBTYPE_IEEE_FLOAT)) {
+        return STATUS_NO_MATCH;
+    }
+
+    if (DataRange->FormatSize >= sizeof(KSDATARANGE_AUDIO)) {
+        const auto* audioRange = reinterpret_cast<const KSDATARANGE_AUDIO*>(DataRange);
+        if (audioRange->MaximumChannels < DUCKS_VAC_CHANNELS ||
+            audioRange->MinimumBitsPerSample > 32 ||
+            audioRange->MaximumBitsPerSample < 32 ||
+            audioRange->MinimumSampleFrequency > DUCKS_VAC_SAMPLE_RATE ||
+            audioRange->MaximumSampleFrequency < DUCKS_VAC_SAMPLE_RATE) {
+            return STATUS_NO_MATCH;
+        }
+    }
+
+    const ULONG requiredSize = sizeof(KSDATAFORMAT_WAVEFORMATEXTENSIBLE);
+    *ResultantFormatLength = requiredSize;
+    if (OutputBufferLength == 0) {
+        return STATUS_BUFFER_OVERFLOW;
+    }
+    if (OutputBufferLength < requiredSize || !ResultantFormat) {
+        return STATUS_BUFFER_TOO_SMALL;
+    }
+
+    auto* out = static_cast<PKSDATAFORMAT_WAVEFORMATEXTENSIBLE>(ResultantFormat);
+    RtlZeroMemory(out, requiredSize);
+
+    out->DataFormat.FormatSize = requiredSize;
+    out->DataFormat.SampleSize = DUCKS_VAC_CHANNELS * sizeof(float);
+    out->DataFormat.MajorFormat = KSDATAFORMAT_TYPE_AUDIO;
+    out->DataFormat.SubFormat = KSDATAFORMAT_SUBTYPE_IEEE_FLOAT;
+    out->DataFormat.Specifier = KSDATAFORMAT_SPECIFIER_WAVEFORMATEX;
+
+    WAVEFORMATEXTENSIBLE* wfxe = &out->WaveFormatExt;
+    wfxe->Format.wFormatTag = WAVE_FORMAT_EXTENSIBLE;
+    wfxe->Format.nChannels = static_cast<WORD>(DUCKS_VAC_CHANNELS);
+    wfxe->Format.nSamplesPerSec = DUCKS_VAC_SAMPLE_RATE;
+    wfxe->Format.wBitsPerSample = 32;
+    wfxe->Format.nBlockAlign = static_cast<WORD>(DUCKS_VAC_CHANNELS * sizeof(float));
+    wfxe->Format.nAvgBytesPerSec = DUCKS_VAC_SAMPLE_RATE * wfxe->Format.nBlockAlign;
+    wfxe->Format.cbSize = sizeof(WAVEFORMATEXTENSIBLE) - sizeof(WAVEFORMATEX);
+    wfxe->Samples.wValidBitsPerSample = 32;
+    wfxe->dwChannelMask = KSAUDIO_SPEAKER_STEREO;
+    wfxe->SubFormat = KSDATAFORMAT_SUBTYPE_IEEE_FLOAT;
+
+    return STATUS_SUCCESS;
 }
 
 STDMETHODIMP_(NTSTATUS) CMiniportWaveRTDucksVac::NewStream(
@@ -842,7 +1270,7 @@ STDMETHODIMP_(NTSTATUS) CMiniportWaveRTDucksVac::GetDeviceDescription(
 }
 
 /* ------------------------------------------------------------------------- */
-/* Factory Functions Called by adapter.cpp                                   */
+/* Factory Function Called by adapter.cpp                                    */
 /* ------------------------------------------------------------------------- */
 
 extern "C" NTSTATUS DucksVacCreateMiniportWaveRT(
@@ -866,23 +1294,4 @@ extern "C" NTSTATUS DucksVacCreateMiniportWaveRT(
     miniport->AddRef();
     *Unknown = static_cast<PUNKNOWN>(static_cast<PMINIPORTWAVERT>(miniport));
     return STATUS_SUCCESS;
-}
-
-extern "C" NTSTATUS DucksVacCreateMiniportTopologyPlaceholder(
-    _Out_ PUNKNOWN* Unknown,
-    _In_  const DucksVacEndpointDesc* Endpoint,
-    _In_  POOL_TYPE PoolType)
-{
-    PAGED_CODE();
-    UNREFERENCED_PARAMETER(Endpoint);
-    UNREFERENCED_PARAMETER(PoolType);
-
-    /*
-     * Placeholder hook for the paired SysVAD-style IMiniportTopology object.
-     * Instantiate your CMiniportTopologyDucksVac here once built under WDK.
-     */
-    if (Unknown) {
-        *Unknown = nullptr;
-    }
-    return STATUS_NOT_IMPLEMENTED;
 }

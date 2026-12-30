@@ -1,19 +1,26 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    Builds, catalogs, test-signs, and prints install steps for the Ducks Virtual Audio Driver.
+    Builds, validates, catalogs, optionally test-signs, and packages the Ducks
+    Virtual Audio Driver (`ducks_vac.sys`) using portable WDK NuGet packages.
 
 .DESCRIPTION
-    Checks for Windows Driver Kit (WDK) + Visual Studio MSBuild, optionally builds
-    a WDK .vcxproj project, generates a catalog via inf2cat.exe, creates a local
-    self-signed code signing certificate (for Windows Test Signing mode), signs
-    ducks_vac.sys / ducks_vac.cat with signtool.exe, and prints pnputil install
-    commands.
+    1. Restores Microsoft.Windows.WDK.x64 + Microsoft.Windows.SDK.CPP(.x64) via
+       NuGet (auto-bootstrapping nuget.exe under driver\ducks_vac\.nuget\ if not
+       already installed).
+    2. Compiles driver\ducks_vac\ducks_vac.vcxproj via VS MSBuild with /W4 /WX.
+    3. Stamps current UTC DriverVer into the staged ducks_vac.inf.
+    4. Runs InfVerif.exe (when present in the WDK package) and Inf2Cat.exe.
+    5. With -TestSign: creates/reuses a local user-store self-signed certificate
+       and signs ducks_vac.sys + ducks_vac.cat WITHOUT touching machine cert
+       stores or bcdedit.
+    6. With -BuildCab: generates ducks_vac_submission.cab for Microsoft Partner
+       Center Hardware Dev Center Attestation Signing.
 
 .NOTES
-    Do not run this driver in production with a self-signed cert. Public releases
-    require an EV Code Signing Certificate and Microsoft Partner Center attestation
-    signing. See README.md for details.
+    Never ship a self-signed kernel driver to end users. Public Windows 10/11
+    releases with Secure Boot enabled require Microsoft Partner Center
+    attestation signing (using an EV Code Signing Certificate).
 #>
 
 [CmdletBinding()]
@@ -21,12 +28,16 @@ param(
     [ValidateSet("Debug", "Release")]
     [string]$Configuration = "Release",
 
-    [ValidateSet("x64", "ARM64")]
+    [ValidateSet("x64")]
     [string]$Platform = "x64",
 
     [string]$ProjectPath = "",
 
     [string]$CertSubject = "CN=Ducks Audio Test Driver Signing",
+
+    [switch]$TestSign,
+
+    [switch]$BuildCab,
 
     [switch]$SkipSign,
 
@@ -39,36 +50,30 @@ $ErrorActionPreference = "Stop"
 $DriverDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $OutDir = Join-Path $DriverDir "out\$Platform\$Configuration"
 $InfPath = Join-Path $DriverDir "ducks_vac.inf"
+$DdfPath = Join-Path $DriverDir "ducks_vac.ddf"
+$PackagesConfig = Join-Path $DriverDir "packages.config"
+$PackagesDir = Join-Path $DriverDir "packages"
+$LocalNugetDir = Join-Path $DriverDir ".nuget"
+$KitVersion = "10.0.26100.6584"
+$KitPlatVersion = "10.0.26100.0"
 
-function Find-WdkRoot {
-    $kitsRoot = Join-Path ${env:ProgramFiles(x86)} "Windows Kits\10"
-    if (-not (Test-Path $kitsRoot)) {
-        return $null
-    }
-
-    $includeRoot = Join-Path $kitsRoot "Include"
-    if (-not (Test-Path $includeRoot)) {
-        return $null
-    }
-
-    $versions = Get-ChildItem -Path $includeRoot -Directory |
-        Sort-Object Name -Descending
-    foreach ($ver in $versions) {
-        $portcls = Join-Path $ver.FullName "km\portcls.h"
-        if (Test-Path $portcls) {
-            return @{
-                KitsRoot = $kitsRoot
-                Version  = $ver.Name
-                BinRoot  = Join-Path $kitsRoot "bin\$($ver.Name)\x64"
-            }
-        }
-    }
-    return $null
+if ([string]::IsNullOrWhiteSpace($ProjectPath)) {
+    $ProjectPath = Join-Path $DriverDir "ducks_vac.vcxproj"
 }
 
 function Find-MSBuild {
     $cmd = Get-Command msbuild.exe -ErrorAction SilentlyContinue
     if ($cmd) { return $cmd.Source }
+
+    $candidates = @(
+        "C:\Program Files\Microsoft Visual Studio\18\Community\MSBuild\Current\Bin\MSBuild.exe",
+        "C:\Program Files\Microsoft Visual Studio\18\Professional\MSBuild\Current\Bin\MSBuild.exe",
+        "C:\Program Files\Microsoft Visual Studio\18\Enterprise\MSBuild\Current\Bin\MSBuild.exe",
+        "C:\Program Files\Microsoft Visual Studio\18\BuildTools\MSBuild\Current\Bin\MSBuild.exe"
+    )
+    foreach ($c in $candidates) {
+        if (Test-Path $c) { return $c }
+    }
 
     $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
     if (Test-Path $vswhere) {
@@ -81,15 +86,66 @@ function Find-MSBuild {
     return $null
 }
 
-function Find-KitTool([hashtable]$Wdk, [string]$ToolName) {
-    $candidate = Join-Path $Wdk.BinRoot $ToolName
-    if (Test-Path $candidate) { return $candidate }
+function Ensure-NuGet {
+    $cmd = Get-Command nuget.exe -ErrorAction SilentlyContinue
+    if ($cmd) { return $cmd.Source }
 
-    $selfSign = Join-Path $Wdk.KitsRoot "bin\x64\$ToolName"
-    if (Test-Path $selfSign) { return $selfSign }
+    $localNuget = Join-Path $LocalNugetDir "nuget.exe"
+    if (Test-Path $localNuget) { return $localNuget }
 
-    $inf2catAlt = Join-Path $Wdk.KitsRoot "bin\x86\$ToolName"
-    if (Test-Path $inf2catAlt) { return $inf2catAlt }
+    Write-Host "[NuGet] Downloading nuget.exe to $localNuget..." -ForegroundColor Cyan
+    New-Item -ItemType Directory -Force -Path $LocalNugetDir | Out-Null
+    Invoke-WebRequest -Uri "https://dist.nuget.org/win-x86-commandline/latest/nuget.exe" -OutFile $localNuget -UseBasicParsing
+    return $localNuget
+}
+
+function Restore-WdkNuGet {
+    $portclsHeader = Join-Path $PackagesDir "Microsoft.Windows.WDK.x64.$KitVersion\c\Include\$KitPlatVersion\km\portcls.h"
+    $portclsLib = Join-Path $PackagesDir "Microsoft.Windows.WDK.x64.$KitVersion\c\Lib\$KitPlatVersion\km\x64\portcls.lib"
+    $sdkHeader = Join-Path $PackagesDir "Microsoft.Windows.SDK.CPP.$KitVersion\c\Include\$KitPlatVersion\shared\ntdef.h"
+
+    if ((Test-Path $portclsHeader) -and (Test-Path $portclsLib) -and (Test-Path $sdkHeader)) {
+        Write-Host "WDK NuGet packages already restored ($KitVersion)." -ForegroundColor Green
+        return
+    }
+
+    $nuget = Ensure-NuGet
+    Write-Host "[NuGet] Restoring WDK + SDK packages into $PackagesDir..." -ForegroundColor Cyan
+    New-Item -ItemType Directory -Force -Path $PackagesDir | Out-Null
+    & $nuget install $PackagesConfig -OutputDirectory $PackagesDir -NonInteractive
+    if ($LASTEXITCODE -ne 0) {
+        throw "nuget install failed with exit code $LASTEXITCODE."
+    }
+
+    if (-not (Test-Path $portclsHeader)) {
+        throw "Expected WDK header not found after restore: $portclsHeader"
+    }
+}
+
+function Find-WdkTool([string]$ToolName) {
+    $searchDirs = @(
+        (Join-Path $PackagesDir "Microsoft.Windows.WDK.x64.$KitVersion\c\bin\$KitPlatVersion\x64"),
+        (Join-Path $PackagesDir "Microsoft.Windows.WDK.x64.$KitVersion\c\bin\$KitPlatVersion\x86"),
+        (Join-Path $PackagesDir "Microsoft.Windows.WDK.x64.$KitVersion\c\Tools\$KitPlatVersion\x64"),
+        (Join-Path $PackagesDir "Microsoft.Windows.WDK.x64.$KitVersion\c\Tools\x64"),
+        (Join-Path $PackagesDir "Microsoft.Windows.SDK.CPP.$KitVersion\c\bin\$KitPlatVersion\x64"),
+        (Join-Path ${env:ProgramFiles(x86)} "Windows Kits\10\bin\$KitPlatVersion\x64"),
+        (Join-Path ${env:ProgramFiles(x86)} "Windows Kits\10\bin\x64"),
+        (Join-Path ${env:ProgramFiles(x86)} "Windows Kits\10\bin\x86")
+    )
+
+    foreach ($dir in $searchDirs) {
+        $candidate = Join-Path $dir $ToolName
+        if (Test-Path $candidate) { return $candidate }
+    }
+
+    $wdkPkg = Join-Path $PackagesDir "Microsoft.Windows.WDK.x64.$KitVersion"
+    if (Test-Path $wdkPkg) {
+        $found = Get-ChildItem -Path $wdkPkg -Filter $ToolName -Recurse -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match "\\x64\\" } |
+            Select-Object -First 1
+        if ($found) { return $found.FullName }
+    }
 
     $cmd = Get-Command $ToolName -ErrorAction SilentlyContinue
     if ($cmd) { return $cmd.Source }
@@ -100,67 +156,34 @@ Write-Host "=== Ducks Virtual Audio Driver Build Helper ===" -ForegroundColor Cy
 Write-Host "Driver directory : $DriverDir"
 Write-Host "Target           : $Platform / $Configuration"
 
-$wdk = Find-WdkRoot
-if (-not $wdk) {
-    Write-Host ""
-    Write-Host "[ERROR] Windows Driver Kit (WDK) kernel headers (km\portcls.h) not found." -ForegroundColor Red
-    Write-Host "Install Visual Studio 2022 + Desktop C++ + Windows 11 WDK:"
-    Write-Host "  https://learn.microsoft.com/windows-hardware/drivers/download-the-wdk"
-    Write-Host ""
-    exit 1
-}
-Write-Host "WDK version      : $($wdk.Version)" -ForegroundColor Green
-
 $msbuild = Find-MSBuild
-if ($msbuild) {
-    Write-Host "MSBuild          : $msbuild" -ForegroundColor Green
-} else {
-    Write-Host "[WARN] MSBuild not found. Install Visual Studio Build Tools or VS 2022." -ForegroundColor Yellow
+if (-not $msbuild) {
+    throw "MSBuild.exe not found. Install Visual Studio 2022/2026 Desktop C++."
 }
-
-$signtool = Find-KitTool $wdk "signtool.exe"
-$inf2cat = Find-KitTool $wdk "inf2cat.exe"
-Write-Host "signtool.exe     : $(if ($signtool) { $signtool } else { 'not found' })"
-Write-Host "inf2cat.exe      : $(if ($inf2cat) { $inf2cat } else { 'not found' })"
+Write-Host "MSBuild          : $msbuild" -ForegroundColor Green
 
 if ($CheckOnly) {
-    Write-Host "`nEnvironment check completed (-CheckOnly)." -ForegroundColor Cyan
+    $wdkHeader = Join-Path $PackagesDir "Microsoft.Windows.WDK.x64.$KitVersion\c\Include\$KitPlatVersion\km\portcls.h"
+    Write-Host "WDK NuGet ready  : $(Test-Path $wdkHeader)"
+    Write-Host "inf2cat.exe      : $(if ($t = Find-WdkTool 'inf2cat.exe') { $t } else { 'not found' })"
+    Write-Host "infverif.exe     : $(if ($t = Find-WdkTool 'infverif.exe') { $t } else { 'not found' })"
+    Write-Host "signtool.exe     : $(if ($t = Find-WdkTool 'signtool.exe') { $t } else { 'not found' })"
+    Write-Host "makecab.exe      : $(if ($t = Find-WdkTool 'makecab.exe') { $t } else { 'not found' })"
     exit 0
 }
 
-# 1. Build via MSBuild if a WDK .vcxproj is present
-if ([string]::IsNullOrWhiteSpace($ProjectPath)) {
-    $detected = Get-ChildItem -Path $DriverDir -Filter "*.vcxproj" -ErrorAction SilentlyContinue |
-        Select-Object -First 1
-    if ($detected) {
-        $ProjectPath = $detected.FullName
-    }
-}
-
-if (-not $ProjectPath -or -not (Test-Path $ProjectPath)) {
-    Write-Host ""
-    Write-Host "[INFO] No .vcxproj file found in $DriverDir." -ForegroundColor Yellow
-    Write-Host "This repository ships the C++ source kit (driver.cpp, adapter.cpp, miniport_wavert.cpp,"
-    Write-Host "endpoints.h, shared_ring.h, ducks_vac.inf). To compile ducks_vac.sys:"
-    Write-Host "  1. Create a WDM/SysVAD Kernel Mode Driver project in Visual Studio 2022."
-    Write-Host "  2. Add driver.cpp, adapter.cpp, miniport_wavert.cpp, endpoints.h, shared_ring.h, ducks_vac.inf."
-    Write-Host "  3. Link against portcls.lib, ksguid.lib, stdunk.lib."
-    Write-Host "  4. Re-run: .\build-driver.ps1 -ProjectPath .\ducks_vac.vcxproj -Configuration $Configuration -Platform $Platform"
-    exit 2
-}
-
-if (-not $msbuild) {
-    throw "MSBuild is required to build $ProjectPath."
-}
+Restore-WdkNuGet
 
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 
-Write-Host "`n[1/4] Building $ProjectPath..." -ForegroundColor Cyan
+# 1. Build ducks_vac.sys via MSBuild
+Write-Host "`n[1/5] Building $ProjectPath..." -ForegroundColor Cyan
 & $msbuild $ProjectPath `
     "/p:Configuration=$Configuration" `
     "/p:Platform=$Platform" `
     "/p:OutDir=$OutDir\" `
-    "/m"
+    "/m" `
+    "/v:minimal"
 if ($LASTEXITCODE -ne 0) {
     throw "MSBuild failed with exit code $LASTEXITCODE."
 }
@@ -169,28 +192,82 @@ $sysPath = Join-Path $OutDir "ducks_vac.sys"
 if (-not (Test-Path $sysPath)) {
     throw "Expected driver binary not found at $sysPath."
 }
-Copy-Item -Path $InfPath -Destination (Join-Path $OutDir "ducks_vac.inf") -Force
+Write-Host "Built: $sysPath ($((Get-Item $sysPath).Length) bytes)" -ForegroundColor Green
 
-# 2. Generate catalog file via inf2cat.exe
+# 2. Stage ducks_vac.inf and stamp current UTC DriverVer date + repo version
+Write-Host "`n[2/5] Staging and stamping ducks_vac.inf..." -ForegroundColor Cyan
+$stagedInf = Join-Path $OutDir "ducks_vac.inf"
+$infContent = Get-Content -Path $InfPath -Raw
+$utcDate = (Get-Date).ToUniversalTime().ToString("MM/dd/yyyy")
+$repoPkgJson = Join-Path $DriverDir "..\..\ui\package.json"
+$driverVer = "0.7.0.0"
+if (Test-Path $repoPkgJson) {
+    $pkg = Get-Content -Path $repoPkgJson -Raw | ConvertFrom-Json
+    if ($pkg.version -match "^(\d+)\.(\d+)\.(\d+)") {
+        $driverVer = "$($Matches[1]).$($Matches[2]).$($Matches[3]).0"
+    }
+}
+$infContent = $infContent -replace "DriverVer\s*=\s*[^\r\n]+", "DriverVer   = $utcDate,$driverVer"
+Set-Content -Path $stagedInf -Value $infContent -Encoding Ascii -NoNewline
+Write-Host "Stamped DriverVer = $utcDate,$driverVer" -ForegroundColor Green
+
+# 3. Validate INF via InfVerif (when present) and generate catalog via Inf2Cat
+$infverif = Find-WdkTool "infverif.exe"
+$inf2cat = Find-WdkTool "inf2cat.exe"
+Write-Host "`n[3/5] Validating INF and generating catalog..." -ForegroundColor Cyan
+if ($infverif) {
+    Write-Host "Running InfVerif: $infverif"
+    & $infverif /w $stagedInf
+    if ($LASTEXITCODE -ne 0) {
+        throw "InfVerif failed with exit code $LASTEXITCODE."
+    }
+} else {
+    Write-Host "[WARN] infverif.exe not found in WDK package; skipping InfVerif." -ForegroundColor Yellow
+}
+
 $catPath = Join-Path $OutDir "ducks_vac.cat"
 if ($inf2cat) {
-    Write-Host "`n[2/4] Generating catalog via inf2cat.exe..." -ForegroundColor Cyan
-    $osTarget = if ($Platform -eq "ARM64") { "10_VB_ARM64" } else { "10_VB_X64" }
-    & $inf2cat "/driver:$OutDir" "/os:$osTarget"
+    Write-Host "Running Inf2Cat: $inf2cat"
+    & $inf2cat "/driver:$OutDir" "/os:10_VB_X64" "/uselocaltime"
     if ($LASTEXITCODE -ne 0) {
         throw "inf2cat failed with exit code $LASTEXITCODE."
     }
 } else {
-    Write-Host "`n[2/4] Skipping inf2cat (not found on PATH or WDK bin)." -ForegroundColor Yellow
+    Write-Host "[WARN] inf2cat.exe not found; skipping catalog generation." -ForegroundColor Yellow
 }
 
-# 3. Create/reuse self-signed certificate & sign for local Test Signing
-if (-not $SkipSign) {
+# 4. Build unsigned Partner Center submission .cab (optional)
+if ($BuildCab) {
+    Write-Host "`n[4/5] Building Microsoft Partner Center submission CAB..." -ForegroundColor Cyan
+    $makecab = Find-WdkTool "makecab.exe"
+    if (-not $makecab) {
+        throw "makecab.exe not found."
+    }
+    Push-Location $OutDir
+    try {
+        & $makecab /f $DdfPath
+        if ($LASTEXITCODE -ne 0) {
+            throw "makecab failed with exit code $LASTEXITCODE."
+        }
+    } finally {
+        Pop-Location
+    }
+    $cabPath = Join-Path $OutDir "ducks_vac_submission.cab"
+    if (Test-Path $cabPath) {
+        Write-Host "Created Partner Center CAB: $cabPath ($((Get-Item $cabPath).Length) bytes)" -ForegroundColor Green
+    }
+} else {
+    Write-Host "`n[4/5] Skipping CAB creation (pass -BuildCab to generate)." -ForegroundColor DarkGray
+}
+
+# 5. Local Test Signing (user cert store only; NEVER modifies machine stores or bcdedit)
+if ($TestSign -and -not $SkipSign) {
+    Write-Host "`n[5/5] Test-signing driver package (user cert store only)..." -ForegroundColor Cyan
+    $signtool = Find-WdkTool "signtool.exe"
     if (-not $signtool) {
-        throw "signtool.exe not found. Pass -SkipSign or install Windows SDK signing tools."
+        throw "signtool.exe not found."
     }
 
-    Write-Host "`n[3/4] Ensuring local test signing certificate ($CertSubject)..." -ForegroundColor Cyan
     $cert = Get-ChildItem -Path "Cert:\CurrentUser\My" -CodeSigningCert -ErrorAction SilentlyContinue |
         Where-Object { $_.Subject -eq $CertSubject -and $_.NotAfter -gt (Get-Date) } |
         Select-Object -First 1
@@ -209,7 +286,6 @@ if (-not $SkipSign) {
 
     $cerPath = Join-Path $OutDir "ducks_vac_test.cer"
     Export-Certificate -Cert $cert -FilePath $cerPath -Force | Out-Null
-    Write-Host "Exported public test cert to: $cerPath"
 
     Write-Host "Signing ducks_vac.sys..."
     & $signtool sign /v /sha1 $cert.Thumbprint /fd SHA256 /tr "http://timestamp.digicert.com" /td SHA256 $sysPath
@@ -223,32 +299,17 @@ if (-not $SkipSign) {
 
     if (Test-Path $catPath) {
         Write-Host "Signing ducks_vac.cat..."
-        & $signtool sign /v /sha1 $cert.Thumbprint /fd SHA256 $catPath
+        & $signtool sign /v /sha1 $cert.Thumbprint /fd SHA256 /tr "http://timestamp.digicert.com" /td SHA256 $catPath
         if ($LASTEXITCODE -ne 0) {
-            throw "signtool failed on $catPath."
+            & $signtool sign /v /sha1 $cert.Thumbprint /fd SHA256 $catPath
+            if ($LASTEXITCODE -ne 0) {
+                throw "signtool failed on $catPath."
+            }
         }
     }
+    Write-Host "Test-signed artifacts ready in: $OutDir" -ForegroundColor Green
 } else {
-    Write-Host "`n[3/4] Skipping signing (-SkipSign)." -ForegroundColor Yellow
+    Write-Host "`n[5/5] Skipping test signing (pass -TestSign to sign for local/VM testing)." -ForegroundColor DarkGray
 }
 
-# 4. Print installation instructions
-Write-Host "`n[4/4] Next steps (run in an Administrator PowerShell):" -ForegroundColor Cyan
-Write-Host @"
-  # 1. Enable Windows Test Signing (one-time, requires reboot):
-  bcdedit /set testsigning on
-
-  # 2. Trust the local test certificate (one-time):
-  certutil -addstore Root "$OutDir\ducks_vac_test.cer"
-  certutil -addstore TrustedPublisher "$OutDir\ducks_vac_test.cer"
-
-  # 3. Stage & install the driver package:
-  pnputil /add-driver "$OutDir\ducks_vac.inf" /install
-
-  # 4. Create the root-enumerated device node (using WDK devcon.exe):
-  devcon install "$OutDir\ducks_vac.inf" ROOT\DucksVac
-
-  # To uninstall later:
-  devcon remove ROOT\DucksVac
-  pnputil /delete-driver oemXX.inf /uninstall /force
-"@
+Write-Host "`nDone. Host bcdedit / Secure Boot / machine cert stores were NOT modified." -ForegroundColor Cyan

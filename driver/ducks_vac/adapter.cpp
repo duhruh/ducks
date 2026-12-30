@@ -29,19 +29,8 @@ extern "C" NTSTATUS DucksVacCreateMiniportWaveRT(
     _In_  const DucksVacEndpointDesc* Endpoint,
     _In_  POOL_TYPE PoolType);
 
-/*
- * Minimal Topology Miniport Factory Placeholder
- * ---------------------------------------------
- * In a full SysVAD-derived build, provide `CMiniportTopologyDucksVac`
- * implementing `IMiniportTopology` with bridge/host pins matching the WaveRT
- * miniport's physical connection pins (e.g. KSPIN_WAVE_RENDER_SOURCE <->
- * KSPIN_TOPO_WAVEOUT_SOURCE).
- *
- * Until custom hardware volume/mute controls are needed, a pass-through
- * topology filter with KSPROPSETID_Audio Volume/Mute nodes lets Windows Audio
- * Engine expose per-endpoint volume sliders and mute switches cleanly.
- */
-extern "C" NTSTATUS DucksVacCreateMiniportTopologyPlaceholder(
+/* Implemented in miniport_topology.cpp */
+extern "C" NTSTATUS DucksVacCreateMiniportTopology(
     _Out_ PUNKNOWN* Unknown,
     _In_  const DucksVacEndpointDesc* Endpoint,
     _In_  POOL_TYPE PoolType);
@@ -92,7 +81,7 @@ static NTSTATUS DucksVacRegisterEndpoint(
 
     status = PcRegisterSubdevice(
         DeviceObject,
-        Endpoint->waveSubdeviceName,
+        const_cast<PWSTR>(Endpoint->waveSubdeviceName),
         wavePort);
     if (!NT_SUCCESS(status)) {
         goto Exit;
@@ -104,11 +93,7 @@ static NTSTATUS DucksVacRegisterEndpoint(
         goto Exit;
     }
 
-    /*
-     * NOTE: Link your SysVAD-style CMiniportTopology implementation to satisfy
-     * DucksVacCreateMiniportTopologyPlaceholder when building with the WDK.
-     */
-    status = DucksVacCreateMiniportTopologyPlaceholder(
+    status = DucksVacCreateMiniportTopology(
         &topoMiniport,
         Endpoint,
         NonPagedPoolNx);
@@ -128,7 +113,7 @@ static NTSTATUS DucksVacRegisterEndpoint(
 
     status = PcRegisterSubdevice(
         DeviceObject,
-        Endpoint->topoSubdeviceName,
+        const_cast<PWSTR>(Endpoint->topoSubdeviceName),
         topoPort);
     if (!NT_SUCCESS(status)) {
         goto Exit;

@@ -15,6 +15,20 @@ namespace ducks
     static constexpr uint32_t kDucksVacChannels = 2;
     static constexpr uint32_t kDucksVacCapacityFrames = 8192;
     static constexpr const char *kSharedMemoryPrefix = "Global\\DucksVac_";
+    static constexpr const char *kVirtualDeviceType = "Ducks Virtual";
+
+    enum class VirtualEndpointDirection
+    {
+        Capture, // Ducks -> OS Recording Device (e.g. Ducks Microphone, Ducks Stream)
+        Render,  // OS Playback Device -> Ducks (e.g. Ducks Game, Ducks Chat, Ducks Media)
+    };
+
+    struct VirtualEndpointInfo
+    {
+        const char *friendlyName;
+        const char *shmSuffix;
+        VirtualEndpointDirection direction;
+    };
 
     // Binary-compatible header matching driver/ducks_vac/shared_ring.h.
     // Followed immediately by kDucksVacCapacityFrames * kDucksVacChannels float32 samples.
@@ -59,6 +73,10 @@ namespace ducks
         int readStereo(float *left, float *right, int numFrames) noexcept;
         void close();
         [[nodiscard]] bool isOpen() const noexcept { return open_; }
+        [[nodiscard]] bool usingSharedMemory() const noexcept { return usingSharedMemory_; }
+
+        [[nodiscard]] static const std::vector<VirtualEndpointInfo> &endpoints();
+        [[nodiscard]] static const VirtualEndpointInfo *findEndpointByName(std::string_view name);
 
         [[nodiscard]] static VirtualDriverDetection detectVirtualDevices(
             const std::vector<std::string> &deviceNames);
@@ -74,5 +92,6 @@ namespace ducks
         DucksVacSharedHeader *header_ = nullptr;
         float *samples_ = nullptr;
         bool open_ = false;
+        bool usingSharedMemory_ = false;
     };
 } // namespace ducks

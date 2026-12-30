@@ -15,6 +15,13 @@ copy_file(
 )
 
 copy_file(
+    name = "ducks_vac_installer_bin",
+    src = "//tools/ducks_vac_installer:ducks-vac-installer",
+    out = "bin/ducks-vac-installer.exe",
+    is_executable = True,
+)
+
+copy_file(
     name = "ducks_default_config_file",
     src = "//audio:ducks.example.toml",
     out = "config/ducks.default.toml",
@@ -41,6 +48,12 @@ js_library(
 js_library(
     name = "ducks_engine",
     srcs = [":ducks_engine_bin"],
+    visibility = ["//visibility:public"],
+)
+
+js_library(
+    name = "ducks_vac_installer",
+    srcs = [":ducks_vac_installer_bin"],
     visibility = ["//visibility:public"],
 )
 
@@ -157,6 +170,16 @@ js_library(
         ":logger",
         "//ui:node_modules/electron",
         "//ui:node_modules/velopack",
+    ],
+)
+
+js_library(
+    name = "virtual_driver",
+    srcs = ["virtualDriver.js"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":logger",
+        "//ui:node_modules/electron",
     ],
 )
 

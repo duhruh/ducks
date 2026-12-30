@@ -52,16 +52,24 @@ extern "C" {
 #define DUCKS_VAC_CAPACITY_FRAMES 8192u
 #define DUCKS_VAC_HEADER_BYTES    40u
 
+#ifdef _KERNEL_MODE
+typedef UINT32 ducks_u32_t;
+typedef UINT64 ducks_u64_t;
+#else
+typedef uint32_t ducks_u32_t;
+typedef uint64_t ducks_u64_t;
+#endif
+
 #ifdef __cplusplus
-static constexpr uint32_t kDucksVacMagic = DUCKS_VAC_MAGIC;
-static constexpr uint32_t kDucksVacVersion = DUCKS_VAC_VERSION;
-static constexpr uint32_t kDucksVacSampleRate = DUCKS_VAC_SAMPLE_RATE;
-static constexpr uint32_t kDucksVacChannels = DUCKS_VAC_CHANNELS;
-static constexpr uint32_t kDucksVacCapacityFrames = DUCKS_VAC_CAPACITY_FRAMES;
-static constexpr uint32_t kDucksVacSampleCount =
+static constexpr ducks_u32_t kDucksVacMagic = DUCKS_VAC_MAGIC;
+static constexpr ducks_u32_t kDucksVacVersion = DUCKS_VAC_VERSION;
+static constexpr ducks_u32_t kDucksVacSampleRate = DUCKS_VAC_SAMPLE_RATE;
+static constexpr ducks_u32_t kDucksVacChannels = DUCKS_VAC_CHANNELS;
+static constexpr ducks_u32_t kDucksVacCapacityFrames = DUCKS_VAC_CAPACITY_FRAMES;
+static constexpr ducks_u32_t kDucksVacSampleCount =
     kDucksVacCapacityFrames * kDucksVacChannels;
-static constexpr uint32_t kDucksVacBufferBytes =
-    DUCKS_VAC_HEADER_BYTES + (kDucksVacSampleCount * static_cast<uint32_t>(sizeof(float)));
+static constexpr ducks_u32_t kDucksVacBufferBytes =
+    DUCKS_VAC_HEADER_BYTES + (kDucksVacSampleCount * static_cast<ducks_u32_t>(sizeof(float)));
 #endif
 
 /* ------------------------------------------------------------------------- */
@@ -102,14 +110,6 @@ static constexpr const wchar_t* kDucksVacShmKernStream = DUCKS_VAC_SHM_KERN_STRE
 /* Shared Header (exactly 40 bytes, naturally aligned)                       */
 /* ------------------------------------------------------------------------- */
 
-#ifdef _KERNEL_MODE
-typedef UINT32 ducks_u32_t;
-typedef UINT64 ducks_u64_t;
-#else
-typedef uint32_t ducks_u32_t;
-typedef uint64_t ducks_u64_t;
-#endif
-
 typedef struct DucksVacSharedHeader {
     ducks_u32_t magic;          /* Must equal kDucksVacMagic ('DUCK')      */
     ducks_u32_t version;        /* Must equal kDucksVacVersion (1)         */
@@ -124,10 +124,17 @@ typedef struct DucksVacSharedHeader {
 #ifdef __cplusplus
 static_assert(sizeof(DucksVacSharedHeader) == DUCKS_VAC_HEADER_BYTES,
               "DucksVacSharedHeader must be exactly 40 bytes.");
+#ifdef _KERNEL_MODE
+static_assert(FIELD_OFFSET(DucksVacSharedHeader, writeFrame) == 24,
+              "writeFrame offset must be 24.");
+static_assert(FIELD_OFFSET(DucksVacSharedHeader, readFrame) == 32,
+              "readFrame offset must be 32.");
+#else
 static_assert(offsetof(DucksVacSharedHeader, writeFrame) == 24,
               "writeFrame offset must be 24.");
 static_assert(offsetof(DucksVacSharedHeader, readFrame) == 32,
               "readFrame offset must be 32.");
+#endif
 #elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
 _Static_assert(sizeof(DucksVacSharedHeader) == DUCKS_VAC_HEADER_BYTES,
                "DucksVacSharedHeader must be exactly 40 bytes.");

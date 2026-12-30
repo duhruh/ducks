@@ -369,4 +369,105 @@ namespace ducks
         EXPECT_EQ(detection.sharedMemoryPrefix, kSharedMemoryPrefix);
         ASSERT_EQ(detection.detectedVirtualDevices.size(), 3u);
     }
+
+    TEST(VirtualDriverBridgeTest, CatalogMatchesAllFiveEndpoints)
+    {
+        const auto &eps = VirtualDriverBridge::endpoints();
+        ASSERT_EQ(eps.size(), 5u);
+
+        const auto *mic = VirtualDriverBridge::findEndpointByName("Ducks Microphone");
+        ASSERT_NE(mic, nullptr);
+        EXPECT_STREQ(mic->shmSuffix, "Mic");
+        EXPECT_EQ(mic->direction, VirtualEndpointDirection::Capture);
+
+        const auto *stream = VirtualDriverBridge::findEndpointByName("ducks stream");
+        ASSERT_NE(stream, nullptr);
+        EXPECT_STREQ(stream->shmSuffix, "Stream");
+        EXPECT_EQ(stream->direction, VirtualEndpointDirection::Capture);
+
+        const auto *game = VirtualDriverBridge::findEndpointByName("Ducks Game");
+        ASSERT_NE(game, nullptr);
+        EXPECT_STREQ(game->shmSuffix, "Game");
+        EXPECT_EQ(game->direction, VirtualEndpointDirection::Render);
+
+        const auto *chat = VirtualDriverBridge::findEndpointByName("Ducks Chat");
+        ASSERT_NE(chat, nullptr);
+        EXPECT_STREQ(chat->shmSuffix, "Chat");
+        EXPECT_EQ(chat->direction, VirtualEndpointDirection::Render);
+
+        const auto *media = VirtualDriverBridge::findEndpointByName("Ducks Media");
+        ASSERT_NE(media, nullptr);
+        EXPECT_STREQ(media->shmSuffix, "Media");
+        EXPECT_EQ(media->direction, VirtualEndpointDirection::Render);
+
+        const auto detection = VirtualDriverBridge::detectVirtualDevices({"Ducks Media"});
+        EXPECT_TRUE(detection.driverInstalled);
+    }
+
+    TEST(MixerEngineTest, RoutesAudioThroughVirtualDriverBridgeEndToEnd)
+    {
+#ifdef _WIN32
+        constexpr int N = MixerEngine::kMixerBlockSize;
+        VirtualDriverBridge gameProducer;
+        VirtualDriverBridge micConsumer;
+        ASSERT_TRUE(gameProducer.openOrCreate("unit_test_game_in"));
+        ASSERT_TRUE(micConsumer.openOrCreate("unit_test_mic_out"));
+        ASSERT_TRUE(gameProducer.usingSharedMemory());
+        ASSERT_TRUE(micConsumer.usingSharedMemory());
+
+        MixerEngine engine;
+        engine.setOpenEndpoints(false);
+        engine.setAllowVirtualBridges(true);
+        engine.setGraphFactory([](std::string_view graphId, double, int) -> std::unique_ptr<juce::AudioProcessorGraph> {
+            if (graphId == "unity")
+            {
+                return makeGainGraph(0.5f); // 0.5 normalized = 0 dB unity
+            }
+            return nullptr;
+        });
+
+        audio::proto::v1::audio::MixerState state;
+        state.set_enabled(true);
+
+        auto *busB1 = state.add_buses();
+        busB1->set_id("B1");
+        busB1->set_name("Mic Out");
+        busB1->set_devicetype(kVirtualDeviceType);
+        busB1->set_devicename("unit_test_mic_out");
+
+        auto *strip = state.add_strips();
+        strip->set_id("game-strip");
+        strip->set_name("Ducks Game");
+        strip->set_sourcekind(audio::proto::v1::audio::MIXER_SOURCE_DEVICE);
+        strip->set_devicetype(kVirtualDeviceType);
+        strip->set_devicename("unit_test_game_in");
+        strip->set_gaindb(-6.0f);
+        strip->set_graphid("unity");
+        strip->add_routes("B1");
+
+        ASSERT_TRUE(engine.applyState(state));
+
+        std::vector<float> inL(N, 0.5f);
+        std::vector<float> inR(N, -0.5f);
+        ASSERT_EQ(gameProducer.writeStereo(inL.data(), inR.data(), N), N);
+
+        engine.renderBlock(N);
+
+        std::vector<float> outL(N, 0.0f);
+        std::vector<float> outR(N, 0.0f);
+        ASSERT_EQ(micConsumer.readStereo(outL.data(), outR.data(), N), N);
+
+        const float expected = 0.5f * std::pow(10.0f, -6.0f / 20.0f);
+        EXPECT_NEAR(outL[16], expected, 0.01f);
+        EXPECT_NEAR(outR[16], -expected, 0.01f);
+
+        const auto meters = engine.getMeters();
+        ASSERT_EQ(meters.strips_size(), 1);
+        ASSERT_EQ(meters.buses_size(), 1);
+        EXPECT_TRUE(meters.strips(0).active());
+        EXPECT_TRUE(meters.buses(0).active());
+#else
+        GTEST_SKIP() << "Named shared memory virtual bridge test runs on Windows.";
+#endif
+    }
 } // namespace ducks

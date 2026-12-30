@@ -139,6 +139,12 @@ namespace ducks
         openEndpoints_ = openEndpoints;
     }
 
+    void MixerEngine::setAllowVirtualBridges(bool allow) noexcept
+    {
+        std::unique_lock<std::mutex> lock(mutex_);
+        allowVirtualBridges_ = allow;
+    }
+
     uint32_t MixerEngine::computeRouteMaskLocked(const audio::proto::v1::audio::MixerStripConfig &strip) const
     {
         uint32_t mask = 0;
@@ -184,9 +190,14 @@ namespace ducks
             strip.appCapture->stop();
             strip.appCapture.reset();
         }
+        if (strip.virtualInput != nullptr)
+        {
+            strip.virtualInput->close();
+            strip.virtualInput.reset();
+        }
         strip.inputRing->reset();
 
-        if (!enabled_ || !openEndpoints_)
+        if (!enabled_)
         {
             return;
         }
@@ -194,6 +205,39 @@ namespace ducks
         const auto kind = strip.config.sourcekind();
         if (kind == audio::proto::v1::audio::MIXER_SOURCE_DEVICE && !strip.config.devicename().empty())
         {
+            const bool isVirtualType = (strip.config.devicetype() == kVirtualDeviceType);
+            const auto *epInfo = VirtualDriverBridge::findEndpointByName(strip.config.devicename());
+            const bool isVirtualRender = isVirtualType ||
+                                         (epInfo != nullptr && epInfo->direction == VirtualEndpointDirection::Render);
+
+            if (isVirtualRender && (openEndpoints_ || allowVirtualBridges_))
+            {
+                const std::string suffix = (epInfo != nullptr) ? epInfo->shmSuffix : strip.config.devicename();
+                auto bridge = std::make_unique<VirtualDriverBridge>();
+                if (bridge->openOrCreate(suffix))
+                {
+                    spdlog::info("MixerEngine: attached virtual input bridge '{}' -> '{}{}'",
+                                 strip.config.name(),
+                                 kSharedMemoryPrefix,
+                                 suffix);
+                    strip.virtualInput = std::move(bridge);
+                }
+                else if (errorOut != nullptr)
+                {
+                    if (!errorOut->empty())
+                    {
+                        *errorOut += "; ";
+                    }
+                    *errorOut += strip.config.name() + ": failed to open virtual input bridge " + suffix;
+                }
+                return;
+            }
+
+            if (!openEndpoints_)
+            {
+                return;
+            }
+
             auto ep = std::make_unique<DeviceInputEndpoint>();
             std::string err;
             if (ep->open(strip.config.devicetype(), strip.config.devicename(), kMixerSampleRate, strip.inputRing, &err))
@@ -209,7 +253,7 @@ namespace ducks
                 *errorOut += strip.config.name() + ": " + err;
             }
         }
-        else if (kind == audio::proto::v1::audio::MIXER_SOURCE_APP && strip.config.apppid() != 0)
+        else if (kind == audio::proto::v1::audio::MIXER_SOURCE_APP && strip.config.apppid() != 0 && openEndpoints_)
         {
             auto cap = std::make_unique<WasapiAppCapture>();
             std::string err;
@@ -235,9 +279,47 @@ namespace ducks
             bus.deviceOutput->close();
             bus.deviceOutput.reset();
         }
+        if (bus.virtualOutput != nullptr)
+        {
+            bus.virtualOutput->close();
+            bus.virtualOutput.reset();
+        }
         bus.outputRing->reset();
 
-        if (!enabled_ || !openEndpoints_ || bus.config.devicename().empty())
+        if (!enabled_ || bus.config.devicename().empty())
+        {
+            return;
+        }
+
+        const bool isVirtualType = (bus.config.devicetype() == kVirtualDeviceType);
+        const auto *epInfo = VirtualDriverBridge::findEndpointByName(bus.config.devicename());
+        const bool isVirtualCapture = isVirtualType ||
+                                      (epInfo != nullptr && epInfo->direction == VirtualEndpointDirection::Capture);
+
+        if (isVirtualCapture && (openEndpoints_ || allowVirtualBridges_))
+        {
+            const std::string suffix = (epInfo != nullptr) ? epInfo->shmSuffix : bus.config.devicename();
+            auto bridge = std::make_unique<VirtualDriverBridge>();
+            if (bridge->openOrCreate(suffix))
+            {
+                spdlog::info("MixerEngine: attached virtual output bridge '{}' -> '{}{}'",
+                             bus.config.name(),
+                             kSharedMemoryPrefix,
+                             suffix);
+                bus.virtualOutput = std::move(bridge);
+            }
+            else if (errorOut != nullptr)
+            {
+                if (!errorOut->empty())
+                {
+                    *errorOut += "; ";
+                }
+                *errorOut += bus.config.name() + ": failed to open virtual output bridge " + suffix;
+            }
+            return;
+        }
+
+        if (!openEndpoints_)
         {
             return;
         }
@@ -330,9 +412,16 @@ namespace ducks
         // Explicitly close removed buses.
         for (auto &oldBus : buses_)
         {
-            if (oldBus != nullptr && oldBus->deviceOutput != nullptr)
+            if (oldBus != nullptr)
             {
-                oldBus->deviceOutput->close();
+                if (oldBus->deviceOutput != nullptr)
+                {
+                    oldBus->deviceOutput->close();
+                }
+                if (oldBus->virtualOutput != nullptr)
+                {
+                    oldBus->virtualOutput->close();
+                }
             }
         }
         buses_ = std::move(nextBuses);
@@ -395,6 +484,10 @@ namespace ducks
                 if (oldStrip->appCapture != nullptr)
                 {
                     oldStrip->appCapture->stop();
+                }
+                if (oldStrip->virtualInput != nullptr)
+                {
+                    oldStrip->virtualInput->close();
                 }
             }
         }
@@ -552,6 +645,15 @@ namespace ducks
                 soundboardActive = soundboardPlayer_.hasActiveClips();
                 soundboardPlayer_.renderBlock(stripLeft_.data(), stripRight_.data(), numFrames);
             }
+            else if (strip->virtualInput != nullptr && strip->virtualInput->isOpen())
+            {
+                framesRead = strip->virtualInput->readStereo(stripLeft_.data(), stripRight_.data(), numFrames);
+                if (framesRead < numFrames)
+                {
+                    std::fill_n(stripLeft_.data() + framesRead, numFrames - framesRead, 0.0f);
+                    std::fill_n(stripRight_.data() + framesRead, numFrames - framesRead, 0.0f);
+                }
+            }
             else
             {
                 framesRead = strip->inputRing->pop(stripLeft_.data(), stripRight_.data(), numFrames);
@@ -600,6 +702,7 @@ namespace ducks
             strip->peakRightDb.store(linearToDb(peakR), std::memory_order_relaxed);
             const bool stripActive = (strip->deviceInput != nullptr && strip->deviceInput->isOpen()) ||
                                      (strip->appCapture != nullptr && strip->appCapture->isRunning()) ||
+                                     (strip->virtualInput != nullptr && strip->virtualInput->isOpen()) ||
                                      soundboardActive ||
                                      framesRead > 0;
             strip->active.store(stripActive, std::memory_order_relaxed);
@@ -644,7 +747,14 @@ namespace ducks
 
             bus.peakLeftDb.store(linearToDb(peakL), std::memory_order_relaxed);
             bus.peakRightDb.store(linearToDb(peakR), std::memory_order_relaxed);
-            bus.active.store(bus.deviceOutput != nullptr && bus.deviceOutput->isOpen(), std::memory_order_relaxed);
+            const bool virtualOutOpen = (bus.virtualOutput != nullptr && bus.virtualOutput->isOpen());
+            bus.active.store((bus.deviceOutput != nullptr && bus.deviceOutput->isOpen()) || virtualOutOpen,
+                             std::memory_order_relaxed);
+
+            if (virtualOutOpen)
+            {
+                bus.virtualOutput->writeStereo(busLeft_[b].data(), busRight_[b].data(), numFrames);
+            }
 
             const double outRate = (bus.deviceOutput != nullptr) ? bus.deviceOutput->actualSampleRate() : kMixerSampleRate;
             bus.outputRing->pushResampled(busLeft_[b].data(), busRight_[b].data(), numFrames, kMixerSampleRate, outRate);
@@ -742,12 +852,20 @@ namespace ducks
             {
                 strip->appCapture->stop();
             }
+            if (strip->virtualInput != nullptr)
+            {
+                strip->virtualInput->close();
+            }
         }
         for (auto &bus : buses_)
         {
             if (bus->deviceOutput != nullptr)
             {
                 bus->deviceOutput->close();
+            }
+            if (bus->virtualOutput != nullptr)
+            {
+                bus->virtualOutput->close();
             }
         }
         strips_.clear();

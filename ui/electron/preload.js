@@ -109,6 +109,11 @@ const ducksApi = {
     getLoginItem: () => ipcRenderer.invoke("app.getLoginItem"),
     setLoginItem: (options) => ipcRenderer.invoke("app.setLoginItem", options),
   },
+  virtualDriver: {
+    getStatus: () => ipcRenderer.invoke("virtualDriver.getStatus"),
+    install: () => ipcRenderer.invoke("virtualDriver.install"),
+    uninstall: () => ipcRenderer.invoke("virtualDriver.uninstall"),
+  },
 };
 
 contextBridge.exposeInMainWorld("ducksApi", ducksApi);

@@ -21,6 +21,7 @@ const { enableKeybinding } = require("../electron/keybinding");
 const { enablePlatform } = require("../electron/platform");
 const { DucksPluginStore } = require("../electron/pluginStore");
 const { createAppTray, getAppIconPath, positionTrayWindow } = require("../electron/tray");
+const { registerVirtualDriverHandlers } = require("../electron/virtualDriver");
 
 protocol.registerSchemesAsPrivileged([AUDIO_SCHEME_PRIVILEGE]);
 
@@ -526,6 +527,7 @@ function registerIpcAndProtocols() {
   registerPluginStoreHandlers();
   registerTrayHandlers();
   registerAppStartupHandlers();
+  registerVirtualDriverHandlers();
 }
 
 function createWindow({ showOnReady = true } = {}) {

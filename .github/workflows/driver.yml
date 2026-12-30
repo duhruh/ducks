@@ -1,0 +1,79 @@
+name: Ducks Virtual Audio Driver
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+    paths:
+      - "driver/ducks_vac/**"
+      - ".github/workflows/driver.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "driver/ducks_vac/**"
+      - ".github/workflows/driver.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+
+jobs:
+  build-driver:
+    name: Build & Validate ducks_vac.sys (x64)
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Setup NuGet
+        uses: NuGet/setup-nuget@v2
+
+      - name: Cache WDK NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: driver/ducks_vac/packages
+          key: ducks-vac-wdk-${{ hashFiles('driver/ducks_vac/packages.config') }}
+
+      - name: Build, validate INF, catalog, test-sign & build Partner Center CAB
+        shell: pwsh
+        run: |
+          .\driver\ducks_vac\build-driver.ps1 -Configuration Release -Platform x64 -TestSign -BuildCab
+
+      - name: Verify driver artifacts
+        shell: pwsh
+        run: |
+          $out = "driver\ducks_vac\out\x64\Release"
+          foreach ($f in @("ducks_vac.sys", "ducks_vac.inf", "ducks_vac.cat", "ducks_vac_test.cer", "ducks_vac_submission.cab")) {
+            $path = Join-Path $out $f
+            if (-not (Test-Path $path)) {
+              throw "Missing expected driver artifact: $path"
+            }
+            Write-Host "Verified: $path ($((Get-Item $path).Length) bytes)"
+          }
+
+      - name: Upload test-signed driver package (local/VM testing)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ducks-vac-test-signed-x64
+          path: |
+            driver/ducks_vac/out/x64/Release/ducks_vac.sys
+            driver/ducks_vac/out/x64/Release/ducks_vac.inf
+            driver/ducks_vac/out/x64/Release/ducks_vac.cat
+            driver/ducks_vac/out/x64/Release/ducks_vac_test.cer
+          if-no-files-found: error
+
+      - name: Upload Partner Center CAB submission package
+        uses: actions/upload-artifact@v4
+        with:
+          name: ducks-vac-partner-center-cab-x64
+          path: |
+            driver/ducks_vac/out/x64/Release/ducks_vac_submission.cab
+            driver/ducks_vac/out/x64/Release/ducks_vac.pdb
+          if-no-files-found: error

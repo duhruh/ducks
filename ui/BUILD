@@ -67,6 +67,7 @@ ELECTRON_DEPS = [
     "//ui/electron:spawner",
     "//ui/electron:tray",
     "//ui/electron:updater",
+    "//ui/electron:virtual_driver",
     "//ui/electron:window",
     "//ui/electron:zip_extract",
     "//ui/public:electron",
@@ -82,6 +83,7 @@ ELECTRON_DEPS = [
 
 PACKAGE_RESOURCES = [
     "//ui/electron:ducks_engine",
+    "//ui/electron:ducks_vac_installer",
     "//ui/electron:ducks_default_config",
     "//ui/electron:uiohook_packaged",
 ]

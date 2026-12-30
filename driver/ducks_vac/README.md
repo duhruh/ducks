@@ -1,34 +1,23 @@
 # Ducks Virtual Audio Driver (`ducks_vac`)
 
-Phase 2 first-party WDM / PortCls WaveRT virtual audio driver source kit for Ducks Studio Mixer.
-
-> **Status:** Source kit only — intentionally **not** wired into the Bazel build because compiling kernel-mode `.sys` drivers requires the Windows Driver Kit (WDK) and MSBuild toolchain.
+First-party WDM / PortCls WaveRT kernel-mode virtual audio driver for Ducks Studio Mixer.
 
 ## Architecture
 
-`ducks_vac` follows the Microsoft SysVAD PortCls/WaveRT architecture and bridges kernel-mode audio streams directly to Ducks' user-mode `VirtualDriverBridge` (`audio/ducks/mixer/virtual_driver_bridge.h`) via lock-free shared-memory ring buffers.
+`ducks_vac` follows the Microsoft SysVAD PortCls/WaveRT architecture and bridges kernel-mode audio streams directly to Ducks' user-mode `VirtualDriverBridge` (`audio/ducks/mixer/virtual_driver_bridge.h`) via lock-free shared-memory ring buffers pinned into non-paged memory.
 
 ```
 Windows Apps / Games / OBS / Discord
           │
           ▼  (WASAPI / WaveRT cyclic DMA buffer, 48 kHz stereo float32)
-   ducks_vac.sys  (PortCls + CMiniportWaveRT + CMiniportWaveRTStream)
+   ducks_vac.sys  (PortCls + CMiniportWaveRT + CMiniportTopology)
           │
-          ▼  (40-byte DucksVacSharedHeader + 8192-frame SPSC float32 ring)
+          ▼  (Pinned MDL + user-accessible DACL, 8192-frame SPSC float32 ring)
    \BaseNamedObjects\DucksVac_*   ◄──►   Global\DucksVac_*
           ▲
-          │  (VirtualDriverBridge user-mode mapping)
+          │  (VirtualDriverBridge user-mode mapping inside MixerEngine)
    Ducks Studio Mixer Engine (C++20 / JUCE 8)
 ```
-
-### Shared-Memory Contract (`shared_ring.h`)
-
-- **Magic:** `0x4B435544u` (`'DUCK'` little-endian)
-- **Version:** `1`
-- **Format:** `48000 Hz`, `2 channels`, interleaved `float32`
-- **Capacity:** `8192 frames` (~170 ms ring headroom; WaveRT notifies every `10 ms` / `480 frames`)
-- **Header size:** `40 bytes` (`DucksVacSharedHeader`: `magic`, `version`, `sampleRate`, `channels`, `capacityFrames`, `reserved`, `writeFrame`, `readFrame`)
-- **Total section size:** `40 + (8192 * 2 * 4) = 65,576 bytes`
 
 ### Virtual Audio Endpoints (`endpoints.h` & `ducks_vac.inf`)
 
@@ -42,88 +31,60 @@ Windows Apps / Games / OBS / Discord
 
 ## File Layout
 
-- [`shared_ring.h`](shared_ring.h) — Binary-compatible ring header and lock-free SPSC read/write helpers (kernel + user mode).
-- [`endpoints.h`](endpoints.h) — Static catalog of the 5 endpoints, GUIDs, names, and shared section paths.
-- [`driver.cpp`](driver.cpp) — `DriverEntry`, `PcInitializeAdapterDriver`, `AddDevice`, PnP/Power dispatch wrapper.
-- [`adapter.cpp`](adapter.cpp) — PortCls adapter startup registering all 5 WaveRT + Topology subdevice pairs and physical pin connections.
-- [`miniport_wavert.cpp`](miniport_wavert.cpp) — WaveRT miniport and notification stream mapping each endpoint to its shared-memory ring buffer via a DPC timer.
-- [`ducks_vac.inf`](ducks_vac.inf) — `MEDIA` class INF installing `Ducks Virtual Audio Driver` on `ROOT\DucksVac` and exposing all 5 endpoints.
-- [`build-driver.ps1`](build-driver.ps1) — PowerShell helper to detect WDK, build via MSBuild, generate `.cat`, self-sign for Test Signing, and print install commands.
+- [`shared_ring.h`](shared_ring.h) — Binary-compatible 40-byte ring header and lock-free SPSC read/write helpers.
+- [`endpoints.h`](endpoints.h) — Static catalog of all 5 endpoints, GUIDs, names, and shared section paths.
+- [`driver.cpp`](driver.cpp) — `DriverEntry`, `PcInitializeAdapterDriver`, `AddDevice`, PnP/Power dispatch.
+- [`adapter.cpp`](adapter.cpp) — Registers all 5 paired WaveRT + Topology subdevices and physical pin connections.
+- [`miniport_wavert.cpp`](miniport_wavert.cpp) — WaveRT miniport and stream (`GetDescription`, `DataRangeIntersection`, QPC drift-locked timer, notification event list, DACL-protected & MDL-pinned shared-memory bridge).
+- [`miniport_topology.cpp`](miniport_topology.cpp) — Minimal pass-through Topology miniport exposing `KSNODETYPE_SPEAKER` / `KSNODETYPE_MICROPHONE` bridge pins and `KSPROPERTY_JACK_DESCRIPTION` (`IsConnected = TRUE`).
+- [`ducks_vac.inf`](ducks_vac.inf) — `MEDIA` class INF installing `Ducks Virtual Audio Driver` on `ROOT\DucksVac`.
+- [`ducks_vac.vcxproj`](ducks_vac.vcxproj) / [`packages.config`](packages.config) / [`Directory.Build.props`](Directory.Build.props) — Portable MSBuild project consuming `Microsoft.Windows.WDK.x64` via NuGet (no standalone WDK MSI required).
+- [`ducks_vac.ddf`](ducks_vac.ddf) — MakeCab directive for Microsoft Partner Center submission.
+- [`build-driver.ps1`](build-driver.ps1) — Auto-restores WDK NuGet packages, builds `ducks_vac.sys`, stamps `DriverVer`, runs `InfVerif` + `Inf2Cat`, optionally test-signs (`-TestSign`) and builds Partner Center `.cab` (`-BuildCab`).
 
-## Prerequisites
-
-1. **Visual Studio 2022** with the **Desktop development with C++** workload.
-2. **Windows 11 Driver Kit (WDK)** matching your installed Windows SDK version.
-3. A dedicated `.vcxproj` (modeled on the Microsoft [SysVAD sample](https://github.com/microsoft/Windows-driver-samples/tree/main/audio/sysvad)) referencing `portcls.lib`, `ksguid.lib`, and `stdunk.lib`.
-4. Implement the paired `IMiniportTopology` filter in `DucksVacCreateMiniportTopologyPlaceholder` and static `PCFILTER_DESCRIPTOR` in `CMiniportWaveRTDucksVac::GetDescription` (see inline comments in `adapter.cpp` and `miniport_wavert.cpp`).
-
-## Local Development & Test Signing
-
-Check your toolchain:
+## Building Locally (No Standalone WDK Installer Needed)
 
 ```powershell
-.\driver\ducks_vac\build-driver.ps1 -CheckOnly
+# Compile Release|x64, validate INF, generate catalog, test-sign (user store only), and build Partner Center .cab
+.\driver\ducks_vac\build-driver.ps1 -Configuration Release -Platform x64 -TestSign -BuildCab
 ```
 
-Build, catalog, and self-sign with a local test certificate:
+Outputs land in `driver\ducks_vac\out\x64\Release\`:
+- `ducks_vac.sys`
+- `ducks_vac.cat`
+- `ducks_vac.inf` (stamped with current UTC `DriverVer`)
+- `ducks_vac.pdb`
+- `ducks_vac_test.cer` (when `-TestSign` is passed)
+- `ducks_vac_submission.cab` (when `-BuildCab` is passed)
+
+## Local VM / Test-Signing Installation
+
+> **Warning:** Enabling Windows Test Signing requires Secure Boot disabled and causes kernel anti-cheat games (Vanguard, FACEIT, EA AntiCheat) to refuse to launch. Test in a Windows 11 VM or dedicated dev machine.
 
 ```powershell
-.\driver\ducks_vac\build-driver.ps1 -ProjectPath .\driver\ducks_vac\ducks_vac.vcxproj -Configuration Release -Platform x64
-```
-
-### Enable Windows Test Signing (Administrator PowerShell)
-
-```powershell
+# Administrator PowerShell (once, then reboot)
 bcdedit /set testsigning on
-# Reboot Windows once after enabling Test Signing
+
+# Build native SetupAPI installer
+bazel build //tools/ducks_vac_installer:ducks-vac-installer
+
+# Trust the local test certificate (once)
+.\bazel-bin\tools\ducks_vac_installer\ducks-vac-installer.exe --trust-test-cert .\driver\ducks_vac\out\x64\Release\ducks_vac_test.cer
+
+# Install ROOT\DucksVac and all 5 endpoints
+.\bazel-bin\tools\ducks_vac_installer\ducks-vac-installer.exe --install .\driver\ducks_vac\out\x64\Release\ducks_vac.inf
+
+# Uninstall cleanly
+.\bazel-bin\tools\ducks_vac_installer\ducks-vac-installer.exe --uninstall
 ```
 
-Trust the generated test certificate (once):
+## Public Distribution & Microsoft Partner Center Signing
 
-```powershell
-certutil -addstore Root .\driver\ducks_vac\out\x64\Release\ducks_vac_test.cer
-certutil -addstore TrustedPublisher .\driver\ducks_vac\out\x64\Release\ducks_vac_test.cer
-```
+Modern Windows 10/11 machines with Secure Boot enabled only load Microsoft-signed kernel drivers:
 
-### Install via `pnputil` (and create `ROOT\DucksVac`)
-
-```powershell
-# Add and stage the driver package in the Driver Store
-pnputil /add-driver .\driver\ducks_vac\out\x64\Release\ducks_vac.inf /install
-
-# Create the root-enumerated virtual audio device node (devcon.exe ships with WDK)
-devcon install .\driver\ducks_vac\out\x64\Release\ducks_vac.inf ROOT\DucksVac
-```
-
-### Uninstall
-
-```powershell
-# Remove the virtual device node
-devcon remove ROOT\DucksVac
-
-# Find the published oemXX.inf name and remove it from the Driver Store
-pnputil /enum-drivers
-pnputil /delete-driver oemXX.inf /uninstall /force
-
-# Optional: disable Test Signing when finished developing
-bcdedit /set testsigning off
-```
-
-## Public Distribution & Production Signing
-
-Modern Windows 10/11 (with Secure Boot enabled) blocks self-signed and cross-signed kernel drivers. Before shipping `ducks_vac.sys` publicly inside the Ducks installer:
-
-1. **Acquire an EV Code Signing Certificate** from a Microsoft-trusted Certificate Authority (DigiCert, Sectigo, SSL.com, etc.) with a hardware token / HSM or cloud HSM (Azure Trusted Signing).
-2. **Register with Microsoft Partner Center (Hardware Dev Center)** using the same EV certificate and complete organization verification.
-3. **Build a Release driver package** (`ducks_vac.sys`, `ducks_vac.inf`, `ducks_vac.pdb`, generated `.cat`).
-4. **Package into a `.cab` submission** using `makecab.exe` and a `.ddf` directive file.
-5. **Submit for Attestation Signing** (or full WHQL/HLK certification if targeting Windows Update distribution) in Partner Center Hardware Dev Center.
-   - Sign the `.cab` with your EV certificate via `signtool.exe`.
-   - Upload the signed `.cab` to Partner Center -> Hardware -> Driver submissions.
-   - Download the Microsoft-signed `.sys` and `.cat` files returned by Partner Center.
-6. **Bundle the Microsoft-signed package** (`ducks_vac.sys`, `ducks_vac.inf`, `ducks_vac.cat`) with the Ducks installer and install/upgrade via `pnputil` during elevated setup.
-
-## Security & Session Notes
-
-- **Object DACL:** In `miniport_wavert.cpp`, `OpenOrCreateSharedRing()` currently passes a null `SECURITY_DESCRIPTOR` placeholder. Production builds **must** apply an explicit DACL allowing the interactive user session (`VirtualDriverBridge`) to open `Global\DucksVac_*` with `SECTION_MAP_READ | SECTION_MAP_WRITE | SECTION_QUERY` without running Ducks as Administrator.
-- **DISPATCH_LEVEL safety:** The DPC timer callback uses exact `float32` `memcpy` directly from/to the WaveRT cyclic buffer to avoid floating-point register corruption in kernel mode.
+1. Obtain an **EV Code Signing Certificate** from a Microsoft-trusted CA (DigiCert, Sectigo, SSL.com, etc.). *(Azure Trusted Signing cannot be used for Hardware Dev Center kernel submissions.)*
+2. Enroll your organization in **Microsoft Partner Center (Hardware Dev Center)**.
+3. Download `ducks-vac-partner-center-cab-x64` from the `Ducks Virtual Audio Driver` GitHub Actions workflow (or run `build-driver.ps1 -BuildCab`).
+4. Sign `ducks_vac_submission.cab` with your EV certificate using `signtool.exe`.
+5. Upload the signed `.cab` to Partner Center → Hardware → Driver submissions (Attestation Signing).
+6. Download the Microsoft-signed `ducks_vac.sys` + `ducks_vac.cat` + `ducks_vac.inf`, place them under `driver/ducks_vac/signed/` (or set `DUCKS_VAC_SIGNED_ZIP_URL` in GitHub repo variables), and the release workflow will bundle them into `Ducks-win-Setup.exe` automatically.

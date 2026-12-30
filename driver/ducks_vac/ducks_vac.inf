@@ -14,7 +14,7 @@ Signature   = "$WINDOWS NT$"
 Class       = MEDIA
 ClassGuid   = {4d36e96c-e325-11ce-bfc1-08002be10318}
 Provider    = %ProviderName%
-DriverVer   = 12/26/2026,0.7.0.0
+DriverVer   = 07/01/2026,0.7.0.0
 CatalogFile = ducks_vac.cat
 PnpLockdown = 1
 
@@ -47,28 +47,27 @@ AddReg    = DucksVac_AddReg
 AddReg = DucksVac_Security_AddReg
 
 [DucksVac_Security_AddReg]
-; Allow interactive users and LocalSystem full device interface access
-HKR,,Security,,"D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;IU)"
+; Allow LocalSystem, Administrators, LocalService (Audiosrv), and Authenticated Users access
+HKR,,Security,,"D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GA;;;LS)(A;;GRGW;;;AU)"
 
 [DucksVac_CopyFiles]
 ducks_vac.sys
 
 [DucksVac_AddReg]
-HKR,,AssociatedFilters,,"wdmaud,swmidi,redbook"
+HKR,,AssociatedFilters,,"wdmaud"
 HKR,,Driver,,ducks_vac.sys
-HKR,,NTMPDriver,,"ducks_vac.sys,sbemul.sys"
 HKR,Drivers,SubClasses,,"wave,mixer"
 HKR,Drivers\wave\wdmaud.drv,Driver,,wdmaud.drv
 HKR,Drivers\mixer\wdmaud.drv,Driver,,wdmaud.drv
 HKR,Drivers\wave\wdmaud.drv,Description,,%DucksVac.DeviceDesc%
 HKR,Drivers\mixer\wdmaud.drv,Description,,%DucksVac.DeviceDesc%
 
-; Friendly names registered under MediaCategories (matched to endpoints.h GUIDs)
-HKLM,%MediaCategories%\%NAME_MIC_GUID%,Name,,%DucksMic.Name%
-HKLM,%MediaCategories%\%NAME_GAME_GUID%,Name,,%DucksGame.Name%
-HKLM,%MediaCategories%\%NAME_CHAT_GUID%,Name,,%DucksChat.Name%
-HKLM,%MediaCategories%\%NAME_MEDIA_GUID%,Name,,%DucksMedia.Name%
-HKLM,%MediaCategories%\%NAME_STREAM_GUID%,Name,,%DucksStream.Name%
+; Friendly names registered isolated under HKR\MediaCategories (matched to endpoints.h GUIDs)
+HKR,MediaCategories\%NAME_MIC_GUID%,Name,,%DucksMic.Name%
+HKR,MediaCategories\%NAME_GAME_GUID%,Name,,%DucksGame.Name%
+HKR,MediaCategories\%NAME_CHAT_GUID%,Name,,%DucksChat.Name%
+HKR,MediaCategories\%NAME_MEDIA_GUID%,Name,,%DucksMedia.Name%
+HKR,MediaCategories\%NAME_STREAM_GUID%,Name,,%DucksStream.Name%
 
 ;------------------------------------------------------------------------------
 ; Services
@@ -202,7 +201,6 @@ KSCATEGORY_RENDER    = "{65E8773E-8F56-11D0-A3B9-00A0C9223196}"
 KSCATEGORY_CAPTURE   = "{65E8773D-8F56-11D0-A3B9-00A0C9223196}"
 KSCATEGORY_REALTIME  = "{EB115FFC-10C8-4964-831D-6DCB02E6F23F}"
 KSCATEGORY_TOPOLOGY  = "{DDA54A40-1E4C-11D1-A050-405705C10000}"
-MediaCategories      = "SYSTEM\CurrentControlSet\Control\MediaCategories"
 
 ; Subdevice names (MUST match endpoints.h)
 KSNAME_WaveMic       = "DucksWaveMic"

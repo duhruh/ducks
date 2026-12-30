@@ -154,6 +154,30 @@ export interface TrayEngineState {
   presets?: TrayPresetOption[];
 }
 
+export interface VirtualDriverInstallerStatus {
+  ok: boolean;
+  driverInstalled: boolean;
+  deviceNodePresent: boolean;
+  deviceStatus: number;
+  problemCode: number;
+  testSigningEnabled: boolean;
+  secureBootEnabled: boolean;
+  isElevated: boolean;
+  packageFound: boolean;
+  packageSignature: "microsoft" | "test" | "unsigned" | "missing";
+  infPath?: string;
+  endpoints: string[];
+  message?: string;
+}
+
+export interface VirtualDriverActionResult {
+  ok: boolean;
+  code: string;
+  message: string;
+  rebootRequired?: boolean;
+  win32Error?: number;
+}
+
 export interface DucksApi {
   platform: {
     getPlatform: () => string;
@@ -236,6 +260,11 @@ export interface DucksApi {
       openAtLogin: boolean;
       startMinimized: boolean;
     }) => Promise<{ ok: boolean; error?: string }>;
+  };
+  virtualDriver?: {
+    getStatus: () => Promise<VirtualDriverInstallerStatus>;
+    install: () => Promise<VirtualDriverActionResult>;
+    uninstall: () => Promise<VirtualDriverActionResult>;
   };
 }
 

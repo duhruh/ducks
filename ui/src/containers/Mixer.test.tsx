@@ -147,4 +147,108 @@ describe("Mixer container", () => {
 
     vi.restoreAllMocks();
   });
+
+  it("shows Ducks Virtual endpoints, applies recommended routing, and triggers driver install", async () => {
+    vi.spyOn(services.audio, "SetMixerState").mockResolvedValue({
+      state: { enabled: false, strips: [], buses: [] },
+    });
+    vi.spyOn(services.audio, "ListAudioDevices").mockResolvedValue({
+      devices: [],
+    });
+    vi.spyOn(services.audio, "ListAudioApps").mockResolvedValue({
+      apps: [],
+    });
+    vi.spyOn(services.audio, "GetVirtualDriverStatus").mockResolvedValue({
+      driverInstalled: false,
+      detectedVirtualDevices: [],
+      sharedMemoryPrefix: "Global\\DucksVac_",
+    });
+    vi.spyOn(services.audio, "StreamMixerMeters").mockImplementation(() => {});
+    vi.spyOn(services.audio, "StreamMixerMetersStop").mockImplementation(
+      () => {}
+    );
+
+    let isInstalled = false;
+    const installMock = vi.fn().mockImplementation(async () => {
+      isInstalled = true;
+      return {
+        ok: true,
+        code: "INSTALLED",
+        message: "Ducks Virtual Audio Driver installed successfully.",
+      };
+    });
+    const getStatusMock = vi.fn().mockImplementation(async () => ({
+      ok: true,
+      driverInstalled: isInstalled,
+      deviceNodePresent: isInstalled,
+      deviceStatus: 0,
+      problemCode: 0,
+      testSigningEnabled: true,
+      secureBootEnabled: false,
+      isElevated: false,
+      packageFound: true,
+      packageSignature: "test" as const,
+      endpoints: [
+        "Ducks Microphone",
+        "Ducks Game",
+        "Ducks Chat",
+        "Ducks Media",
+        "Ducks Stream",
+      ],
+    }));
+
+    window.ducksApi = {
+      keybinding: {
+        register: vi.fn(),
+        unregister: vi.fn(),
+        unregisterAll: vi.fn(),
+        onEvent: vi.fn(() => () => {}),
+      },
+      virtualDriver: {
+        getStatus: getStatusMock,
+        install: installMock,
+        uninstall: vi.fn(),
+      },
+    } as never;
+
+    try {
+      const { store } = renderMixer({
+        ducks: {
+          isStarted: true,
+          isRunning: true,
+          audioDevices: [],
+          currentAudioDevice: {
+            type: "Windows Audio",
+            name: "Mic USB",
+            bufferSize: 480,
+            sampleRate: 48000,
+          },
+          debug: false,
+        },
+      });
+
+      // Expand Virtual Audio & App Routing panel
+      fireEvent.click(screen.getByText("Virtual Audio & App Routing"));
+      const installBtn = await screen.findByTestId("virtual-driver-install");
+      fireEvent.click(installBtn);
+
+      await waitFor(() => {
+        expect(installMock).toHaveBeenCalledTimes(1);
+      });
+
+      // After install status refreshes, Apply Recommended Routing maps B1 & B2
+      const routeBtn = await screen.findByTestId("virtual-apply-recommended");
+      fireEvent.click(routeBtn);
+
+      const b1 = store.getState().mixer.buses.find((b) => b.id === "B1");
+      const b2 = store.getState().mixer.buses.find((b) => b.id === "B2");
+      expect(b1?.deviceType).toBe("Ducks Virtual");
+      expect(b1?.deviceName).toBe("Ducks Microphone");
+      expect(b2?.deviceType).toBe("Ducks Virtual");
+      expect(b2?.deviceName).toBe("Ducks Stream");
+    } finally {
+      delete window.ducksApi;
+      vi.restoreAllMocks();
+    }
+  });
 });

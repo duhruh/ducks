@@ -311,7 +311,27 @@ jobs:
       - name: Build audio engine, native addon, and desktop bundle
         if: github.event_name != 'pull_request'
         shell: bash
-        run: bazel build //audio/ducks:main //third_party/javascript/uiohook:uiohook_js //ui:build //ui:package
+        run: bazel build //audio/ducks:main //tools/ducks_vac_installer:ducks-vac-installer //third_party/javascript/uiohook:uiohook_js //ui:build //ui:package
+
+      - name: Bundle Microsoft-signed virtual audio driver (if present)
+        if: github.event_name != 'pull_request'
+        shell: bash
+        env:
+          DUCKS_VAC_SIGNED_ZIP_URL: ${{ vars.DUCKS_VAC_SIGNED_ZIP_URL }}
+        run: |
+          DEST="bazel-bin/ui/dist/win-unpacked/resources/driver/ducks_vac"
+          if [[ -f driver/ducks_vac/signed/ducks_vac.sys && -f driver/ducks_vac/signed/ducks_vac.cat && -f driver/ducks_vac/signed/ducks_vac.inf ]]; then
+            mkdir -p "$DEST"
+            cp driver/ducks_vac/signed/ducks_vac.sys driver/ducks_vac/signed/ducks_vac.cat driver/ducks_vac/signed/ducks_vac.inf "$DEST/"
+            echo "Bundled committed signed ducks_vac driver package."
+          elif [[ -n "$DUCKS_VAC_SIGNED_ZIP_URL" ]]; then
+            mkdir -p "$DEST"
+            curl -fsSL "$DUCKS_VAC_SIGNED_ZIP_URL" -o /tmp/ducks_vac_signed.zip
+            unzip -o /tmp/ducks_vac_signed.zip -d "$DEST"
+            echo "Bundled signed ducks_vac driver package from DUCKS_VAC_SIGNED_ZIP_URL."
+          else
+            echo "No Microsoft-signed ducks_vac package configured — skipping driver bundle."
+          fi
 
       - name: Verify bundled resources
         if: github.event_name != 'pull_request'
@@ -319,6 +339,7 @@ jobs:
         run: |
           test -f bazel-bin/ui/dist/win-unpacked/Ducks.exe
           test -f bazel-bin/ui/dist/win-unpacked/resources/bin/ducks-engine.exe
+          test -f bazel-bin/ui/dist/win-unpacked/resources/bin/ducks-vac-installer.exe
           test -f bazel-bin/ui/dist/win-unpacked/resources/config/ducks.default.toml
           test -f bazel-bin/ui/dist/win-unpacked/resources/native/uiohook/uiohook.node
           test -f bazel-bin/ui/dist/win-unpacked/resources/proto/audio.proto
