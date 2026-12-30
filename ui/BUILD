@@ -1,5 +1,5 @@
 load("@aspect_rules_js//js:defs.bzl", "js_library")
-load("//:bazel/rules.bzl", "native_js_binary")
+load("//bazel:rules.bzl", "native_js_binary")
 load("@npm//:defs.bzl", "npm_link_all_packages")
 load("@npm//ui:electron-builder/package_json.bzl", electron_builder_bin = "bin")
 load("@npm//ui:eslint/package_json.bzl", eslint_bin = "bin")

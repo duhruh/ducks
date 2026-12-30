@@ -1,4 +1,6 @@
+load("@rules_cc//cc:defs.bzl", "cc_binary")
 load("@rules_python//python:defs.bzl", "py_binary", "py_test")
+load("//bazel:vm_test.bzl", "windows_vm_test")
 load(":driver.bzl", "windows_kernel_driver")
 
 package(
@@ -138,5 +140,69 @@ py_binary(
         "@windows_sdk_cpp//:signtool",
     ],
     legacy_create_init = 0,
+    target_compatible_with = WIN_ONLY,
+)
+
+cc_binary(
+    name = "ducks_vac_e2e_probe",
+    srcs = ["e2e_probe.cc"],
+    linkopts = select({
+        "@platforms//os:windows": [
+            "ole32.lib",
+            "mmdevapi.lib",
+            "propsys.lib",
+            "uuid.lib",
+        ],
+        "//conditions:default": [],
+    }),
+    target_compatible_with = WIN_ONLY,
+    deps = [
+        "//audio/ducks/mixer:virtual_driver_bridge",
+    ],
+)
+
+py_binary(
+    name = "setup_test_vm",
+    srcs = ["setup_test_vm.py"],
+    legacy_create_init = 0,
+    target_compatible_with = WIN_ONLY,
+)
+
+windows_vm_test(
+    name = "ducks_vac_vm_e2e_test",
+    data = [
+        ":ducks_vac_cat",
+        ":ducks_vac_driver",
+        ":ducks_vac_e2e_probe",
+        ":ducks_vac_inf_staged",
+        "//tools/ducks_vac_installer:ducks-vac-installer",
+        "@windows_sdk_cpp//:signtool",
+    ],
+    guest_script = "vm_e2e_test.ps1",
+    test_sign_driver = True,
+)
+
+py_test(
+    name = "vm_test_runner_dryrun_test",
+    srcs = ["//bazel:vm_test_runner.py"],
+    args = [
+        "--guest-script",
+        "vm_e2e_test.ps1",
+        "--test-sign-driver",
+    ],
+    data = [
+        "vm_e2e_test.ps1",
+        ":ducks_vac_cat",
+        ":ducks_vac_driver",
+        ":ducks_vac_e2e_probe",
+        ":ducks_vac_inf_staged",
+        "//tools/ducks_vac_installer:ducks-vac-installer",
+        "@windows_sdk_cpp//:signtool",
+    ],
+    env = {
+        "DUCKS_VM_BACKEND": "dryrun",
+    },
+    legacy_create_init = 0,
+    main = "//bazel:vm_test_runner.py",
     target_compatible_with = WIN_ONLY,
 )

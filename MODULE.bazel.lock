@@ -471,10 +471,10 @@
   },
   "selectedYankedVersions": {},
   "moduleExtensions": {
-    "//:bazel/extensions.bzl%ducks_deps": {
+    "//bazel:extensions.bzl%ducks_deps": {
       "general": {
         "bzlTransitiveDigest": "eOeqLgYdu3/dtesz251ksdkCQON6gJCoKOtgHEQRrOM=",
-        "usagesDigest": "8y4Z+bED23oDFNtzwJPzvCUbjkmhd+Ialb1aXgmF6F4=",
+        "usagesDigest": "Ws2JGcjLhTHOp7aPhzkDtLVQ71AGsJ2sgOXPnX6RNC4=",
         "recordedInputs": [
           "REPO_MAPPING:,bazel_tools bazel_tools"
         ],

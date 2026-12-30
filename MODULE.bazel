@@ -29,7 +29,7 @@ bazel_dep(name = "aspect_rules_ts", version = "3.8.5")
 bazel_dep(name = "rules_nodejs", version = "6.7.7")
 
 # Non-BCR external archives (JUCE 8, toml11, libuiohook, N-API)
-ducks_deps = use_extension("//:bazel/extensions.bzl", "ducks_deps")
+ducks_deps = use_extension("//bazel:extensions.bzl", "ducks_deps")
 use_repo(
     ducks_deps,
     "electron_win_x64",

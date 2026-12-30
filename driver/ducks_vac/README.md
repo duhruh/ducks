@@ -79,6 +79,28 @@ bazel build //tools/ducks_vac_installer:ducks-vac-installer
 .\bazel-bin\tools\ducks_vac_installer\ducks-vac-installer.exe --uninstall
 ```
 
+## Automated End-to-End VM Testing (`windows_vm_test`)
+
+Ducks includes a reusable Bazel macro (`//bazel:vm_test.bzl`) that restores a clean Hyper-V Windows 11 checkpoint, copies the freshly built & test-signed driver over **PowerShell Direct** (no SSH or host Secure Boot changes required), installs `ducks_vac.sys`, verifies all 5 endpoints + live WASAPI Capture/Render audio via `ducks_vac_e2e_probe.exe`, uninstalls cleanly, and reverts the VM checkpoint (saving minidumps on failure).
+
+```powershell
+# 1. One-time: enable Hyper-V on Windows 11 Pro (Admin PowerShell, then reboot)
+Enable-WindowsOptionalFeature -Online -FeatureName Microsoft-Hyper-V -All
+
+# 2. One-time: create the isolated VM (Secure Boot OFF on the VM only)
+bazel run //driver/ducks_vac:setup_test_vm -- --iso <path-to-Windows11.iso>
+
+# 3. After Windows setup inside the VM: enable testsigning, reboot, and snapshot:
+#    (inside VM) bcdedit /set testsigning on; Restart-Computer
+#    (on host)   Stop-VM -Name DucksDriverTest -Force; Checkpoint-VM -Name DucksDriverTest -SnapshotName CleanTestSign
+
+# 4. Run the full E2E driver test via Bazel anytime:
+bazel test --test_output=streamed `
+  --test_env=DUCKS_VM_USER=<guest-user> `
+  --test_env=DUCKS_VM_PASS=<guest-password> `
+  //driver/ducks_vac:ducks_vac_vm_e2e_test
+```
+
 ## Public Distribution & Microsoft Partner Center Signing
 
 Modern Windows 10/11 machines with Secure Boot enabled only load Microsoft-signed kernel drivers:
