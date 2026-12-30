@@ -29,6 +29,7 @@ import {
   SOUND_STOP_ALL,
 } from "../components/soundboard/utils";
 import { generateId } from "../core/utils";
+import { removeMidiMappingsForSound } from "../reducers/midi";
 import {
   addSoundboardSound,
   deleteSoundboardSound,
@@ -166,6 +167,7 @@ const Soundboard = () => {
 
   const onDeleteSound = (sound: SoundItem) => {
     dispatch(deleteSoundboardSound(sound.uuid));
+    dispatch(removeMidiMappingsForSound(sound.uuid));
     const keyName = generateSoundKey(sound.uuid);
     if (keyName in soundboard.keyMap) {
       void dispatch(unregisterSoundKeybinding(soundboard.keyMap[keyName]));

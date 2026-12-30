@@ -1,3 +1,4 @@
+import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import GraphicEqIcon from "@mui/icons-material/GraphicEq";
 import MusicNoteIcon from "@mui/icons-material/MusicNote";
@@ -6,6 +7,7 @@ import StopIcon from "@mui/icons-material/Stop";
 import VolumeUpIcon from "@mui/icons-material/VolumeUp";
 import {
   Box,
+  ButtonBase,
   IconButton,
   LinearProgress,
   Paper,
@@ -15,7 +17,17 @@ import {
 } from "@mui/material";
 import { alpha } from "@mui/material/styles";
 import { useEffect, useState } from "react";
-import type { KeyBinding, SoundItem } from "../../types/models";
+import { shallowEqual, useSelector } from "react-redux";
+import { useMidiLearn } from "../../contexts/MidiContext";
+import { removeMidiMapping } from "../../reducers/midi";
+import {
+  formatMidiControlCode,
+  formatMidiInputFriendly,
+  getMidiTargetKey,
+} from "../../services/MidiService";
+import { selectMidi, useAppDispatch } from "../../store/hooks";
+import { DECK_COLORS } from "../../theme";
+import type { KeyBinding, MidiTarget, SoundItem } from "../../types/models";
 import HotKeyEdit from "./HotKeyEdit";
 import { generateSoundKey } from "./utils";
 
@@ -49,6 +61,10 @@ const AudioWrap = ({
   onSoundVolumeChange,
 }: AudioWrapProps) => {
   const [localVolume, setLocalVolume] = useState(sound.volume);
+  const midi = useSelector(selectMidi, shallowEqual);
+  const dispatch = useAppDispatch();
+  const { midiMapMode, learningTargetKey, startLearnForTarget, openMidiMapMode } =
+    useMidiLearn();
 
   useEffect(() => {
     setLocalVolume(sound.volume);
@@ -60,6 +76,14 @@ const AudioWrap = ({
   const ext = extMatch ? extMatch[1].toUpperCase() : "AUDIO";
   const displayName = extMatch ? fullName.slice(0, -extMatch[0].length) : fullName;
   const volumePercent = Math.round(localVolume * 100);
+  const midiTarget: MidiTarget = {
+    kind: "soundboard.play",
+    soundId: sound.uuid,
+    label: `Sound · ${displayName}`,
+  };
+  const midiKey = getMidiTargetKey(midiTarget);
+  const midiMapping = midi?.mappings?.[midiKey];
+  const isMidiLearning = learningTargetKey === midiKey;
 
   return (
     <Paper
@@ -74,7 +98,13 @@ const AudioWrap = ({
           ? "linear-gradient(160deg, #244c88 0%, #193765 100%)"
           : "#1d3f73",
         border: `1px solid ${
-          isPlaying ? "rgba(255, 212, 59, 0.85)" : "rgba(147, 197, 253, 0.18)"
+          isMidiLearning
+            ? DECK_COLORS.yellow
+            : midiMapMode
+            ? "rgba(34, 211, 238, 0.5)"
+            : isPlaying
+            ? "rgba(255, 212, 59, 0.85)"
+            : "rgba(147, 197, 253, 0.18)"
         }`,
         boxShadow: isPlaying
           ? "0 0 0 1px rgba(255, 212, 59, 0.35), 0 0 22px rgba(41, 121, 255, 0.38), 0 12px 24px rgba(4, 14, 30, 0.45)"
@@ -258,14 +288,85 @@ const AudioWrap = ({
           borderTop: "1px solid rgba(147, 197, 253, 0.14)",
         }}
       >
-        <HotKeyEdit
-          compact
-          name={soundKey}
-          currentBinding={binding}
-          currentKeyMap={currentKeyMap}
-          onAddKeyBinding={onAddKeyBinding}
-          onRemoveKeyBinding={onRemoveKeyBinding}
-        />
+        <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, minWidth: 0 }}>
+          <HotKeyEdit
+            compact
+            name={soundKey}
+            currentBinding={binding}
+            currentKeyMap={currentKeyMap}
+            onAddKeyBinding={onAddKeyBinding}
+            onRemoveKeyBinding={onRemoveKeyBinding}
+          />
+          {(midiMapMode || midiMapping) && (
+            <Box sx={{ display: "flex", alignItems: "center", gap: 0.3, flexShrink: 0 }}>
+              <Tooltip
+                title={
+                  midiMapping
+                    ? `${formatMidiInputFriendly(midiMapping)} (${formatMidiControlCode(
+                        midiMapping
+                      )}) — click to ${midiMapMode ? "re-learn" : "edit"}`
+                    : `Bind a MIDI pad or button to play ${displayName}`
+                }
+              >
+                <ButtonBase
+                  data-testid={`midi-bind-${midiKey}`}
+                  onClick={() =>
+                    midiMapMode
+                      ? startLearnForTarget(midiTarget, "trigger")
+                      : openMidiMapMode()
+                  }
+                  sx={{
+                    height: 22,
+                    px: 0.7,
+                    borderRadius: "6px",
+                    fontSize: "0.58rem",
+                    fontWeight: 800,
+                    whiteSpace: "nowrap",
+                    color: isMidiLearning
+                      ? "#071122"
+                      : midiMapping
+                      ? "#67e8f9"
+                      : "#93c5fd",
+                    bgcolor: isMidiLearning
+                      ? DECK_COLORS.yellow
+                      : midiMapping
+                      ? "rgba(6, 182, 212, 0.16)"
+                      : "rgba(41, 121, 255, 0.16)",
+                    border: isMidiLearning
+                      ? `1px solid ${DECK_COLORS.yellowLight}`
+                      : midiMapping
+                      ? "1px solid rgba(34, 211, 238, 0.42)"
+                      : "1px dashed rgba(96, 165, 250, 0.55)",
+                  }}
+                >
+                  {isMidiLearning
+                    ? "Tap pad..."
+                    : midiMapping
+                    ? midi?.advancedMode
+                      ? formatMidiControlCode(midiMapping)
+                      : "MIDI"
+                    : "Bind Pad"}
+                </ButtonBase>
+              </Tooltip>
+              {midiMapMode && midiMapping && (
+                <IconButton
+                  size="small"
+                  aria-label={`Clear MIDI pad for ${displayName}`}
+                  onClick={() => dispatch(removeMidiMapping(midiKey))}
+                  sx={{
+                    width: 18,
+                    height: 18,
+                    p: 0,
+                    color: "#94a3b8",
+                    "&:hover": { color: DECK_COLORS.red },
+                  }}
+                >
+                  <CloseRoundedIcon sx={{ fontSize: 12 }} />
+                </IconButton>
+              )}
+            </Box>
+          )}
+        </Box>
 
         <Box sx={{ display: "flex", alignItems: "center", gap: 0.4 }}>
           <Tooltip title="Play">

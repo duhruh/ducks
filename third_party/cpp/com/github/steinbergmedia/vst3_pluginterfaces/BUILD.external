@@ -1,0 +1,20 @@
+load("@rules_cc//cc:defs.bzl", "cc_library")
+
+cc_library(
+    name = "pluginterfaces",
+    srcs = [
+        "pluginterfaces/base/conststringtable.cpp",
+        "pluginterfaces/base/coreiids.cpp",
+        "pluginterfaces/base/funknown.cpp",
+        "pluginterfaces/base/ustring.cpp",
+    ],
+    hdrs = glob([
+        "pluginterfaces/base/*.h",
+        "pluginterfaces/gui/*.h",
+        "pluginterfaces/vst/*.h",
+        "pluginterfaces/test/*.h",
+    ]),
+    defines = ["RELEASE=1"],
+    includes = ["."],
+    visibility = ["//visibility:public"],
+)

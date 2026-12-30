@@ -3,13 +3,19 @@ import { styled } from "@mui/material/styles";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { shallowEqual, useSelector } from "react-redux";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import MidiPanel from "../components/MidiPanel";
 import OnboardingWizard from "../components/OnboardingWizard";
 import SideBar from "../components/SideBar";
 import TopBar from "../components/TopBar";
 import TrayPopover from "../components/TrayPopover";
 import UpdateDialog from "../components/UpdateDialog";
 import UpdateSplash from "../components/UpdateSplash";
+import { matchesKeyBinding } from "../components/soundboard/utils";
 import { isCloudAccountsEnabled } from "../config/features";
+import {
+  isControlLearnListening,
+  MidiProvider,
+} from "../contexts/MidiContext";
 import { isBuiltinDucksPlugin } from "../data/builtinPlugins";
 import { STARTER_PRESETS } from "../data/starterPresets";
 import { continueOffline } from "../reducers/auth";
@@ -25,24 +31,46 @@ import {
   toggleDucksIsRunning,
   toggleDucksIsStarted,
 } from "../reducers/ducks";
+import { updateNodeParameter } from "../reducers/graph";
+import {
+  migrateLegacyMidiBindings,
+  migrateLegacyVoiceHotkeys,
+} from "../reducers/midi";
 import { listPlugins } from "../reducers/plugins";
 import {
+  clearAllMidiBindings,
+  toggleStripRoute,
+  updateMixerBus,
+  updateMixerStrip,
+} from "../reducers/mixer";
+import {
   addDucksLog,
+  clearGlobalHotkey,
   setConfigPath,
   setExePath,
   setOnboardingCompleted,
 } from "../reducers/settings";
+import {
+  doesEventMatchMapping,
+  midiService,
+  midiValueToRange,
+} from "../services/MidiService";
+import { soundboardEngine } from "../services/SoundboardEngine";
 import { services } from "../store";
 import {
   selectAuth,
   selectDashboard,
   selectDucks,
+  selectGraph,
+  selectMidi,
   selectMixer,
   selectSettings,
+  selectSoundboard,
   useAppDispatch,
 } from "../store/hooks";
 import { DECK_COLORS } from "../theme";
 import type { UpdateStatus } from "../types/ducksApi";
+import type { MidiTarget, MidiTriggerMode } from "../types/models";
 import Account from "./Account";
 import AuthRoute from "./AuthRoute";
 import Dashboard from "./Dashboard";
@@ -72,8 +100,11 @@ const Root = () => {
   const auth = useSelector(selectAuth, shallowEqual);
   const ducks = useSelector(selectDucks, shallowEqual);
   const dashboard = useSelector(selectDashboard, shallowEqual);
+  const graph = useSelector(selectGraph, shallowEqual);
+  const midi = useSelector(selectMidi, shallowEqual);
   const mixer = useSelector(selectMixer, shallowEqual);
   const settings = useSelector(selectSettings, shallowEqual);
+  const soundboard = useSelector(selectSoundboard, shallowEqual);
   const dispatch = useAppDispatch();
   const location = useLocation();
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus>(INITIAL_UPDATE_STATUS);
@@ -87,18 +118,42 @@ const Root = () => {
   const cloudAccountsEnabled = isCloudAccountsEnabled();
   const showShell = !cloudAccountsEnabled || auth.isLoggedIn;
 
-  // Hold latest state in refs so processRunner & tray IPC listeners register once on mount.
+  // Hold latest state in refs so processRunner, tray IPC, and MIDI listeners register once on mount.
   const settingsRef = useRef(settings);
   const ducksRef = useRef(ducks);
   const dashboardRef = useRef(dashboard);
+  const graphRef = useRef(graph);
+  const midiRef = useRef(midi);
   const mixerRef = useRef(mixer);
+  const soundboardRef = useRef(soundboard);
+  const voiceHandlersRef = useRef<{
+    mute: () => void;
+    bypass: () => void;
+    cyclePreset: () => void;
+  }>({
+    mute: () => {},
+    bypass: () => {},
+    cyclePreset: () => {},
+  });
+  const pushMixerStateImmediateRef = useRef<
+    (
+      strips: typeof mixerRef.current.strips,
+      buses: typeof mixerRef.current.buses
+    ) => void
+  >(() => {});
+  const pushParamRef = useRef<
+    (nodePath: string, paramName: string, value: number) => void
+  >(() => {});
 
   useEffect(() => {
     settingsRef.current = settings;
     ducksRef.current = ducks;
     dashboardRef.current = dashboard;
+    graphRef.current = graph;
+    midiRef.current = midi;
     mixerRef.current = mixer;
-  }, [settings, ducks, dashboard, mixer]);
+    soundboardRef.current = soundboard;
+  }, [settings, ducks, dashboard, graph, midi, mixer, soundboard]);
 
   // Own audio engine lifecycle listeners globally so tray toggling works regardless of active route.
   useEffect(() => {
@@ -236,6 +291,466 @@ const Root = () => {
     mixer.strips,
   ]);
 
+  // Migrate any legacy mixer.midiBindings once into the unified midi slice.
+  useEffect(() => {
+    if (isAuxiliaryWindow) {
+      return;
+    }
+    const legacy = mixer.midiBindings;
+    if (legacy && Object.keys(legacy).length > 0) {
+      dispatch(
+        migrateLegacyMidiBindings({
+          bindings: legacy,
+          enabled: mixer.midiEnabled,
+        })
+      );
+      dispatch(clearAllMidiBindings());
+    }
+  }, [dispatch, isAuxiliaryWindow, mixer.midiBindings, mixer.midiEnabled]);
+
+  // Migrate any legacy settings.ducks.globalHotkeys once into unified midi.hotkeys.
+  useEffect(() => {
+    if (isAuxiliaryWindow) {
+      return;
+    }
+    const legacy = settings.ducks.globalHotkeys;
+    if (!legacy) {
+      return;
+    }
+    const hasMute = Boolean(
+      legacy.muteMic && (legacy.muteMic.sequence || legacy.muteMic.events?.length)
+    );
+    const hasBypass = Boolean(
+      legacy.toggleBypass &&
+        (legacy.toggleBypass.sequence || legacy.toggleBypass.events?.length)
+    );
+    const hasCycle = Boolean(
+      legacy.cyclePreset &&
+        (legacy.cyclePreset.sequence || legacy.cyclePreset.events?.length)
+    );
+    if (hasMute || hasBypass || hasCycle) {
+      dispatch(migrateLegacyVoiceHotkeys(legacy));
+      if (hasMute) dispatch(clearGlobalHotkey("muteMic"));
+      if (hasBypass) dispatch(clearGlobalHotkey("toggleBypass"));
+      if (hasCycle) dispatch(clearGlobalHotkey("cyclePreset"));
+    }
+  }, [dispatch, isAuxiliaryWindow, settings.ducks.globalHotkeys]);
+
+  const executeTriggerTarget = useCallback(
+    (
+      target: MidiTarget,
+      triggerMode: MidiTriggerMode,
+      edge: "press" | "release" | "none",
+      invert: boolean
+    ) => {
+      if (edge === "none") {
+        return;
+      }
+      const resolveBoolTrigger = (current: boolean): boolean | null => {
+        if (triggerMode === "hold") {
+          return edge === "press" ? !invert : invert;
+        }
+        return edge === "press" ? !current : null;
+      };
+
+      if (target.kind === "voice.mute") {
+        if (edge === "press") {
+          voiceHandlersRef.current.mute();
+        }
+        return;
+      }
+      if (target.kind === "voice.bypass") {
+        if (edge === "press") {
+          voiceHandlersRef.current.bypass();
+        }
+        return;
+      }
+      if (target.kind === "voice.cyclePreset") {
+        if (edge === "press") {
+          voiceHandlersRef.current.cyclePreset();
+        }
+        return;
+      }
+
+      const latestMixer = mixerRef.current;
+      if (
+        (target.kind === "mixer.strip.mute" ||
+          target.kind === "mixer.strip.solo" ||
+          target.kind === "mixer.strip.mono" ||
+          target.kind === "mixer.strip.fxBypass") &&
+        target.stripId
+      ) {
+        const strip = latestMixer.strips.find((s) => s.id === target.stripId);
+        if (!strip) return;
+        const field =
+          target.kind === "mixer.strip.mute"
+            ? "muted"
+            : target.kind === "mixer.strip.solo"
+            ? "solo"
+            : target.kind === "mixer.strip.mono"
+            ? "mono"
+            : "fxBypass";
+        const nextVal = resolveBoolTrigger(strip[field]);
+        if (nextVal !== null && nextVal !== strip[field]) {
+          dispatch(
+            updateMixerStrip({ id: target.stripId, patch: { [field]: nextVal } })
+          );
+          const nextStrips = latestMixer.strips.map((s) =>
+            s.id === target.stripId ? { ...s, [field]: nextVal } : s
+          );
+          mixerRef.current = { ...latestMixer, strips: nextStrips };
+          pushMixerStateImmediateRef.current(nextStrips, latestMixer.buses);
+        }
+        return;
+      }
+
+      if (
+        target.kind === "mixer.strip.route" &&
+        target.stripId &&
+        target.busId
+      ) {
+        const strip = latestMixer.strips.find((s) => s.id === target.stripId);
+        if (!strip) return;
+        const has = strip.routes.includes(target.busId);
+        const nextVal = resolveBoolTrigger(has);
+        if (nextVal !== null && nextVal !== has) {
+          dispatch(
+            toggleStripRoute({ stripId: target.stripId, busId: target.busId })
+          );
+          const nextStrips = latestMixer.strips.map((s) =>
+            s.id === target.stripId
+              ? {
+                  ...s,
+                  routes: nextVal
+                    ? [...s.routes, target.busId as string]
+                    : s.routes.filter((r) => r !== target.busId),
+                }
+              : s
+          );
+          mixerRef.current = { ...latestMixer, strips: nextStrips };
+          pushMixerStateImmediateRef.current(nextStrips, latestMixer.buses);
+        }
+        return;
+      }
+
+      if (target.kind === "mixer.bus.mute" && target.busId) {
+        const bus = latestMixer.buses.find((b) => b.id === target.busId);
+        if (!bus) return;
+        const nextVal = resolveBoolTrigger(bus.muted);
+        if (nextVal !== null && nextVal !== bus.muted) {
+          dispatch(
+            updateMixerBus({ id: target.busId, patch: { muted: nextVal } })
+          );
+          const nextBuses = latestMixer.buses.map((b) =>
+            b.id === target.busId ? { ...b, muted: nextVal } : b
+          );
+          mixerRef.current = { ...latestMixer, buses: nextBuses };
+          pushMixerStateImmediateRef.current(latestMixer.strips, nextBuses);
+        }
+        return;
+      }
+
+      if (target.kind === "soundboard.play" && target.soundId) {
+        const sound = soundboardRef.current.sounds.find(
+          (s) => s.uuid === target.soundId
+        );
+        if (!sound) return;
+        const useNative = latestMixer.enabled && ducksRef.current.isRunning;
+        if (edge === "press") {
+          if (useNative) {
+            void services.audio.PlaySoundboardClip({
+              clipId: sound.uuid,
+              filePath: sound.path,
+              volume: sound.volume,
+            });
+          } else {
+            soundboardEngine.play(sound);
+          }
+        } else if (edge === "release" && triggerMode === "hold") {
+          if (useNative) {
+            void services.audio.StopSoundboardClips({ clipId: sound.uuid });
+          } else {
+            soundboardEngine.stop(sound.uuid);
+          }
+        }
+        return;
+      }
+
+      if (
+        target.kind === "graph.param" &&
+        target.graphId &&
+        target.nodeId &&
+        target.paramName
+      ) {
+        const savedGraph = dashboardRef.current.graphs.find(
+          (g) => g.id === target.graphId
+        );
+        const savedNode = savedGraph?.nodes.find((n) => n.id === target.nodeId);
+        const savedParam = savedNode?.instance?.parameters?.find(
+          (p) => p.name === target.paramName
+        );
+        const currentBool = (savedParam?.value ?? 0) >= 0.5;
+        const toggled = resolveBoolTrigger(currentBool);
+        if (toggled !== null) {
+          const nextVal = toggled ? 1 : 0;
+          dispatch(
+            updateSavedGraphNodeParameter({
+              graphId: target.graphId,
+              nodeId: target.nodeId,
+              paramName: target.paramName,
+              value: nextVal,
+            })
+          );
+          if (graphRef.current.editGraph.id === target.graphId) {
+            dispatch(
+              updateNodeParameter({
+                nodeId: target.nodeId,
+                paramName: target.paramName,
+                value: nextVal,
+              })
+            );
+          }
+          pushParamRef.current(
+            `${target.graphId}.${target.nodeId}`,
+            target.paramName,
+            nextVal
+          );
+        }
+      }
+    },
+    [dispatch]
+  );
+
+  // Keep saved hardware MIDI mappings live across Mixer, Soundboard, Patchbay, and tray.
+  const midiMappingCount = Object.keys(midi?.mappings ?? {}).length;
+  const midiEnabled = midi?.enabled ?? true;
+
+  useEffect(() => {
+    if (isAuxiliaryWindow || !midiEnabled || midiMappingCount === 0) {
+      return;
+    }
+    void midiService.initialize();
+  }, [isAuxiliaryWindow, midiEnabled, midiMappingCount]);
+
+  useEffect(() => {
+    if (isAuxiliaryWindow) {
+      return;
+    }
+    let mixerTimer: number | null = null;
+    let pendingMixerState: {
+      enabled: boolean;
+      strips: typeof mixerRef.current.strips;
+      buses: typeof mixerRef.current.buses;
+    } | null = null;
+    let paramTimer: number | null = null;
+    const pendingParams = new Map<
+      string,
+      { nodePath: string; paramName: string; value: number }
+    >();
+
+    const flushMixer = () => {
+      mixerTimer = null;
+      const latest = pendingMixerState;
+      pendingMixerState = null;
+      if (!latest || !ducksRef.current.isRunning || !latest.enabled) {
+        return;
+      }
+      void services.audio.SetMixerState({ state: latest }).catch(() => {
+        // Ignore transient gRPC errors during rapid slider sweeps.
+      });
+    };
+
+    const flushParams = () => {
+      paramTimer = null;
+      const entries = Array.from(pendingParams.values());
+      pendingParams.clear();
+      if (!ducksRef.current.isRunning) {
+        return;
+      }
+      for (const item of entries) {
+        void services.audio
+          .SetPluginParameter({
+            nodeId: item.nodePath,
+            parameter: { name: item.paramName, value: item.value },
+          })
+          .catch(() => {
+            // Ignore transient gRPC errors during rapid knob sweeps.
+          });
+      }
+    };
+
+    const queueMixerPush = (
+      strips: typeof mixerRef.current.strips,
+      buses: typeof mixerRef.current.buses,
+      immediate = false
+    ) => {
+      if (!ducksRef.current.isRunning || !mixerRef.current.enabled) {
+        return;
+      }
+      pendingMixerState = { enabled: true, strips, buses };
+      if (immediate) {
+        if (mixerTimer !== null) {
+          window.clearTimeout(mixerTimer);
+          mixerTimer = null;
+        }
+        flushMixer();
+        return;
+      }
+      if (mixerTimer === null) {
+        mixerTimer = window.setTimeout(flushMixer, 25);
+      }
+    };
+
+    const queueParamPush = (
+      nodePath: string,
+      paramName: string,
+      value: number
+    ) => {
+      pendingParams.set(`${nodePath}:${paramName}`, {
+        nodePath,
+        paramName,
+        value,
+      });
+      if (paramTimer === null) {
+        paramTimer = window.setTimeout(flushParams, 25);
+      }
+    };
+
+    pushMixerStateImmediateRef.current = (strips, buses) => {
+      queueMixerPush(strips, buses, true);
+    };
+    pushParamRef.current = queueParamPush;
+
+    const unsubscribe = midiService.subscribeControl((event) => {
+      const latestMidi = midiRef.current;
+      if (latestMidi?.enabled === false) {
+        return;
+      }
+      const mappings = Object.values(latestMidi?.mappings ?? {});
+      if (mappings.length === 0) {
+        return;
+      }
+
+      let nextStrips = mixerRef.current.strips;
+      let nextBuses = mixerRef.current.buses;
+      let mixerChangedContinuous = false;
+
+      for (const mapping of mappings) {
+        if (!doesEventMatchMapping(event, mapping)) {
+          continue;
+        }
+        const { target } = mapping;
+        const triggerMode = mapping.triggerMode ?? "toggle";
+        const edge = event.edge ?? "none";
+        const invert = Boolean(mapping.invert);
+
+        if (target.kind === "mixer.strip.gain" && target.stripId) {
+          const nextDb = Math.min(
+            12,
+            Math.max(
+              -60,
+              midiValueToRange(
+                event.normalized,
+                mapping.minValue,
+                mapping.maxValue,
+                invert,
+                0.5
+              )
+            )
+          );
+          const idx = nextStrips.findIndex((s) => s.id === target.stripId);
+          if (idx >= 0 && nextStrips[idx].gainDb !== nextDb) {
+            dispatch(
+              updateMixerStrip({
+                id: target.stripId,
+                patch: { gainDb: nextDb },
+              })
+            );
+            nextStrips = nextStrips.map((s) =>
+              s.id === target.stripId ? { ...s, gainDb: nextDb } : s
+            );
+            mixerChangedContinuous = true;
+          }
+        } else if (target.kind === "mixer.bus.gain" && target.busId) {
+          const nextDb = Math.min(
+            12,
+            Math.max(
+              -60,
+              midiValueToRange(
+                event.normalized,
+                mapping.minValue,
+                mapping.maxValue,
+                invert,
+                0.5
+              )
+            )
+          );
+          const idx = nextBuses.findIndex((b) => b.id === target.busId);
+          if (idx >= 0 && nextBuses[idx].gainDb !== nextDb) {
+            dispatch(
+              updateMixerBus({ id: target.busId, patch: { gainDb: nextDb } })
+            );
+            nextBuses = nextBuses.map((b) =>
+              b.id === target.busId ? { ...b, gainDb: nextDb } : b
+            );
+            mixerChangedContinuous = true;
+          }
+        } else if (
+          target.kind === "graph.param" &&
+          event.kind !== "note" &&
+          target.graphId &&
+          target.nodeId &&
+          target.paramName
+        ) {
+          const nextVal = midiValueToRange(
+            event.normalized,
+            mapping.minValue,
+            mapping.maxValue,
+            invert
+          );
+          dispatch(
+            updateSavedGraphNodeParameter({
+              graphId: target.graphId,
+              nodeId: target.nodeId,
+              paramName: target.paramName,
+              value: nextVal,
+            })
+          );
+          if (graphRef.current.editGraph.id === target.graphId) {
+            dispatch(
+              updateNodeParameter({
+                nodeId: target.nodeId,
+                paramName: target.paramName,
+                value: nextVal,
+              })
+            );
+          }
+          queueParamPush(
+            `${target.graphId}.${target.nodeId}`,
+            target.paramName,
+            nextVal
+          );
+        } else {
+          executeTriggerTarget(target, triggerMode, edge, invert);
+        }
+      }
+
+      if (mixerChangedContinuous) {
+        queueMixerPush(nextStrips, nextBuses, false);
+      }
+    });
+
+    return () => {
+      unsubscribe();
+      if (mixerTimer !== null) {
+        window.clearTimeout(mixerTimer);
+      }
+      if (paramTimer !== null) {
+        window.clearTimeout(paramTimer);
+      }
+    };
+  }, [dispatch, executeTriggerTarget, isAuxiliaryWindow]);
+
   const handleToggleEngine = useCallback(() => {
     if (ducksRef.current.isStarted || ducksRef.current.isRunning) {
       services.processRunner.stop();
@@ -342,39 +857,11 @@ const Root = () => {
     handleSelectPresetById,
   ]);
 
-  // Register global voice hotkeys via bundled uiohook addon.
   useEffect(() => {
-    const kb = window.ducksApi?.keybinding;
-    if (isAuxiliaryWindow || !kb) {
-      return;
-    }
-    const hotkeys = settings.ducks.globalHotkeys;
-    if (!hotkeys) return;
-
-    const toCodes = (binding: { events?: Array<{ keyCode: number }> } | null) =>
-      (binding?.events ?? []).map((e) => e.keyCode).filter((c) => c > 0);
-
-    const muteCodes = toCodes(hotkeys.muteMic);
-    const bypassCodes = toCodes(hotkeys.toggleBypass);
-    const cycleCodes = toCodes(hotkeys.cyclePreset);
-
-    if (muteCodes.length > 0 && hotkeys.muteMic) {
-      kb.register(muteCodes, hotkeys.muteMic.events);
-    }
-    if (bypassCodes.length > 0 && hotkeys.toggleBypass) {
-      kb.register(bypassCodes, hotkeys.toggleBypass.events);
-    }
-    if (cycleCodes.length > 0 && hotkeys.cyclePreset) {
-      kb.register(cycleCodes, hotkeys.cyclePreset.events);
-    }
-
-    const unsubscribe = kb.onEvent((payload) => {
-      const pressed = payload.webEvents?.map((e) => e.keyCode).join(",");
-      if (muteCodes.length > 0 && pressed === muteCodes.join(",")) {
-        handleToggleMuteActive();
-      } else if (bypassCodes.length > 0 && pressed === bypassCodes.join(",")) {
-        handleToggleBypassActive();
-      } else if (cycleCodes.length > 0 && pressed === cycleCodes.join(",")) {
+    voiceHandlersRef.current = {
+      mute: handleToggleMuteActive,
+      bypass: handleToggleBypassActive,
+      cyclePreset: () => {
         const idx = STARTER_PRESETS.findIndex(
           (p) => p.graph.id === dashboardRef.current.currentlyRunning
         );
@@ -382,22 +869,186 @@ const Root = () => {
         if (next) {
           handleSelectPresetById(next.graph.id);
         }
+      },
+    };
+  }, [handleToggleMuteActive, handleToggleBypassActive, handleSelectPresetById]);
+
+  // Register unified keyboard hotkeys (in-window + Electron background uiohook + Hold release).
+  const midiHotkeys = midi?.hotkeys;
+  useEffect(() => {
+    if (isAuxiliaryWindow) {
+      return;
+    }
+
+    const enabledHotkeys = midiEnabled
+      ? Object.values(midiHotkeys ?? {}).filter(
+          (hk) =>
+            hk.enabled !== false &&
+            hk.binding?.events &&
+            hk.binding.events.length > 0
+        )
+      : [];
+
+    const lastFiredAt = new Map<string, number>();
+    const heldHotkeys = new Set<string>();
+    const shouldFireDedup = (id: string): boolean => {
+      const now = Date.now();
+      const prev = lastFiredAt.get(id) ?? 0;
+      if (now - prev < 80) {
+        return false;
       }
-    });
+      lastFiredAt.set(id, now);
+      return true;
+    };
+
+    const isEditableTarget = (el: EventTarget | null): boolean => {
+      if (!(el instanceof HTMLElement)) {
+        return false;
+      }
+      if (el.isContentEditable) {
+        return true;
+      }
+      const tag = el.tagName;
+      return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+    };
+
+    const kb = window.ducksApi?.keybinding;
+    const registeredNativeCodes: Array<{ codes: number[]; key: string }> = [];
+    if (kb) {
+      for (const hk of enabledHotkeys) {
+        const codes = hk.binding.events
+          .map((e) => services.keybinding.convertEventToNative(e))
+          .filter((c) => c > 0);
+        if (codes.length > 0) {
+          kb.register(codes, hk.binding.events);
+          registeredNativeCodes.push({ codes, key: codes.join(",") });
+        }
+      }
+    }
+
+    const unsubscribeNative = kb
+      ? kb.onEvent((payload) => {
+          if (midiRef.current?.enabled === false || isControlLearnListening()) {
+            return;
+          }
+          const pressedKey = (payload.webEvents ?? [])
+            .map((e) => services.keybinding.convertEventToNative(e))
+            .filter((c) => c > 0)
+            .join(",");
+          if (!pressedKey) return;
+          for (const hk of enabledHotkeys) {
+            const codesKey = hk.binding.events
+              .map((e) => services.keybinding.convertEventToNative(e))
+              .filter((c) => c > 0)
+              .join(",");
+            if (codesKey && codesKey === pressedKey && shouldFireDedup(hk.id)) {
+              executeTriggerTarget(
+                hk.target,
+                hk.triggerMode ?? "toggle",
+                "press",
+                Boolean(hk.invert)
+              );
+            }
+          }
+        })
+      : null;
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        midiRef.current?.enabled === false ||
+        isControlLearnListening() ||
+        event.repeat
+      ) {
+        return;
+      }
+      const hasModifierOrFunctionOrMedia =
+        event.ctrlKey ||
+        event.altKey ||
+        event.metaKey ||
+        /^F\d+$/.test(event.code) ||
+        /^(Media|AudioVolume)/.test(event.code);
+      if (isEditableTarget(event.target) && !hasModifierOrFunctionOrMedia) {
+        return;
+      }
+      const currentList = Object.values(midiRef.current?.hotkeys ?? {});
+      for (const hk of currentList) {
+        if (hk.enabled === false) continue;
+        if (!matchesKeyBinding(hk.binding, event)) continue;
+        if (!shouldFireDedup(hk.id)) continue;
+        if (hk.triggerMode === "hold") {
+          heldHotkeys.add(hk.id);
+        }
+        executeTriggerTarget(
+          hk.target,
+          hk.triggerMode ?? "toggle",
+          "press",
+          Boolean(hk.invert)
+        );
+      }
+    };
+
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (heldHotkeys.size === 0) {
+        return;
+      }
+      const currentMap = midiRef.current?.hotkeys ?? {};
+      for (const id of Array.from(heldHotkeys)) {
+        const hk = currentMap[id];
+        if (!hk) {
+          heldHotkeys.delete(id);
+          continue;
+        }
+        const events = hk.binding?.events ?? [];
+        const trigger = events[events.length - 1];
+        if (trigger && event.code === trigger.code) {
+          heldHotkeys.delete(id);
+          executeTriggerTarget(
+            hk.target,
+            hk.triggerMode ?? "toggle",
+            "release",
+            Boolean(hk.invert)
+          );
+        }
+      }
+    };
+
+    const onBlur = () => {
+      if (heldHotkeys.size === 0) {
+        return;
+      }
+      const currentMap = midiRef.current?.hotkeys ?? {};
+      for (const id of Array.from(heldHotkeys)) {
+        heldHotkeys.delete(id);
+        const hk = currentMap[id];
+        if (hk) {
+          executeTriggerTarget(
+            hk.target,
+            hk.triggerMode ?? "toggle",
+            "release",
+            Boolean(hk.invert)
+          );
+        }
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown, false);
+    window.addEventListener("keyup", onKeyUp, false);
+    window.addEventListener("blur", onBlur);
 
     return () => {
-      unsubscribe();
-      if (muteCodes.length > 0) kb.unregister(muteCodes);
-      if (bypassCodes.length > 0) kb.unregister(bypassCodes);
-      if (cycleCodes.length > 0) kb.unregister(cycleCodes);
+      window.removeEventListener("keydown", onKeyDown, false);
+      window.removeEventListener("keyup", onKeyUp, false);
+      window.removeEventListener("blur", onBlur);
+      if (unsubscribeNative) {
+        unsubscribeNative();
+      }
+      if (kb) {
+        for (const entry of registeredNativeCodes) {
+          kb.unregister(entry.codes);
+        }
+      }
     };
-  }, [
-    isAuxiliaryWindow,
-    settings.ducks.globalHotkeys,
-    handleToggleMuteActive,
-    handleToggleBypassActive,
-    handleSelectPresetById,
-  ]);
+  }, [executeTriggerTarget, isAuxiliaryWindow, midiEnabled, midiHotkeys]);
 
   // Auto-open the onboarding wizard once on first launch in Electron.
   useEffect(() => {
@@ -636,12 +1287,13 @@ const Root = () => {
   }
 
   return (
-    <StyledRoot>
-      <TopBar
-        updateStatus={updateStatus}
-        onOpenUpdateDialog={() => setUpdateDialogOpen(true)}
-        onToggleEngine={window.ducksApi?.process ? handleToggleEngine : undefined}
-      />
+    <MidiProvider>
+      <StyledRoot>
+        <TopBar
+          updateStatus={updateStatus}
+          onOpenUpdateDialog={() => setUpdateDialogOpen(true)}
+          onToggleEngine={window.ducksApi?.process ? handleToggleEngine : undefined}
+        />
       <Box
         sx={{
           display: "flex",
@@ -693,6 +1345,7 @@ const Root = () => {
               overflow: "auto",
             }}
           >
+            <MidiPanel />
             <Routes>
               <Route path="/" element={<Navigate replace to="/dashboard" />} />
               <Route
@@ -808,7 +1461,8 @@ const Root = () => {
           }}
         />
       )}
-    </StyledRoot>
+      </StyledRoot>
+    </MidiProvider>
   );
 };
 

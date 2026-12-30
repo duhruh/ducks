@@ -43,10 +43,17 @@ export interface NativeKeybindPayload {
   };
 }
 
+export type EngineVariant = "juce" | "native";
+
 export interface EngineDefaults {
   exe: string;
   configPath: string;
   isBundled?: boolean;
+  engines?: {
+    juce?: string;
+    native?: string;
+    activeDefault?: EngineVariant;
+  };
 }
 
 export type UpdatePhase =

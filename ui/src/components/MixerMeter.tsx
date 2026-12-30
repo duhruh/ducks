@@ -18,12 +18,21 @@ const MixerMeter = ({ leftDb, rightDb, height = 160 }: MixerMeterProps) => {
 
   const barStyle = (pct: number) => ({
     position: "relative" as const,
-    width: "8px",
+    width: "7px",
     height: `${height}px`,
     borderRadius: "4px",
     bgcolor: "#071122",
     border: "1px solid rgba(147, 197, 253, 0.16)",
     overflow: "hidden",
+    "&::before": {
+      content: '""',
+      position: "absolute",
+      inset: 0,
+      zIndex: 1,
+      pointerEvents: "none",
+      backgroundImage:
+        "repeating-linear-gradient(0deg, transparent 0px, transparent 4px, rgba(7, 17, 34, 0.55) 4px, rgba(7, 17, 34, 0.55) 5.5px)",
+    },
     "&::after": {
       content: '""',
       position: "absolute",
@@ -43,7 +52,7 @@ const MixerMeter = ({ leftDb, rightDb, height = 160 }: MixerMeterProps) => {
       sx={{
         display: "flex",
         alignItems: "flex-end",
-        gap: "4px",
+        gap: "3px",
         px: 0.25,
         flexShrink: 0,
       }}

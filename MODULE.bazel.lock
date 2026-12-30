@@ -473,7 +473,7 @@
   "moduleExtensions": {
     "//bazel:extensions.bzl%ducks_deps": {
       "general": {
-        "bzlTransitiveDigest": "WUonRemq70XXxLN0PSttowbG8g8HJTn0n0CoyNCmoHs=",
+        "bzlTransitiveDigest": "vwsRyYWonWYDgll5SZkflQHcUh1/aFnWF7n7hXZj2Sw=",
         "usagesDigest": "Ws2JGcjLhTHOp7aPhzkDtLVQ71AGsJ2sgOXPnX6RNC4=",
         "recordedInputs": [
           "REPO_MAPPING:,bazel_tools bazel_tools"
@@ -490,6 +490,103 @@
               ]
             }
           },
+          "asio": {
+            "repoRuleId": "@@bazel_tools//tools/build_defs/repo:http.bzl%http_archive",
+            "attributes": {
+              "build_file": "@@//:third_party/cpp/net/steinberg/BUILD.external",
+              "sha256": "ef5c3d2d6ce0ee83adfd90dad9fc1c77a7e0e82e46218312ff610919503d8da6",
+              "strip_prefix": "ASIOSDK",
+              "urls": [
+                "https://download.steinberg.net/sdk_downloads/ASIO-SDK_2.3.5_2026-12-10.zip"
+              ]
+            }
+          },
+          "portaudio": {
+            "repoRuleId": "@@bazel_tools//tools/build_defs/repo:http.bzl%http_archive",
+            "attributes": {
+              "build_file": "@@//:third_party/cpp/com/github/PortAudio/portaudio/BUILD.external",
+              "patch_args": [
+                "-p1"
+              ],
+              "patches": [
+                "@@//:third_party/cpp/com/github/PortAudio/portaudio/asio_235.patch"
+              ],
+              "sha256": "5af29ba58bbdbb7bbcefaaecc77ec8fc413f0db6f4c4e286c40c3e1b83174fa0",
+              "strip_prefix": "portaudio-19.7.0",
+              "urls": [
+                "https://github.com/PortAudio/portaudio/archive/refs/tags/v19.7.0.tar.gz"
+              ]
+            }
+          },
+          "vst3_base": {
+            "repoRuleId": "@@bazel_tools//tools/build_defs/repo:http.bzl%http_archive",
+            "attributes": {
+              "add_prefix": "base",
+              "build_file": "@@//:third_party/cpp/com/github/steinbergmedia/vst3_base/BUILD.external",
+              "sha256": "3ac62b2e271b87863ce50399b40549c204fc21065134247f87d8b84381692ced",
+              "strip_prefix": "vst3_base-3.8.1_build_84",
+              "urls": [
+                "https://github.com/steinbergmedia/vst3_base/archive/refs/tags/v3.8.1_build_84.tar.gz"
+              ]
+            }
+          },
+          "vst3_pluginterfaces": {
+            "repoRuleId": "@@bazel_tools//tools/build_defs/repo:http.bzl%http_archive",
+            "attributes": {
+              "add_prefix": "pluginterfaces",
+              "build_file": "@@//:third_party/cpp/com/github/steinbergmedia/vst3_pluginterfaces/BUILD.external",
+              "sha256": "19e88e225b6ecb4a3c429d3ff2fd511be9c6c8b8b1c7e86b05949b45c0553e2d",
+              "strip_prefix": "vst3_pluginterfaces-3.8.1_build_84",
+              "urls": [
+                "https://github.com/steinbergmedia/vst3_pluginterfaces/archive/refs/tags/v3.8.1_build_84.tar.gz"
+              ]
+            }
+          },
+          "vst3_public_sdk": {
+            "repoRuleId": "@@bazel_tools//tools/build_defs/repo:http.bzl%http_archive",
+            "attributes": {
+              "add_prefix": "public.sdk",
+              "build_file": "@@//:third_party/cpp/com/github/steinbergmedia/vst3_public_sdk/BUILD.external",
+              "sha256": "f683db0c831dd6603a1bb8c7747a6e1dd223ac3423e288b08c5706cf30b76ae8",
+              "strip_prefix": "vst3_public_sdk-3.8.1_build_84",
+              "urls": [
+                "https://github.com/steinbergmedia/vst3_public_sdk/archive/refs/tags/v3.8.1_build_84.tar.gz"
+              ]
+            }
+          },
+          "pocketfft": {
+            "repoRuleId": "@@bazel_tools//tools/build_defs/repo:http.bzl%http_archive",
+            "attributes": {
+              "build_file": "@@//:third_party/cpp/com/github/mreineck/pocketfft/BUILD.external",
+              "sha256": "32c7add122bd69bfa6d748e324a6fd4c011742c2b79cc07cb7ac27c3d8ae2e16",
+              "strip_prefix": "pocketfft-2b80f5e8f323e5c5f5aa8f4f579265d9c364728d",
+              "urls": [
+                "https://github.com/mreineck/pocketfft/archive/2b80f5e8f323e5c5f5aa8f4f579265d9c364728d.tar.gz"
+              ]
+            }
+          },
+          "dr_libs": {
+            "repoRuleId": "@@bazel_tools//tools/build_defs/repo:http.bzl%http_archive",
+            "attributes": {
+              "build_file": "@@//:third_party/cpp/com/github/mackron/dr_libs/BUILD.external",
+              "sha256": "3b985f8c14fd34718ba209f8df265f49bdbd0800e51b6fec559e4ecfd98d2261",
+              "strip_prefix": "dr_libs-dfbebc36e7a17a0f9511798c1bd77d96f0e74413",
+              "urls": [
+                "https://github.com/mackron/dr_libs/archive/dfbebc36e7a17a0f9511798c1bd77d96f0e74413.tar.gz"
+              ]
+            }
+          },
+          "stb": {
+            "repoRuleId": "@@bazel_tools//tools/build_defs/repo:http.bzl%http_archive",
+            "attributes": {
+              "build_file": "@@//:third_party/cpp/com/github/nothings/stb/BUILD.external",
+              "sha256": "53acae7521c3456309e5ca44a738819040e2c458b1a8e808d2950abbea5e146c",
+              "strip_prefix": "stb-21866938dc8288aec83f31bb02e655a0d3847cd7",
+              "urls": [
+                "https://github.com/nothings/stb/archive/21866938dc8288aec83f31bb02e655a0d3847cd7.tar.gz"
+              ]
+            }
+          },
           "toml11": {
             "repoRuleId": "@@bazel_tools//tools/build_defs/repo:http.bzl%http_archive",
             "attributes": {
@@ -498,17 +595,6 @@
               "strip_prefix": "toml11-4.4.0",
               "urls": [
                 "https://github.com/ToruNiina/toml11/archive/refs/tags/v4.4.0.tar.gz"
-              ]
-            }
-          },
-          "libuiohook": {
-            "repoRuleId": "@@bazel_tools//tools/build_defs/repo:http.bzl%http_archive",
-            "attributes": {
-              "build_file": "@@//:third_party/cpp/com/github/kwhat/libuiohook/BUILD.external",
-              "sha256": "194a00477f9c6a31714119e1fe147168f1973bcf869eaa7be9608df80b5a1c35",
-              "strip_prefix": "libuiohook-1.2.2",
-              "urls": [
-                "https://github.com/kwhat/libuiohook/archive/refs/tags/1.2.2.tar.gz"
               ]
             }
           },

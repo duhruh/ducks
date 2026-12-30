@@ -1,5 +1,5 @@
 const path = require("path");
-const { app, BrowserWindow, ipcMain, protocol } = require("electron");
+const { app, BrowserWindow, ipcMain, protocol, session } = require("electron");
 const {
   DucksUpdater,
   initVelopackApp,
@@ -582,6 +582,22 @@ function createWindow({ showOnReady = true } = {}) {
 
 if (gotSingleInstanceLock) {
   app.whenReady().then(async () => {
+    const allowedPermissions = new Set([
+      "midi",
+      "midiSysex",
+      "media",
+      "clipboard-read",
+      "clipboard-sanitized-write",
+    ]);
+    session.defaultSession.setPermissionCheckHandler(
+      (_webContents, permission) => allowedPermissions.has(permission)
+    );
+    session.defaultSession.setPermissionRequestHandler(
+      (_webContents, permission, callback) => {
+        callback(allowedPermissions.has(permission));
+      }
+    );
+
     registerIpcAndProtocols();
 
     const shouldShowSplash =

@@ -1,0 +1,29 @@
+load("@rules_cc//cc:defs.bzl", "cc_library")
+
+cc_library(
+    name = "asio",
+    srcs = [
+        "common/asio.cpp",
+        "host/asiodrivers.cpp",
+        "host/pc/asiolist.cpp",
+    ],
+    hdrs = glob([
+        "common/*.h",
+        "host/*.h",
+        "host/pc/*.h",
+    ]),
+    includes = [
+        "common",
+        "host",
+        "host/pc",
+    ],
+    linkopts = select({
+        "@platforms//os:windows": [
+            "-DEFAULTLIB:ole32.lib",
+            "-DEFAULTLIB:advapi32.lib",
+            "-DEFAULTLIB:user32.lib",
+        ],
+        "//conditions:default": [],
+    }),
+    visibility = ["//visibility:public"],
+)

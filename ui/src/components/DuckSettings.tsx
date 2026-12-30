@@ -20,11 +20,12 @@ import {
 } from "@mui/material";
 import { alpha } from "@mui/material/styles";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { shallowEqual, useSelector } from "react-redux";
+import { useMidiLearn } from "../contexts/MidiContext";
 import type { DucksState } from "../reducers/ducks";
 import type { SettingsState } from "../reducers/settings";
-import type { EngineDefaults } from "../types/ducksApi";
-import type { GlobalVoiceHotkeys, KeyBinding } from "../types/models";
-import HotKeyEdit from "./soundboard/HotKeyEdit";
+import { selectMidi } from "../store/hooks";
+import type { EngineDefaults, EngineVariant } from "../types/ducksApi";
 
 export interface DuckSettingsProps {
   settings: SettingsState;
@@ -37,40 +38,14 @@ export interface DuckSettingsProps {
   initializeClient: (endpoint: string) => void;
   onSetExe: (exe: string) => void;
   onSetConfigPath: (configPath: string) => void;
+  onSelectEngineVariant?: (variant: EngineVariant) => void;
   onSetAutoStartEngine?: (enabled: boolean) => void;
   onSetLaunchAtStartup?: (enabled: boolean) => void;
   onSetStartMinimized?: (enabled: boolean) => void;
-  onSetGlobalHotkey?: (
-    action: keyof GlobalVoiceHotkeys,
-    binding: KeyBinding
-  ) => void;
-  onClearGlobalHotkey?: (action: keyof GlobalVoiceHotkeys) => void;
   onSetAudioEndpoint: (endpoint: string) => void;
   onSetAuthEndpoint?: (endpoint: string) => void;
   onSetGraphEndpoint?: (endpoint: string) => void;
 }
-
-const GLOBAL_HOTKEY_ROWS: {
-  action: keyof GlobalVoiceHotkeys;
-  label: string;
-  description: string;
-}[] = [
-  {
-    action: "muteMic",
-    label: "Mute Mic",
-    description: "Toggle microphone mute from any app or game.",
-  },
-  {
-    action: "toggleBypass",
-    label: "Toggle FX Bypass",
-    description: "Bypass or re-enable live voice effects globally.",
-  },
-  {
-    action: "cyclePreset",
-    label: "Cycle Voice Preset",
-    description: "Step to the next saved voice graph preset.",
-  },
-];
 
 const getLogLineColor = (line: string): string => {
   const lower = line.toLowerCase();
@@ -137,13 +112,14 @@ const DuckSettings = ({
   initializeClient,
   onSetExe,
   onSetConfigPath,
+  onSelectEngineVariant,
   onSetAutoStartEngine,
   onSetLaunchAtStartup,
   onSetStartMinimized,
-  onSetGlobalHotkey,
-  onClearGlobalHotkey,
   onSetAudioEndpoint,
 }: DuckSettingsProps) => {
+  const midi = useSelector(selectMidi, shallowEqual);
+  const { openMidiMapMode } = useMidiLearn();
   const [savedFeedback, setSavedFeedback] = useState(false);
   const [copiedFeedback, setCopiedFeedback] = useState(false);
   const [logFilter, setLogFilter] = useState("");
@@ -157,6 +133,30 @@ const DuckSettings = ({
     onSetExe("");
     onSetConfigPath("");
     updateProcessConfig("", "");
+  };
+
+  const activeEngineVariant: EngineVariant =
+    settings.ducks.exe &&
+    defaults?.engines?.native &&
+    settings.ducks.exe === defaults.engines.native
+      ? "native"
+      : settings.ducks.exe &&
+        defaults?.engines?.juce &&
+        settings.ducks.exe === defaults.engines.juce
+      ? "juce"
+      : settings.ducks.engineVariant ?? defaults?.engines?.activeDefault ?? "juce";
+
+  const handleSelectEngineVariant = (variant: EngineVariant) => {
+    const targetExe = defaults?.engines?.[variant];
+    if (!targetExe) {
+      return;
+    }
+    onSelectEngineVariant?.(variant);
+    onSetExe(targetExe);
+    updateProcessConfig(targetExe, settings.ducks.configPath);
+    if (ducks.isStarted) {
+      onRestart();
+    }
   };
 
   const handleStart = () => {
@@ -209,25 +209,8 @@ const DuckSettings = ({
     ? "#ffd43b"
     : "#64748b";
 
-  const globalHotkeys: GlobalVoiceHotkeys = useMemo(
-    () => ({
-      muteMic: settings.ducks.globalHotkeys?.muteMic ?? null,
-      toggleBypass: settings.ducks.globalHotkeys?.toggleBypass ?? null,
-      cyclePreset: settings.ducks.globalHotkeys?.cyclePreset ?? null,
-    }),
-    [settings.ducks.globalHotkeys]
-  );
-
-  const hotkeyMap = useMemo(() => {
-    const map: Record<string, KeyBinding> = {};
-    for (const row of GLOBAL_HOTKEY_ROWS) {
-      const binding = globalHotkeys[row.action];
-      if (binding?.sequence) {
-        map[row.action] = binding;
-      }
-    }
-    return map;
-  }, [globalHotkeys]);
+  const hotkeyCount = Object.keys(midi?.hotkeys ?? {}).length;
+  const midiBindingCount = Object.keys(midi?.mappings ?? {}).length;
 
   return (
     <Box
@@ -457,6 +440,100 @@ const DuckSettings = ({
           </Box>
         </Box>
 
+        {defaults?.engines?.juce && defaults?.engines?.native && (
+          <Box
+            data-testid="engine-variant-switcher"
+            sx={{
+              mb: 2.5,
+              px: 1.5,
+              py: 1.25,
+              borderRadius: "8px",
+              bgcolor: "#102544",
+              border: "1px solid rgba(147, 197, 253, 0.16)",
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 1.5,
+            }}
+          >
+            <Box>
+              <Typography variant="body2" sx={{ fontWeight: 700, color: "#f1f5f9" }}>
+                Engine Backend
+              </Typography>
+              <Typography variant="caption" sx={{ color: "#94a3b8" }}>
+                Switch between the legacy JUCE engine and the native JUCE-free C++ engine in dev mode.
+              </Typography>
+            </Box>
+            <Box
+              role="group"
+              aria-label="Engine Backend"
+              sx={{
+                display: "inline-flex",
+                p: 0.4,
+                borderRadius: "8px",
+                bgcolor: "#071122",
+                border: "1px solid rgba(147, 197, 253, 0.18)",
+                gap: 0.5,
+              }}
+            >
+              <Button
+                size="small"
+                data-testid="engine-variant-juce"
+                aria-pressed={activeEngineVariant === "juce"}
+                onClick={() => handleSelectEngineVariant("juce")}
+                sx={{
+                  px: 1.5,
+                  py: 0.5,
+                  borderRadius: "6px",
+                  textTransform: "none",
+                  fontWeight: 700,
+                  fontSize: "0.78rem",
+                  bgcolor:
+                    activeEngineVariant === "juce" ? "#2979ff" : "transparent",
+                  color: activeEngineVariant === "juce" ? "#f8fafc" : "#94a3b8",
+                  "&:hover": {
+                    bgcolor:
+                      activeEngineVariant === "juce"
+                        ? "#1d4ed8"
+                        : "rgba(148, 163, 184, 0.1)",
+                    color: "#f8fafc",
+                  },
+                }}
+              >
+                JUCE (Legacy)
+              </Button>
+              <Button
+                size="small"
+                data-testid="engine-variant-native"
+                aria-pressed={activeEngineVariant === "native"}
+                onClick={() => handleSelectEngineVariant("native")}
+                sx={{
+                  px: 1.5,
+                  py: 0.5,
+                  borderRadius: "6px",
+                  textTransform: "none",
+                  fontWeight: 700,
+                  fontSize: "0.78rem",
+                  bgcolor:
+                    activeEngineVariant === "native" ? "#ffd43b" : "transparent",
+                  color: activeEngineVariant === "native" ? "#071122" : "#94a3b8",
+                  "&:hover": {
+                    bgcolor:
+                      activeEngineVariant === "native"
+                        ? "#f59e0b"
+                        : "rgba(148, 163, 184, 0.1)",
+                    color:
+                      activeEngineVariant === "native" ? "#071122" : "#f8fafc",
+                  },
+                }}
+              >
+                Native (JUCE-Free)
+              </Button>
+            </Box>
+          </Box>
+        )}
+
         <Box
           sx={{
             display: "grid",
@@ -641,72 +718,72 @@ const DuckSettings = ({
         </Box>
       </Paper>
 
-      {/* Global Voice Hotkeys Card */}
+      {/* Controls & Hotkeys Shortcut Card */}
       <Paper
         elevation={0}
-        data-testid="global-hotkeys-card"
+        data-testid="settings-controls-card"
         sx={{
           p: 2.5,
           borderRadius: "12px",
           bgcolor: "#1d3f73",
           border: "1px solid rgba(147, 197, 253, 0.18)",
           display: "flex",
-          flexDirection: "column",
+          flexWrap: "wrap",
+          alignItems: "center",
+          justifyContent: "space-between",
           gap: 1.5,
           backgroundImage: "none",
         }}
       >
         <Box>
           <Typography variant="subtitle1" sx={{ fontWeight: 700, color: "#f1f5f9" }}>
-            Global Voice Hotkeys
+            Controls &amp; Hotkeys
           </Typography>
-          <Typography variant="caption" sx={{ color: "#94a3b8" }}>
-            Trigger voice controls system-wide, even when Ducks is minimized.
+          <Typography variant="caption" sx={{ color: "#94a3b8", display: "block" }}>
+            Manage keyboard shortcuts and MIDI bindings from the top bar across Home, Mixer, and Patchbay.
           </Typography>
-        </Box>
-
-        {GLOBAL_HOTKEY_ROWS.map((row) => {
-          const binding: KeyBinding = globalHotkeys[row.action] ?? {
-            name: row.label,
-            sequence: "",
-            events: [],
-          };
-          return (
-            <Box
-              key={row.action}
+          <Box sx={{ display: "flex", gap: 0.75, mt: 1 }}>
+            <Chip
+              size="small"
+              label={`${hotkeyCount} ${hotkeyCount === 1 ? "hotkey" : "hotkeys"}`}
               sx={{
-                display: "flex",
-                flexWrap: "wrap",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: 1.5,
-                px: 1.5,
-                py: 1,
-                borderRadius: "8px",
-                bgcolor: "#102544",
-                border: "1px solid rgba(147, 197, 253, 0.16)",
+                height: 22,
+                fontSize: "0.68rem",
+                fontWeight: 700,
+                color: "#ffd43b",
+                bgcolor: "rgba(255, 212, 59, 0.12)",
+                border: "1px solid rgba(255, 212, 59, 0.3)",
               }}
-            >
-              <Box>
-                <Typography variant="body2" sx={{ fontWeight: 700, color: "#f1f5f9" }}>
-                  {row.label}
-                </Typography>
-                <Typography variant="caption" sx={{ color: "#94a3b8" }}>
-                  {row.description}
-                </Typography>
-              </Box>
-              <HotKeyEdit
-                name={row.label}
-                currentKeyMap={hotkeyMap}
-                currentBinding={binding}
-                onAddKeyBinding={(nextBinding) =>
-                  onSetGlobalHotkey?.(row.action, nextBinding)
-                }
-                onRemoveKeyBinding={() => onClearGlobalHotkey?.(row.action)}
-              />
-            </Box>
-          );
-        })}
+            />
+            <Chip
+              size="small"
+              label={`${midiBindingCount} MIDI`}
+              sx={{
+                height: 22,
+                fontSize: "0.68rem",
+                fontWeight: 700,
+                color: "#67e8f9",
+                bgcolor: "rgba(6, 182, 212, 0.12)",
+                border: "1px solid rgba(34, 211, 238, 0.3)",
+              }}
+            />
+          </Box>
+        </Box>
+        <Button
+          variant="contained"
+          data-testid="settings-open-controls"
+          onClick={openMidiMapMode}
+          sx={{
+            textTransform: "none",
+            fontWeight: 700,
+            borderRadius: "8px",
+            bgcolor: "#2979ff",
+            color: "#f8fafc",
+            "&:hover": { bgcolor: "#1d4ed8" },
+          }}
+        >
+          Open Controls &amp; Hotkeys
+        </Button>
       </Paper>
 
       {/* Live Engine Console */}

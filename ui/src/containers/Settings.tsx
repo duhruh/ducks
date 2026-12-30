@@ -18,13 +18,12 @@ import {
 } from "../reducers/ducks";
 import {
   clearDucksLogs,
-  clearGlobalHotkey,
   setAudioEndpoint,
   setAuthEndpoint,
   setAutoStartEngine,
   setConfigPath,
+  setEngineVariant,
   setExePath,
-  setGlobalHotkey,
   setGraphEndpoint,
   setLaunchAtStartup,
   setStartMinimized,
@@ -355,6 +354,9 @@ const Settings = ({
                 }}
                 onSetExe={(exe) => dispatch(setExePath(exe))}
                 onSetConfigPath={(cfg) => dispatch(setConfigPath(cfg))}
+                onSelectEngineVariant={(variant) =>
+                  dispatch(setEngineVariant(variant))
+                }
                 onSetAutoStartEngine={(enabled) => dispatch(setAutoStartEngine(enabled))}
                 onSetLaunchAtStartup={(enabled) => {
                   dispatch(setLaunchAtStartup(enabled));
@@ -370,12 +372,6 @@ const Settings = ({
                     startMinimized: enabled,
                   });
                 }}
-                onSetGlobalHotkey={(action, binding) =>
-                  dispatch(setGlobalHotkey({ action, binding }))
-                }
-                onClearGlobalHotkey={(action) =>
-                  dispatch(clearGlobalHotkey(action))
-                }
                 onSetAudioEndpoint={(ep) => dispatch(setAudioEndpoint(ep))}
                 onSetAuthEndpoint={(ep) => {
                   dispatch(setAuthEndpoint(ep));
@@ -598,6 +594,22 @@ const Settings = ({
                     >
                       Preview Update Splash
                     </Button>
+                  </Box>
+
+                  <Box
+                    sx={{
+                      mt: 2.5,
+                      pt: 1.75,
+                      borderTop: "1px solid rgba(147, 197, 253, 0.14)",
+                    }}
+                  >
+                    <Typography
+                      variant="caption"
+                      data-testid="asio-trademark-notice"
+                      sx={{ color: "#94a3b8", display: "block" }}
+                    >
+                      ASIO is a registered trademark of Steinberg Media Technologies GmbH.
+                    </Typography>
                   </Box>
                 </Paper>
               </Box>

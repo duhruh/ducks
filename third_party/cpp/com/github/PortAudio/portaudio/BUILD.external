@@ -1,0 +1,97 @@
+load("@rules_cc//cc:defs.bzl", "cc_library")
+
+cc_library(
+    name = "portaudio",
+    srcs = [
+        "src/common/pa_allocation.c",
+        "src/common/pa_converters.c",
+        "src/common/pa_cpuload.c",
+        "src/common/pa_debugprint.c",
+        "src/common/pa_dither.c",
+        "src/common/pa_front.c",
+        "src/common/pa_process.c",
+        "src/common/pa_ringbuffer.c",
+        "src/common/pa_stream.c",
+        "src/common/pa_trace.c",
+    ] + select({
+        "@platforms//os:windows": [
+            "src/hostapi/dsound/pa_win_ds.c",
+            "src/hostapi/dsound/pa_win_ds_dynlink.c",
+            "src/hostapi/wasapi/pa_win_wasapi.c",
+            "src/hostapi/wmme/pa_win_wmme.c",
+            "src/os/win/pa_win_coinitialize.c",
+            "src/os/win/pa_win_hostapis.c",
+            "src/os/win/pa_win_util.c",
+            "src/os/win/pa_win_waveformat.c",
+            "src/os/win/pa_x86_plain_converters.c",
+        ],
+        "//conditions:default": [],
+    }) + select({
+        "@ducks//audio:asio_enabled": [
+            "src/hostapi/asio/iasiothiscallresolver.cpp",
+            "src/hostapi/asio/pa_asio.cpp",
+        ],
+        "//conditions:default": [],
+    }),
+    hdrs = [
+        "include/pa_asio.h",
+        "include/pa_win_ds.h",
+        "include/pa_win_wasapi.h",
+        "include/pa_win_waveformat.h",
+        "include/pa_win_wmme.h",
+        "include/portaudio.h",
+    ],
+    copts = select({
+        "@platforms//os:windows": [
+            "/D_CRT_SECURE_NO_WARNINGS",
+            "/DPA_USE_WASAPI=1",
+            "/DPA_USE_DS=1",
+            "/DPA_USE_WMME=1",
+            "/DPA_USE_WDMKS=0",
+        ],
+        "//conditions:default": [],
+    }) + select({
+        "@ducks//audio:asio_enabled": [
+            "/DPA_USE_ASIO=1",
+        ],
+        "//conditions:default": [
+            "/DPA_USE_ASIO=0",
+        ],
+    }),
+    defines = select({
+        "@ducks//audio:asio_enabled": ["DUCKS_PORTAUDIO_HAS_ASIO=1"],
+        "//conditions:default": ["DUCKS_PORTAUDIO_HAS_ASIO=0"],
+    }),
+    includes = [
+        "include",
+        "src/common",
+        "src/os/win",
+        "src/hostapi/asio",
+        "src/hostapi/dsound",
+        "src/hostapi/wasapi",
+        "src/hostapi/wmme",
+    ],
+    linkopts = select({
+        "@platforms//os:windows": [
+            "-DEFAULTLIB:ole32.lib",
+            "-DEFAULTLIB:uuid.lib",
+            "-DEFAULTLIB:winmm.lib",
+            "-DEFAULTLIB:avrt.lib",
+            "-DEFAULTLIB:ksuser.lib",
+            "-DEFAULTLIB:advapi32.lib",
+            "-DEFAULTLIB:user32.lib",
+        ],
+        "//conditions:default": [],
+    }),
+    textual_hdrs = glob([
+        "src/common/*.h",
+        "src/os/win/*.h",
+        "src/hostapi/asio/*.h",
+        "src/hostapi/dsound/*.h",
+    ]),
+    visibility = ["//visibility:public"],
+    deps = select({
+        "@ducks//audio:asio_enabled": ["@asio//:asio"],
+        "//conditions:default": [],
+    }),
+)

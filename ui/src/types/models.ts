@@ -222,6 +222,95 @@ export interface MixerState {
   buses: MixerBusConfig[];
 }
 
+export type MidiMessageKind = "cc" | "pitchbend" | "note";
+export type MidiTriggerMode = "toggle" | "hold";
+
+export type MidiTargetKind =
+  | "mixer.strip.gain"
+  | "mixer.strip.mute"
+  | "mixer.strip.solo"
+  | "mixer.strip.mono"
+  | "mixer.strip.route"
+  | "mixer.strip.fxBypass"
+  | "mixer.bus.gain"
+  | "mixer.bus.mute"
+  | "soundboard.play"
+  | "graph.param"
+  | "voice.mute"
+  | "voice.bypass"
+  | "voice.cyclePreset";
+
+export interface MidiTarget {
+  kind: MidiTargetKind;
+  stripId?: string;
+  busId?: string;
+  soundId?: string;
+  graphId?: string;
+  nodeId?: string;
+  paramName?: string;
+  label?: string;
+}
+
+export interface MidiMapping {
+  /** Deterministic key produced by getMidiTargetKey(target). */
+  id: string;
+  /** Stable Web MIDI input name so bindings survive USB reconnects/reboots. */
+  deviceName: string;
+  /** MIDI channel (0-15), or -1 to match any MIDI channel. */
+  channel: number;
+  /** MIDI message type (CC, 14-bit Pitch Bend, or Note On/Off). */
+  kind: MidiMessageKind;
+  /** CC number (0-127), Note number (0-127), or 0 for Pitch Bend. */
+  control: number;
+  /** Target control in Ducks (mixer, soundboard, or graph/VST parameter). */
+  target: MidiTarget;
+  /** Minimum output value (e.g. -60 for mixer dB, 0 for normalized DSP params). */
+  minValue: number;
+  /** Maximum output value (e.g. 0 or +12 for mixer dB, 1 for normalized DSP params). */
+  maxValue: number;
+  /** Invert continuous direction or invert Hold (Push-to-Talk vs Push-to-Mute). */
+  invert?: boolean;
+  /** Button/pad behavior: "toggle" flips on press, "hold" activates while held. */
+  triggerMode?: MidiTriggerMode;
+  /** Whether this mapping is active (defaults to true when omitted). */
+  enabled?: boolean;
+}
+
+export interface HotkeyMapping {
+  /** Deterministic key produced by getMidiTargetKey(target). */
+  id: string;
+  /** Captured keyboard shortcut (works in-window and globally via uiohook in Electron). */
+  binding: KeyBinding;
+  /** Target control in Ducks (mixer trigger, voice action, or graph bool param). */
+  target: MidiTarget;
+  /** Button behavior: "toggle" flips on press, "hold" activates while held. */
+  triggerMode?: MidiTriggerMode;
+  /** Invert Hold mode (Push-to-Talk vs Push-to-Mute). */
+  invert?: boolean;
+  /** Whether this mapping is active (defaults to true when omitted). */
+  enabled?: boolean;
+}
+
+/** Legacy mixer-only binding shape kept for automatic migration into midi.mappings. */
+export interface MidiBinding {
+  /** Stable Web MIDI input name so bindings survive USB reconnects/reboots. */
+  deviceName: string;
+  /** MIDI channel (0-15), or -1 to match any MIDI channel. */
+  channel: number;
+  /** Continuous message type supported for fader control. */
+  kind: MidiMessageKind;
+  /** CC number (0-127) for "cc", or 0 for "pitchbend". */
+  control: number;
+  /** Minimum dB gain mapped to MIDI value 0. */
+  minDb: number;
+  /** Maximum dB gain mapped to MIDI max value (127 or 16383). */
+  maxDb: number;
+  /** Optional polarity inversion. */
+  invert?: boolean;
+  /** Whether this binding is currently active (defaults to true when omitted). */
+  enabled?: boolean;
+}
+
 export interface MeterLevel {
   id: string;
   peakLeftDb: number;

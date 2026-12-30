@@ -28,17 +28,24 @@ bazel_dep(name = "aspect_rules_js", version = "2.9.2")
 bazel_dep(name = "aspect_rules_ts", version = "3.8.5")
 bazel_dep(name = "rules_nodejs", version = "6.7.7")
 
-# Non-BCR external archives (JUCE 8, toml11, libuiohook, N-API)
+# Non-BCR external archives (JUCE 8 legacy, ASIO 2.3.5, PortAudio, VST3 SDK, PocketFFT, dr_libs, stb, toml11, rnnoise, N-API, WDK/SDK, Win11 eval VM)
 ducks_deps = use_extension("//bazel:extensions.bzl", "ducks_deps")
 use_repo(
     ducks_deps,
+    "asio",
+    "dr_libs",
     "electron_win_x64",
     "juce",
-    "libuiohook",
     "node_addon_api",
     "node_api_headers",
+    "pocketfft",
+    "portaudio",
     "rnnoise",
+    "stb",
     "toml11",
+    "vst3_base",
+    "vst3_pluginterfaces",
+    "vst3_public_sdk",
     "windows_11_dev_vm",
     "windows_sdk_cpp",
     "windows_wdk_x64",

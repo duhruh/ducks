@@ -2,6 +2,7 @@ import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import RestartAltRoundedIcon from "@mui/icons-material/RestartAltRounded";
 import {
   Box,
+  ButtonBase,
   Chip,
   IconButton,
   Paper,
@@ -14,14 +15,24 @@ import {
 } from "@mui/material";
 import { alpha } from "@mui/material/styles";
 import { useEffect, useState } from "react";
+import { shallowEqual, useSelector } from "react-redux";
+import { useMidiLearn } from "../contexts/MidiContext";
 import {
   formatParamValue,
   getBuiltinPluginSpec,
   rawToNormalized,
   type BuiltinParamSpec,
 } from "../data/builtinPlugins";
+import { removeHotkeyMapping, removeMidiMapping } from "../reducers/midi";
+import {
+  formatHotkeyLabel,
+  formatMidiControlCode,
+  formatMidiInputFriendly,
+  getMidiTargetKey,
+} from "../services/MidiService";
 import { services } from "../store";
-import type { FlowGraphNode } from "../types/models";
+import { selectMidi, useAppDispatch } from "../store/hooks";
+import type { FlowGraphNode, MidiTarget } from "../types/models";
 
 const DYNAMICS_PLUGINS = new Set([
   "Ducks Gate",
@@ -49,6 +60,118 @@ const BuiltinNodeInspector = ({
   const spec = getBuiltinPluginSpec(pluginName);
   const isDynamics = DYNAMICS_PLUGINS.has(spec?.name ?? pluginName);
   const [gainReductionDb, setGainReductionDb] = useState(0);
+  const midi = useSelector(selectMidi, shallowEqual);
+  const dispatch = useAppDispatch();
+  const { midiMapMode, learningTargetKey, startLearnForTarget, openMidiMapMode } =
+    useMidiLearn();
+
+  const renderParamMidiBadge = (
+    paramSpec: BuiltinParamSpec,
+    filter: "continuous" | "trigger"
+  ) => {
+    if (!graphId) {
+      return null;
+    }
+    const target: MidiTarget = {
+      kind: "graph.param",
+      graphId,
+      nodeId: node.id,
+      paramName: paramSpec.name,
+      label: `${spec?.descriptiveName ?? pluginName} · ${paramSpec.name}`,
+    };
+    const key = getMidiTargetKey(target);
+    const mapping = midi?.mappings?.[key];
+    const hotkey = filter === "trigger" ? midi?.hotkeys?.[key] : undefined;
+    const isLearning = learningTargetKey === key;
+
+    if (!midiMapMode && !mapping && !hotkey) {
+      return null;
+    }
+
+    const boundLabel = hotkey
+      ? formatHotkeyLabel(hotkey.binding)
+      : mapping
+      ? midi?.advancedMode
+        ? formatMidiControlCode(mapping)
+        : "MIDI"
+      : "Bind";
+
+    const tooltipTitle = hotkey
+      ? `Hotkey: ${formatHotkeyLabel(hotkey.binding)}`
+      : mapping
+      ? `${formatMidiInputFriendly(mapping)} (${formatMidiControlCode(mapping)})`
+      : filter === "trigger"
+      ? `Assign hotkey or MIDI pad/button to ${paramSpec.name}`
+      : `Assign MIDI knob/slider to ${paramSpec.name}`;
+
+    return (
+      <Box sx={{ display: "flex", alignItems: "center", gap: 0.3, flexShrink: 0 }}>
+        <Tooltip title={tooltipTitle}>
+          <ButtonBase
+            data-testid={`midi-bind-${key}`}
+            onClick={() =>
+              midiMapMode
+                ? startLearnForTarget(target, filter)
+                : openMidiMapMode()
+            }
+            sx={{
+              height: 17,
+              px: 0.55,
+              borderRadius: "4px",
+              fontSize: "0.54rem",
+              fontWeight: 800,
+              color: isLearning
+                ? "#071122"
+                : hotkey
+                ? "#ffd43b"
+                : mapping
+                ? "#67e8f9"
+                : "#93c5fd",
+              bgcolor: isLearning
+                ? "#ffd43b"
+                : hotkey
+                ? "rgba(255, 212, 59, 0.14)"
+                : mapping
+                ? "rgba(6, 182, 212, 0.16)"
+                : "rgba(41, 121, 255, 0.16)",
+              border: isLearning
+                ? "1px solid #ffea70"
+                : hotkey
+                ? "1px solid rgba(255, 212, 59, 0.4)"
+                : mapping
+                ? "1px solid rgba(34, 211, 238, 0.4)"
+                : "1px dashed rgba(96, 165, 250, 0.55)",
+            }}
+          >
+            {isLearning
+              ? filter === "trigger"
+                ? "Press / Tap..."
+                : "Move..."
+              : boundLabel}
+          </ButtonBase>
+        </Tooltip>
+        {midiMapMode && (mapping || hotkey) && (
+          <IconButton
+            size="small"
+            aria-label={`Clear binding for ${paramSpec.name}`}
+            onClick={() => {
+              if (hotkey) dispatch(removeHotkeyMapping(key));
+              if (mapping) dispatch(removeMidiMapping(key));
+            }}
+            sx={{
+              width: 17,
+              height: 17,
+              p: 0,
+              color: "#94a3b8",
+              "&:hover": { color: "#f43f5e" },
+            }}
+          >
+            <CloseRoundedIcon sx={{ fontSize: 11 }} />
+          </IconButton>
+        )}
+      </Box>
+    );
+  };
 
   useEffect(() => {
     if (!isLive || !graphId || !isDynamics) {
@@ -313,12 +436,15 @@ const BuiltinNodeInspector = ({
                   border: "1px solid rgba(147, 197, 253, 0.14)",
                 }}
               >
-                <Typography
-                  variant="body2"
-                  sx={{ fontWeight: 600, color: "#e2e8f0", fontSize: "0.82rem" }}
-                >
-                  {paramSpec.name}
-                </Typography>
+                <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, minWidth: 0 }}>
+                  <Typography
+                    variant="body2"
+                    sx={{ fontWeight: 600, color: "#e2e8f0", fontSize: "0.82rem" }}
+                  >
+                    {paramSpec.name}
+                  </Typography>
+                  {renderParamMidiBadge(paramSpec, "trigger")}
+                </Box>
                 <Switch
                   size="small"
                   checked={checked}
@@ -417,16 +543,19 @@ const BuiltinNodeInspector = ({
                   mb: 0.25,
                 }}
               >
-                <Typography
-                  variant="caption"
-                  sx={{
-                    fontWeight: 700,
-                    color: "#cbd5e1",
-                    letterSpacing: "0.03em",
-                  }}
-                >
-                  {paramSpec.name}
-                </Typography>
+                <Box sx={{ display: "flex", alignItems: "center", gap: 0.6, minWidth: 0 }}>
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      fontWeight: 700,
+                      color: "#cbd5e1",
+                      letterSpacing: "0.03em",
+                    }}
+                  >
+                    {paramSpec.name}
+                  </Typography>
+                  {renderParamMidiBadge(paramSpec, "continuous")}
+                </Box>
                 <Typography
                   className="font-mono"
                   sx={{

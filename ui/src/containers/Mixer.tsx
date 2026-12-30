@@ -1,7 +1,9 @@
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import AppsRoundedIcon from "@mui/icons-material/AppsRounded";
 import CableRoundedIcon from "@mui/icons-material/CableRounded";
+import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import DeleteOutlineRoundedIcon from "@mui/icons-material/DeleteOutlineRounded";
+import EqualizerRoundedIcon from "@mui/icons-material/EqualizerRounded";
 import ExpandLessRoundedIcon from "@mui/icons-material/ExpandLessRounded";
 import ExpandMoreRoundedIcon from "@mui/icons-material/ExpandMoreRounded";
 import LibraryMusicRoundedIcon from "@mui/icons-material/LibraryMusicRounded";
@@ -9,6 +11,8 @@ import MicRoundedIcon from "@mui/icons-material/MicRounded";
 import OpenInNewRoundedIcon from "@mui/icons-material/OpenInNewRounded";
 import RefreshRoundedIcon from "@mui/icons-material/RefreshRounded";
 import TuneRoundedIcon from "@mui/icons-material/TuneRounded";
+import UnfoldLessRoundedIcon from "@mui/icons-material/UnfoldLessRounded";
+import UnfoldMoreRoundedIcon from "@mui/icons-material/UnfoldMoreRounded";
 import {
   Alert,
   Box,
@@ -36,23 +40,42 @@ import { shallowEqual, useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import { protoToGraph } from "../components/graph/types";
 import MixerMeter from "../components/MixerMeter";
+import { useMidiLearn } from "../contexts/MidiContext";
 import { STARTER_PRESETS } from "../data/starterPresets";
 import { upsertSavedGraph } from "../reducers/dashboard";
 import { setAudioDevices } from "../reducers/ducks";
 import { setEditGraph, setOwnedGraphName } from "../reducers/graph";
 import {
+  removeMidiMapping,
+  removeMidiMappingsForStrip,
+  updateMidiMapping,
+} from "../reducers/midi";
+import {
   addMixerStrip,
   removeMixerStrip,
+  setAllBusesCollapsed,
+  setAllStripsCollapsed,
   setMixerEnabled,
   setRunningApps,
+  setShowInputFaders,
+  setShowOutputFaders,
+  toggleBusCollapsed,
+  toggleStripCollapsed,
   toggleStripRoute,
   updateMixerBus,
   updateMixerStrip,
 } from "../reducers/mixer";
+import {
+  formatHotkeyLabel,
+  formatMidiControlCode,
+  formatMidiInputFriendly,
+  getMidiTargetKey,
+} from "../services/MidiService";
 import { services } from "../store";
 import {
   selectDashboard,
   selectDucks,
+  selectMidi,
   selectMixer,
   selectSettings,
   useAppDispatch,
@@ -64,6 +87,7 @@ import type {
 } from "../types/ducksApi";
 import type {
   MeterLevel,
+  MidiTarget,
   MixerBusConfig,
   MixerSourceKind,
   MixerState,
@@ -82,6 +106,252 @@ const BUS_HINTS: Record<string, string> = {
   B2: "Ducks Stream Mix (OBS / Recording)",
 };
 
+const BUS_SHORT_HINTS: Record<string, string> = {
+  A1: "Local Monitor",
+  A2: "Secondary Monitor",
+  B1: "Virtual Mic Out",
+  B2: "OBS / Recording",
+};
+
+const FADER_TICKS: Array<{ label: string; pct: number; isUnity?: boolean }> = [
+  { label: "+12", pct: 0 },
+  { label: "0", pct: ((12 - 0) / 72) * 100, isUnity: true },
+  { label: "-12", pct: ((12 - -12) / 72) * 100 },
+  { label: "-30", pct: ((12 - -30) / 72) * 100 },
+  { label: "-∞", pct: 100 },
+];
+
+const FaderScale = ({
+  height,
+  compact = false,
+}: {
+  height: number;
+  compact?: boolean;
+}) => (
+  <Box
+    aria-hidden="true"
+    sx={{
+      position: "relative",
+      width: compact ? 18 : 22,
+      height: `${height}px`,
+      flexShrink: 0,
+      userSelect: "none",
+    }}
+  >
+    {FADER_TICKS.map((tick) => (
+      <Box
+        key={tick.label}
+        sx={{
+          position: "absolute",
+          right: 0,
+          top: `${tick.pct}%`,
+          transform: "translateY(-50%)",
+          display: "flex",
+          alignItems: "center",
+          gap: "2px",
+        }}
+      >
+        <Typography
+          component="span"
+          className="font-mono"
+          sx={{
+            fontSize: "0.52rem",
+            lineHeight: 1,
+            fontWeight: tick.isUnity ? 800 : 600,
+            color: tick.isUnity ? "#93c5fd" : "#64748b",
+            letterSpacing: "-0.02em",
+          }}
+        >
+          {tick.label}
+        </Typography>
+        <Box
+          sx={{
+            width: tick.isUnity ? 5 : 3,
+            height: "1px",
+            bgcolor: tick.isUnity
+              ? "rgba(147, 197, 253, 0.65)"
+              : "rgba(148, 163, 184, 0.3)",
+          }}
+        />
+      </Box>
+    ))}
+  </Box>
+);
+
+const COMPACT_SELECT_SX = {
+  bgcolor: "#102544",
+  color: "#f8fafc",
+  fontSize: "0.7rem",
+  borderRadius: "7px",
+  height: 30,
+  "& .MuiSelect-select": {
+    py: 0.45,
+    pl: 1,
+    pr: "24px !important",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  "& .MuiSelect-icon": {
+    right: 4,
+    fontSize: 16,
+    color: "#94a3b8",
+  },
+  "& .MuiOutlinedInput-notchedOutline": {
+    borderColor: "rgba(147, 197, 253, 0.18)",
+  },
+  "&:hover .MuiOutlinedInput-notchedOutline": {
+    borderColor: "rgba(147, 197, 253, 0.35)",
+  },
+  "&.Mui-focused .MuiOutlinedInput-notchedOutline": {
+    borderColor: DECK_COLORS.blueLight,
+    borderWidth: "1px",
+  },
+} as const;
+
+function getFaderSliderSx(accent: string, height: number) {
+  return {
+    height,
+    px: "6px !important",
+    "& .MuiSlider-rail": {
+      width: 5,
+      borderRadius: 999,
+      bgcolor: DECK_COLORS.oled,
+      border: "1px solid rgba(147, 197, 253, 0.14)",
+      opacity: 1,
+    },
+    "& .MuiSlider-track": {
+      width: 5,
+      borderRadius: 999,
+      border: "none",
+      bgcolor: accent,
+    },
+    "& .MuiSlider-thumb": {
+      width: 20,
+      height: 10,
+      borderRadius: "3px",
+      bgcolor: accent,
+      border: "1px solid rgba(7, 17, 34, 0.55)",
+      boxShadow: `0 2px 6px rgba(0, 0, 0, 0.45), 0 0 0 1px ${alpha(accent, 0.25)}`,
+      "&::after": {
+        content: '""',
+        position: "absolute",
+        width: "auto",
+        left: 3,
+        right: 3,
+        top: "50%",
+        height: "1.5px",
+        transform: "translateY(-50%)",
+        bgcolor: "rgba(7, 17, 34, 0.72)",
+        borderRadius: "1px",
+      },
+      "&:hover, &.Mui-focusVisible": {
+        boxShadow: `0 0 0 5px ${alpha(accent, 0.22)}, 0 2px 6px rgba(0, 0, 0, 0.5)`,
+      },
+    },
+  };
+}
+
+function getCompactHorizontalSliderSx(accent: string) {
+  return {
+    py: "5px !important",
+    height: 4,
+    "& .MuiSlider-rail": {
+      height: 4,
+      borderRadius: 999,
+      bgcolor: DECK_COLORS.oled,
+      border: "1px solid rgba(147, 197, 253, 0.14)",
+      opacity: 1,
+    },
+    "& .MuiSlider-track": {
+      height: 4,
+      borderRadius: 999,
+      border: "none",
+      bgcolor: accent,
+    },
+    "& .MuiSlider-thumb": {
+      width: 10,
+      height: 14,
+      borderRadius: "3px",
+      bgcolor: accent,
+      border: "1px solid rgba(7, 17, 34, 0.55)",
+      boxShadow: `0 1px 4px rgba(0, 0, 0, 0.45), 0 0 0 1px ${alpha(accent, 0.25)}`,
+      "&::after": {
+        display: "none",
+      },
+      "&:hover, &.Mui-focusVisible": {
+        boxShadow: `0 0 0 4px ${alpha(accent, 0.22)}, 0 1px 4px rgba(0, 0, 0, 0.5)`,
+      },
+    },
+  };
+}
+
+const MiniSignalBar = ({
+  leftDb,
+  rightDb,
+}: {
+  leftDb: number;
+  rightDb: number;
+}) => {
+  const peakDb = Math.max(leftDb, rightDb);
+  const pct =
+    !Number.isFinite(peakDb) || peakDb <= -60
+      ? 0
+      : Math.min(100, Math.max(0, ((peakDb + 60) / 60) * 100));
+
+  return (
+    <Box
+      aria-hidden="true"
+      sx={{
+        width: "100%",
+        height: 3,
+        borderRadius: 999,
+        bgcolor: DECK_COLORS.oled,
+        overflow: "hidden",
+      }}
+    >
+      <Box
+        sx={{
+          height: "100%",
+          width: `${pct}%`,
+          borderRadius: 999,
+          background:
+            "linear-gradient(90deg, #22c55e 0%, #4ade80 62%, #ffd43b 82%, #f43f5e 100%)",
+          transition: "width 65ms linear",
+        }}
+      />
+    </Box>
+  );
+};
+
+function getBayTogglePillSx(active: boolean) {
+  return {
+    height: 20,
+    px: 0.75,
+    borderRadius: "6px",
+    fontSize: "0.6rem",
+    fontWeight: 700,
+    gap: 0.4,
+    display: "inline-flex",
+    alignItems: "center",
+    whiteSpace: "nowrap",
+    transition: "all 120ms ease",
+    color: active ? "#dbeafe" : "#7c98be",
+    bgcolor: active
+      ? "rgba(41, 121, 255, 0.22)"
+      : "rgba(16, 37, 68, 0.65)",
+    border: `1px solid ${
+      active ? "rgba(96, 165, 250, 0.45)" : "rgba(147, 197, 253, 0.14)"
+    }`,
+    "&:hover": {
+      color: "#f8fafc",
+      borderColor: active
+        ? "rgba(96, 165, 250, 0.65)"
+        : "rgba(147, 197, 253, 0.3)",
+    },
+  };
+}
+
 function formatGainDb(db: number): string {
   if (db <= -60) return "-inf";
   if (Math.abs(db) < 0.05) return "0.0 dB";
@@ -90,6 +360,7 @@ function formatGainDb(db: number): string {
 
 const Mixer = () => {
   const mixer = useSelector(selectMixer, shallowEqual);
+  const midi = useSelector(selectMidi, shallowEqual);
   const ducks = useSelector(selectDucks, shallowEqual);
   const dashboard = useSelector(selectDashboard, shallowEqual);
   const settings = useSelector(selectSettings, shallowEqual);
@@ -112,6 +383,21 @@ const Mixer = () => {
   const [routeAppPid, setRouteAppPid] = useState<string>("");
   const [routeDeviceName, setRouteDeviceName] = useState<string>("");
   const [routeMessage, setRouteMessage] = useState<string | null>(null);
+  const collapsedStrips = mixer.collapsedStrips ?? {};
+  const collapsedBuses = mixer.collapsedBuses ?? {};
+  const showInputFaders = mixer.showInputFaders ?? true;
+  const showOutputFaders = mixer.showOutputFaders ?? true;
+  const midiMappings = midi?.mappings ?? {};
+  const hotkeyMappings = midi?.hotkeys ?? {};
+  const midiEnabled = midi?.enabled ?? true;
+  const midiAdvancedMode = midi?.advancedMode ?? false;
+  const {
+    midiMapMode,
+    learningTargetKey,
+    openMidiMapMode,
+    startLearnForTarget,
+    cancelLearn,
+  } = useMidiLearn();
 
   const throttleTimerRef = useRef<number | null>(null);
   const pendingStateRef = useRef<MixerState | null>(null);
@@ -372,6 +658,42 @@ const Mixer = () => {
     patch: Partial<MixerStripConfig>,
     immediate = true
   ) => {
+    if (midiMapMode) {
+      const strip = mixer.strips.find((s) => s.id === id);
+      const name = strip?.name ?? id;
+      if ("muted" in patch) {
+        startLearnForTarget(
+          { kind: "mixer.strip.mute", stripId: id, label: `${name} · Mute` },
+          "trigger"
+        );
+        return;
+      }
+      if ("solo" in patch) {
+        startLearnForTarget(
+          { kind: "mixer.strip.solo", stripId: id, label: `${name} · Solo` },
+          "trigger"
+        );
+        return;
+      }
+      if ("mono" in patch) {
+        startLearnForTarget(
+          { kind: "mixer.strip.mono", stripId: id, label: `${name} · Mono` },
+          "trigger"
+        );
+        return;
+      }
+      if ("fxBypass" in patch) {
+        startLearnForTarget(
+          {
+            kind: "mixer.strip.fxBypass",
+            stripId: id,
+            label: `${name} · FX Bypass`,
+          },
+          "trigger"
+        );
+        return;
+      }
+    }
     dispatch(updateMixerStrip({ id, patch }));
     const nextStrips = mixer.strips.map((s) =>
       s.id === id ? { ...s, ...patch } : s
@@ -380,6 +702,20 @@ const Mixer = () => {
   };
 
   const handleToggleRoute = (stripId: string, busId: string) => {
+    if (midiMapMode) {
+      const strip = mixer.strips.find((s) => s.id === stripId);
+      const name = strip?.name ?? stripId;
+      startLearnForTarget(
+        {
+          kind: "mixer.strip.route",
+          stripId,
+          busId,
+          label: `${name} · Send ${busId}`,
+        },
+        "trigger"
+      );
+      return;
+    }
     dispatch(toggleStripRoute({ stripId, busId }));
     const nextStrips = mixer.strips.map((s) => {
       if (s.id !== stripId) return s;
@@ -418,6 +754,15 @@ const Mixer = () => {
     patch: Partial<MixerBusConfig>,
     immediate = true
   ) => {
+    if (midiMapMode && "muted" in patch) {
+      const bus = mixer.buses.find((b) => b.id === id);
+      const label = bus ? `${bus.id} ${bus.name} · Mute` : `${id} · Mute`;
+      startLearnForTarget(
+        { kind: "mixer.bus.mute", busId: id, label },
+        "trigger"
+      );
+      return;
+    }
     dispatch(updateMixerBus({ id, patch }));
     const nextBuses = mixer.buses.map((b) =>
       b.id === id ? { ...b, ...patch } : b
@@ -454,9 +799,313 @@ const Mixer = () => {
   const handleRemoveStrip = (stripId: string) => {
     if (mixer.strips.length <= 1) return;
     dispatch(removeMixerStrip(stripId));
+    dispatch(removeMidiMappingsForStrip(stripId));
     schedulePushMixerState(
       buildNextState(mixer.strips.filter((s) => s.id !== stripId)),
       true
+    );
+  };
+
+  const allInputsCollapsed =
+    mixer.strips.length > 0 &&
+    mixer.strips.every((s) => Boolean(collapsedStrips[s.id]));
+  const allBusesCollapsed =
+    mixer.buses.length > 0 &&
+    mixer.buses.every((b) => Boolean(collapsedBuses[b.id]));
+
+  const handleToggleStripCollapsed = (id: string) => {
+    dispatch(toggleStripCollapsed(id));
+  };
+
+  const handleToggleBusCollapsed = (id: string) => {
+    dispatch(toggleBusCollapsed(id));
+  };
+
+  const handleToggleAllInputsCollapsed = () => {
+    dispatch(setAllStripsCollapsed(!allInputsCollapsed));
+  };
+
+  const handleToggleAllBusesCollapsed = () => {
+    dispatch(setAllBusesCollapsed(!allBusesCollapsed));
+  };
+
+  const getMidiTriggerOutlineSx = (target: MidiTarget) => {
+    if (!midiMapMode) {
+      return {};
+    }
+    const targetKey = getMidiTargetKey(target);
+    const isLearning = learningTargetKey === targetKey;
+    const mapping = midiMappings[targetKey];
+    const hotkey = hotkeyMappings[targetKey];
+    if (isLearning) {
+      return {
+        outline: `2px solid ${DECK_COLORS.yellowLight}`,
+        outlineOffset: "1px",
+        boxShadow: `0 0 10px ${alpha(DECK_COLORS.yellow, 0.7)}`,
+      };
+    }
+    if (mapping) {
+      const active = midiEnabled && mapping.enabled !== false;
+      return {
+        outline: `1.5px solid ${active ? "#22d3ee" : "#94a3b8"}`,
+        outlineOffset: "1px",
+      };
+    }
+    if (hotkey) {
+      const active = midiEnabled && hotkey.enabled !== false;
+      return {
+        outline: `1.5px solid ${active ? DECK_COLORS.yellowLight : "#94a3b8"}`,
+        outlineOffset: "1px",
+      };
+    }
+    return {
+      outline: "1px dashed rgba(34, 211, 238, 0.65)",
+      outlineOffset: "1px",
+    };
+  };
+
+  const getTriggerTooltipTitle = (base: string, target: MidiTarget): string => {
+    const key = getMidiTargetKey(target);
+    const parts: string[] = [];
+    const hk = hotkeyMappings[key];
+    if (hk) {
+      const modeLabel = hk.triggerMode === "hold" ? " · Hold" : "";
+      parts.push(`Key: ${formatHotkeyLabel(hk.binding)}${modeLabel}`);
+    }
+    const mm = midiMappings[key];
+    if (mm) {
+      const modeLabel = mm.triggerMode === "hold" ? " · Hold" : "";
+      parts.push(`MIDI: ${formatMidiInputFriendly(mm)}${modeLabel}`);
+    }
+    if (parts.length === 0) {
+      return midiMapMode ? `${base} — click to bind key or MIDI` : base;
+    }
+    return `${base} (${parts.join(" | ")})`;
+  };
+
+  const renderMidiControl = (
+    target: MidiTarget,
+    targetLabel: string,
+    compact = false
+  ) => {
+    const targetKey = getMidiTargetKey(target);
+    const mapping = midiMappings[targetKey];
+    const isLearning = learningTargetKey === targetKey;
+
+    if (!midiMapMode) {
+      if (!mapping) {
+        return null;
+      }
+      const rangeLabel = `${mapping.minValue}..${
+        mapping.maxValue > 0 ? `+${mapping.maxValue}` : mapping.maxValue
+      } dB`;
+      const isActive = midiEnabled && mapping.enabled !== false;
+      const chipLabel = midiAdvancedMode
+        ? formatMidiControlCode(mapping)
+        : formatMidiInputFriendly(mapping);
+      return (
+        <Tooltip
+          title={`${formatMidiInputFriendly(mapping)} (${formatMidiControlCode(
+            mapping
+          )}, ${rangeLabel})${isActive ? "" : " (Disabled)"} — click to edit`}
+          placement="top"
+        >
+          <ButtonBase
+            onClick={openMidiMapMode}
+            sx={{
+              height: 16,
+              maxWidth: "100%",
+              alignSelf: compact ? "center" : "flex-start",
+              px: 0.65,
+              borderRadius: "4px",
+              fontSize: "0.54rem",
+              fontWeight: 800,
+              letterSpacing: "0.03em",
+              color: isActive ? "#67e8f9" : "#94a3b8",
+              bgcolor: isActive
+                ? "rgba(6, 182, 212, 0.14)"
+                : "rgba(100, 116, 139, 0.16)",
+              border: `1px solid ${
+                isActive
+                  ? "rgba(34, 211, 238, 0.35)"
+                  : "rgba(148, 163, 184, 0.25)"
+              }`,
+              opacity: isActive ? 1 : 0.65,
+              lineHeight: 1,
+              whiteSpace: "nowrap",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+            }}
+          >
+            {chipLabel}
+          </ButtonBase>
+        </Tooltip>
+      );
+    }
+
+    if (isLearning) {
+      return (
+        <ButtonBase
+          data-testid={`midi-bind-${targetKey}`}
+          onClick={() => startLearnForTarget(target, "continuous")}
+          sx={{
+            height: 20,
+            width: "100%",
+            px: 0.5,
+            borderRadius: "5px",
+            fontSize: "0.56rem",
+            fontWeight: 800,
+            letterSpacing: "0.03em",
+            color: "#071122",
+            bgcolor: DECK_COLORS.yellow,
+            border: `1px solid ${DECK_COLORS.yellowLight}`,
+            boxShadow: `0 0 8px ${alpha(DECK_COLORS.yellow, 0.45)}`,
+            whiteSpace: "nowrap",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+          }}
+        >
+          {compact ? "Move..." : "Move slider..."}
+        </ButtonBase>
+      );
+    }
+
+    if (!mapping) {
+      return (
+        <Tooltip title={`Assign hardware MIDI slider to ${targetLabel}`} placement="top">
+          <ButtonBase
+            data-testid={`midi-bind-${targetKey}`}
+            onClick={() => startLearnForTarget(target, "continuous")}
+            sx={{
+              height: 20,
+              width: "100%",
+              px: 0.5,
+              borderRadius: "5px",
+              fontSize: "0.56rem",
+              fontWeight: 800,
+              letterSpacing: "0.03em",
+              color: "#93c5fd",
+              bgcolor: "rgba(41, 121, 255, 0.14)",
+              border: "1px dashed rgba(96, 165, 250, 0.55)",
+              whiteSpace: "nowrap",
+              "&:hover": {
+                bgcolor: "rgba(41, 121, 255, 0.28)",
+                color: "#f8fafc",
+              },
+            }}
+          >
+            {compact ? "Bind" : "Bind MIDI"}
+          </ButtonBase>
+        </Tooltip>
+      );
+    }
+
+    const boundLabel = midiAdvancedMode
+      ? formatMidiControlCode(mapping)
+      : formatMidiInputFriendly(mapping);
+
+    return (
+      <Box
+        sx={{
+          display: "flex",
+          alignItems: "center",
+          gap: 0.35,
+          width: "100%",
+          minWidth: 0,
+        }}
+      >
+        <Tooltip
+          title={`${formatMidiInputFriendly(mapping)} (${formatMidiControlCode(
+            mapping
+          )}) — click to re-learn`}
+          placement="top"
+        >
+          <ButtonBase
+            data-testid={`midi-bind-${targetKey}`}
+            onClick={() => startLearnForTarget(target, "continuous")}
+            sx={{
+              height: 20,
+              flexGrow: 1,
+              minWidth: 0,
+              px: 0.45,
+              borderRadius: "5px",
+              fontSize: "0.54rem",
+              fontWeight: 800,
+              color: "#67e8f9",
+              bgcolor: "rgba(6, 182, 212, 0.18)",
+              border: "1px solid rgba(34, 211, 238, 0.42)",
+              whiteSpace: "nowrap",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+            }}
+          >
+            {boundLabel}
+          </ButtonBase>
+        </Tooltip>
+        {!compact && midiAdvancedMode && (
+          <Tooltip title="Toggle max volume: 0 dB unity vs +12 dB boost" placement="top">
+            <ButtonBase
+              data-testid={`midi-maxdb-${targetKey}`}
+              onClick={() =>
+                dispatch(
+                  updateMidiMapping({
+                    key: targetKey,
+                    patch: { maxValue: mapping.maxValue > 0 ? 0 : 12 },
+                  })
+                )
+              }
+              sx={{
+                height: 20,
+                px: 0.45,
+                flexShrink: 0,
+                borderRadius: "5px",
+                fontSize: "0.52rem",
+                fontWeight: 800,
+                color:
+                  mapping.maxValue > 0 ? DECK_COLORS.yellowLight : "#cbd5e1",
+                bgcolor: "#102544",
+                border: `1px solid ${
+                  mapping.maxValue > 0
+                    ? "rgba(255, 212, 59, 0.45)"
+                    : "rgba(147, 197, 253, 0.2)"
+                }`,
+                whiteSpace: "nowrap",
+              }}
+            >
+              {mapping.maxValue > 0 ? "+12" : "0dB"}
+            </ButtonBase>
+          </Tooltip>
+        )}
+        <Tooltip title="Clear MIDI binding" placement="top">
+          <IconButton
+            size="small"
+            data-testid={`midi-clear-${targetKey}`}
+            aria-label={`Clear MIDI binding for ${targetLabel}`}
+            onClick={() => {
+              if (learningTargetKey === targetKey) {
+                cancelLearn();
+              }
+              dispatch(removeMidiMapping(targetKey));
+            }}
+            sx={{
+              width: 18,
+              height: 18,
+              p: 0,
+              flexShrink: 0,
+              borderRadius: "4px",
+              color: "#94a3b8",
+              bgcolor: "#102544",
+              border: "1px solid rgba(147, 197, 253, 0.16)",
+              "&:hover": {
+                color: DECK_COLORS.red,
+                borderColor: "rgba(244, 63, 94, 0.45)",
+              },
+            }}
+          >
+            <CloseRoundedIcon sx={{ fontSize: 12 }} />
+          </IconButton>
+        </Tooltip>
+      </Box>
     );
   };
 
@@ -468,42 +1117,51 @@ const Mixer = () => {
       sx={{
         display: "flex",
         flexDirection: "column",
-        gap: 2,
-        px: { xs: 2, md: 3 },
-        py: 2,
+        gap: 1.5,
+        px: { xs: 1.5, md: 2 },
+        py: 1.5,
         minHeight: "100%",
+        boxSizing: "border-box",
       }}
     >
       {/* Header Bar */}
       <Paper
         elevation={0}
         sx={{
-          px: 2.5,
-          py: 1.5,
-          borderRadius: "14px",
+          px: 2,
+          py: 1,
+          borderRadius: "12px",
           bgcolor: "#1d3f73",
           border: `1px solid ${DECK_COLORS.border}`,
           display: "flex",
           flexWrap: "wrap",
           alignItems: "center",
           justifyContent: "space-between",
-          gap: 1.5,
+          gap: 1.25,
           backgroundImage: "none",
         }}
       >
-        <Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
-          <TuneRoundedIcon sx={{ color: DECK_COLORS.yellow, fontSize: 24 }} />
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1.25 }}>
+          <TuneRoundedIcon sx={{ color: DECK_COLORS.yellow, fontSize: 20 }} />
           <Box>
             <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-              <Typography variant="h6" sx={{ color: "#f8fafc", fontWeight: 800 }}>
+              <Typography
+                variant="h6"
+                sx={{
+                  color: "#f8fafc",
+                  fontWeight: 800,
+                  fontSize: "1.02rem",
+                  lineHeight: 1.2,
+                }}
+              >
                 Studio Mixer
               </Typography>
               <Chip
                 size="small"
                 label={mixerLive ? "MIXER LIVE" : "STANDBY"}
                 sx={{
-                  height: 20,
-                  fontSize: "0.62rem",
+                  height: 19,
+                  fontSize: "0.6rem",
                   fontWeight: 800,
                   letterSpacing: "0.08em",
                   bgcolor: mixerLive
@@ -518,53 +1176,71 @@ const Mixer = () => {
                 }}
               />
             </Box>
-            <Typography variant="caption" sx={{ color: "#b6cbe6" }}>
-              Multi-input routing, Windows per-app capture, per-strip Ducks DSP &amp; A1/A2/B1/B2 buses
+            <Typography
+              variant="caption"
+              sx={{ color: "#b6cbe6", fontSize: "0.72rem", display: "block" }}
+            >
+              Multi-input routing, per-app capture, strip DSP &amp; A1/A2/B1/B2 buses
             </Typography>
           </Box>
         </Box>
 
-        <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1.25 }}>
-          <Button
-            size="small"
-            variant="outlined"
-            startIcon={<RefreshRoundedIcon />}
-            onClick={() => void refreshDevicesAndApps()}
-            disabled={isRefreshing || !ducks.isRunning}
-            sx={{
-              textTransform: "none",
-              fontWeight: 700,
-              borderRadius: "8px",
-              borderColor: "rgba(147, 197, 253, 0.28)",
-              color: "#dbeafe",
-            }}
-          >
-            Refresh Devices &amp; Apps
-          </Button>
-          <Button
-            size="small"
-            variant="outlined"
-            startIcon={<AddRoundedIcon />}
-            onClick={handleAddStrip}
-            disabled={mixer.strips.length >= 8}
-            data-testid="mixer-add-strip"
-            sx={{
-              textTransform: "none",
-              fontWeight: 700,
-              borderRadius: "8px",
-              borderColor: "rgba(255, 212, 59, 0.35)",
-              color: DECK_COLORS.yellowLight,
-            }}
-          >
-            Add Strip
-          </Button>
+        <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1 }}>
+          <Tooltip title="Refresh audio devices & running apps">
+            <span>
+              <Button
+                size="small"
+                variant="outlined"
+                startIcon={<RefreshRoundedIcon sx={{ fontSize: 16 }} />}
+                onClick={() => void refreshDevicesAndApps()}
+                disabled={isRefreshing || !ducks.isRunning}
+                sx={{
+                  textTransform: "none",
+                  fontWeight: 700,
+                  fontSize: "0.76rem",
+                  py: 0.45,
+                  px: 1.25,
+                  borderRadius: "8px",
+                  borderColor: "rgba(147, 197, 253, 0.28)",
+                  color: "#dbeafe",
+                }}
+              >
+                Refresh
+              </Button>
+            </span>
+          </Tooltip>
+          <Tooltip title={`Add input channel (${mixer.strips.length}/8 strips)`}>
+            <span>
+              <Button
+                size="small"
+                variant="outlined"
+                startIcon={<AddRoundedIcon sx={{ fontSize: 16 }} />}
+                onClick={handleAddStrip}
+                disabled={mixer.strips.length >= 8}
+                data-testid="mixer-add-strip"
+                sx={{
+                  textTransform: "none",
+                  fontWeight: 700,
+                  fontSize: "0.76rem",
+                  py: 0.45,
+                  px: 1.25,
+                  borderRadius: "8px",
+                  borderColor: "rgba(255, 212, 59, 0.35)",
+                  color: DECK_COLORS.yellowLight,
+                }}
+              >
+                Add Strip
+              </Button>
+            </span>
+          </Tooltip>
           <Box
             sx={{
               display: "flex",
               alignItems: "center",
-              gap: 0.75,
-              px: 1.5,
-              py: 0.35,
+              gap: 0.65,
+              pl: 1.25,
+              pr: 0.75,
+              py: 0.25,
               borderRadius: "999px",
               bgcolor: "#102544",
               border: `1px solid ${
@@ -578,8 +1254,9 @@ const Mixer = () => {
               variant="caption"
               sx={{
                 fontWeight: 800,
+                fontSize: "0.66rem",
                 color: mixer.enabled ? DECK_COLORS.ledGreen : "#cbd5e1",
-                letterSpacing: "0.04em",
+                letterSpacing: "0.05em",
               }}
             >
               ENABLE MIXER
@@ -618,734 +1295,2564 @@ const Mixer = () => {
         </Alert>
       )}
 
-      {/* Main Mixer Console: Input Strips + Master Buses */}
+
+      {/* Main Mixer Console: Input Channels Bay + Master Outputs Bay */}
       <Box
         sx={{
           display: "grid",
           gridTemplateColumns: { xs: "1fr", lg: "minmax(0, 1fr) auto" },
-          gap: 2,
-          alignItems: "stretch",
+          gap: 1.5,
+          alignContent: "start",
+          alignItems: showInputFaders && showOutputFaders ? "stretch" : "start",
         }}
       >
-        {/* Input Channel Strips */}
+        {/* Input Channels Bay */}
         <Box
           sx={{
+            bgcolor: "rgba(11, 27, 52, 0.42)",
+            borderRadius: "14px",
+            border: "1px solid rgba(147, 197, 253, 0.14)",
+            p: 1,
             display: "flex",
-            gap: 1.5,
-            overflowX: "auto",
-            pb: 1,
-            alignItems: "stretch",
+            flexDirection: "column",
+            gap: 0.75,
+            minWidth: 0,
           }}
         >
-          {mixer.strips.map((strip) => {
-            const meter = meters.strips[strip.id] ?? {
-              id: strip.id,
-              peakLeftDb: -100,
-              peakRightDb: -100,
-              active: false,
-            };
-
-            return (
-              <Paper
-                key={strip.id}
-                elevation={0}
-                data-testid={`mixer-strip-${strip.id}`}
+          <Box
+            sx={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              px: 0.5,
+              minHeight: 18,
+            }}
+          >
+            <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
+              <Typography
+                variant="caption"
                 sx={{
-                  width: 212,
-                  flexShrink: 0,
-                  p: 1.5,
-                  borderRadius: "14px",
-                  bgcolor: "#1d3f73",
-                  border: `1px solid ${
-                    strip.solo
-                      ? DECK_COLORS.yellow
-                      : strip.muted
-                      ? "rgba(244, 63, 94, 0.4)"
-                      : DECK_COLORS.border
-                  }`,
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: 1.15,
-                  backgroundImage: "none",
+                  fontSize: "0.62rem",
+                  fontWeight: 800,
+                  letterSpacing: "0.1em",
+                  color: "#93c5fd",
                 }}
               >
-                {/* Strip Name & Remove */}
-                <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
-                  <TextField
-                    size="small"
-                    variant="standard"
-                    value={strip.name}
-                    onChange={(e) =>
-                      handlePatchStrip(strip.id, { name: e.target.value }, true)
-                    }
-                    inputProps={{ "aria-label": `Strip name ${strip.id}` }}
-                    InputProps={{ disableUnderline: true }}
-                    sx={{
-                      flexGrow: 1,
-                      "& input": {
-                        color: "#f8fafc",
-                        fontWeight: 800,
-                        fontSize: "0.86rem",
-                        p: 0,
-                      },
-                    }}
-                  />
-                  {mixer.strips.length > 1 && (
-                    <Tooltip title="Remove strip">
-                      <IconButton
-                        size="small"
-                        aria-label={`Remove ${strip.name}`}
-                        onClick={() => handleRemoveStrip(strip.id)}
-                        sx={{ color: "#64748b", p: 0.35, "&:hover": { color: DECK_COLORS.red } }}
-                      >
-                        <DeleteOutlineRoundedIcon sx={{ fontSize: 16 }} />
-                      </IconButton>
-                    </Tooltip>
-                  )}
-                </Box>
-
-                {/* Source Kind Toggle */}
-                <ToggleButtonGroup
-                  exclusive
-                  fullWidth
-                  size="small"
-                  value={strip.sourceKind}
-                  onChange={(_e, next: MixerSourceKind | null) => {
-                    if (!next) return;
-                    handlePatchStrip(strip.id, { sourceKind: next }, true);
-                  }}
-                  sx={{
-                    bgcolor: "#102544",
-                    borderRadius: "8px",
-                    "& .MuiToggleButton-root": {
-                      py: 0.35,
-                      fontSize: "0.68rem",
-                      fontWeight: 700,
-                      textTransform: "none",
-                      color: "#94a3b8",
-                      borderColor: "rgba(147, 197, 253, 0.16)",
-                      gap: 0.4,
-                      "&.Mui-selected": {
-                        bgcolor: "#2979ff",
-                        color: "#f8fafc",
-                        "&:hover": { bgcolor: "#1d4ed8" },
-                      },
-                    },
-                  }}
+                INPUT CHANNELS
+              </Typography>
+              <Chip
+                size="small"
+                label={`${mixer.strips.length}/8`}
+                sx={{
+                  height: 16,
+                  fontSize: "0.58rem",
+                  fontWeight: 800,
+                  bgcolor: "rgba(96, 165, 250, 0.14)",
+                  color: "#bfdbfe",
+                  border: "1px solid rgba(147, 197, 253, 0.2)",
+                  "& .MuiChip-label": { px: 0.75 },
+                }}
+              />
+            </Box>
+            <Box sx={{ display: "flex", alignItems: "center", gap: 0.65 }}>
+              <Tooltip
+                title={
+                  showInputFaders
+                    ? "Hide input faders & meters"
+                    : "Show input faders & meters"
+                }
+              >
+                <ButtonBase
+                  data-testid="toggle-input-faders"
+                  aria-pressed={showInputFaders}
+                  onClick={() => dispatch(setShowInputFaders(!showInputFaders))}
+                  sx={getBayTogglePillSx(showInputFaders)}
                 >
-                  <ToggleButton
-                    value="MIXER_SOURCE_DEVICE"
-                    data-testid={`strip-source-device-${strip.id}`}
-                    aria-label="Device"
-                  >
-                    <MicRoundedIcon sx={{ fontSize: 13 }} />
-                    Dev
-                  </ToggleButton>
-                  <ToggleButton
-                    value="MIXER_SOURCE_APP"
-                    data-testid={`strip-source-app-${strip.id}`}
-                    aria-label="App"
-                  >
-                    <AppsRoundedIcon sx={{ fontSize: 13 }} />
-                    App
-                  </ToggleButton>
-                  <ToggleButton
-                    value="MIXER_SOURCE_SOUNDBOARD"
-                    data-testid={`strip-source-soundboard-${strip.id}`}
-                    aria-label="Sounds"
-                  >
-                    <LibraryMusicRoundedIcon sx={{ fontSize: 13 }} />
-                    Sfx
-                  </ToggleButton>
-                </ToggleButtonGroup>
+                  <EqualizerRoundedIcon sx={{ fontSize: 12 }} />
+                  Faders
+                </ButtonBase>
+              </Tooltip>
+              <Tooltip
+                title={
+                  allInputsCollapsed
+                    ? "Expand all input strips"
+                    : "Minimize all input strips"
+                }
+              >
+                <ButtonBase
+                  data-testid="toggle-collapse-all-inputs"
+                  aria-pressed={allInputsCollapsed}
+                  aria-label={
+                    allInputsCollapsed
+                      ? "Expand all input strips"
+                      : "Minimize all input strips"
+                  }
+                  onClick={handleToggleAllInputsCollapsed}
+                  sx={getBayTogglePillSx(allInputsCollapsed)}
+                >
+                  {allInputsCollapsed ? (
+                    <UnfoldMoreRoundedIcon
+                      sx={{ fontSize: 12, transform: "rotate(90deg)" }}
+                    />
+                  ) : (
+                    <UnfoldLessRoundedIcon
+                      sx={{ fontSize: 12, transform: "rotate(90deg)" }}
+                    />
+                  )}
+                  Slim
+                </ButtonBase>
+              </Tooltip>
+            </Box>
+          </Box>
 
-                {/* Source Picker */}
-                {strip.sourceKind === "MIXER_SOURCE_SOUNDBOARD" ? (
-                  <Box
+          <Box
+            sx={{
+              display: "flex",
+              gap: 1,
+              overflowX: "auto",
+              alignItems: "stretch",
+              flexGrow: 1,
+              pb: 0.25,
+            }}
+          >
+            {mixer.strips.map((strip) => {
+              const meter = meters.strips[strip.id] ?? {
+                id: strip.id,
+                peakLeftDb: -100,
+                peakRightDb: -100,
+                active: false,
+              };
+              const selectedFxLabel =
+                fxOptions.find((opt) => opt.id === strip.graphId)?.label ??
+                strip.graphId;
+              const selectedApp = mixer.runningApps.find(
+                (a) => a.pid === strip.appPid
+              );
+              const isCollapsed = Boolean(collapsedStrips[strip.id]);
+
+              if (isCollapsed) {
+                const sourceIcon =
+                  strip.sourceKind === "MIXER_SOURCE_SOUNDBOARD" ? (
+                    <LibraryMusicRoundedIcon
+                      sx={{ fontSize: 12, color: DECK_COLORS.yellowLight, flexShrink: 0 }}
+                    />
+                  ) : strip.sourceKind === "MIXER_SOURCE_APP" ? (
+                    <AppsRoundedIcon
+                      sx={{ fontSize: 12, color: "#60a5fa", flexShrink: 0 }}
+                    />
+                  ) : (
+                    <MicRoundedIcon
+                      sx={{ fontSize: 12, color: "#93c5fd", flexShrink: 0 }}
+                    />
+                  );
+                const sourceSummary =
+                  strip.sourceKind === "MIXER_SOURCE_SOUNDBOARD"
+                    ? "Sounds"
+                    : strip.sourceKind === "MIXER_SOURCE_APP"
+                    ? selectedApp?.displayName || strip.appName || "No App"
+                    : strip.deviceName || "No Dev";
+                const sourceTooltip =
+                  strip.sourceKind === "MIXER_SOURCE_SOUNDBOARD"
+                    ? "Soundboard Bus — clips played in Sounds route here live"
+                    : strip.sourceKind === "MIXER_SOURCE_APP"
+                    ? selectedApp
+                      ? `App: ${selectedApp.displayName} (${selectedApp.processName})`
+                      : "App: None selected"
+                    : strip.deviceName
+                    ? `Device: ${strip.deviceName}`
+                    : "Device: None selected";
+
+                return (
+                  <Paper
+                    key={strip.id}
+                    elevation={0}
+                    data-testid={`mixer-strip-${strip.id}`}
                     sx={{
-                      px: 1.25,
-                      py: 1,
-                      borderRadius: "8px",
-                      bgcolor: "#102544",
-                      border: "1px solid rgba(255, 212, 59, 0.25)",
+                      width: 96,
+                      flex: "0 0 96px",
+                      px: 0.75,
+                      py: 1.15,
+                      borderRadius: "12px",
+                      bgcolor: "#1d3f73",
+                      border: `1px solid ${
+                        strip.solo
+                          ? DECK_COLORS.yellow
+                          : strip.muted
+                          ? "rgba(244, 63, 94, 0.45)"
+                          : DECK_COLORS.border
+                      }`,
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: 0.7,
+                      backgroundImage: "none",
                     }}
                   >
-                    <Typography
-                      variant="caption"
-                      sx={{ color: DECK_COLORS.yellowLight, fontWeight: 700, display: "block" }}
-                    >
-                      Soundboard Bus
-                    </Typography>
-                    <Typography variant="caption" sx={{ color: "#94a3b8", fontSize: "0.66rem" }}>
-                      Clips played in Sounds route here live
-                    </Typography>
-                  </Box>
-                ) : strip.sourceKind === "MIXER_SOURCE_APP" ? (
-                  <FormControl fullWidth size="small">
-                    <InputLabel sx={{ color: "#94a3b8", fontSize: "0.75rem" }}>
-                      Running App
-                    </InputLabel>
-                    <Select
-                      label="Running App"
-                      value={strip.appPid > 0 ? String(strip.appPid) : ""}
-                      data-testid={`strip-app-select-${strip.id}`}
-                      onChange={(e) => {
-                        const pid = Number(e.target.value);
-                        const app = mixer.runningApps.find((a) => a.pid === pid);
-                        handlePatchStrip(
-                          strip.id,
-                          {
-                            appPid: pid,
-                            appName: app?.displayName ?? "",
-                          },
-                          true
-                        );
-                      }}
+                    {/* Slim Header: Name + Expand */}
+                    <Box
                       sx={{
-                        bgcolor: "#102544",
-                        color: "#f8fafc",
-                        fontSize: "0.76rem",
-                        borderRadius: "8px",
+                        height: 24,
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 0.25,
                       }}
                     >
-                      <MenuItem value="">
-                        <em>None</em>
-                      </MenuItem>
-                      {mixer.runningApps.map((app) => (
-                        <MenuItem key={app.pid} value={String(app.pid)}>
-                          {app.displayName} ({app.processName})
-                        </MenuItem>
-                      ))}
-                    </Select>
-                  </FormControl>
-                ) : (
-                  <FormControl fullWidth size="small">
-                    <InputLabel sx={{ color: "#94a3b8", fontSize: "0.75rem" }}>
-                      Input Device
-                    </InputLabel>
-                    <Select
-                      label="Input Device"
-                      value={strip.deviceName}
-                      onChange={(e) => {
-                        const name = e.target.value;
-                        const match = fallbackInputDevices.find(
-                          (d) => d.name === name
-                        );
-                        handlePatchStrip(
-                          strip.id,
-                          {
-                            deviceName: name,
-                            deviceType: match?.type ?? strip.deviceType,
-                          },
-                          true
-                        );
-                      }}
-                      sx={{
-                        bgcolor: "#102544",
-                        color: "#f8fafc",
-                        fontSize: "0.76rem",
-                        borderRadius: "8px",
-                      }}
-                    >
-                      <MenuItem value="">
-                        <em>None</em>
-                      </MenuItem>
-                      {fallbackInputDevices.map((d) => (
-                        <MenuItem key={`${d.type}:${d.name}`} value={d.name}>
-                          {d.name}
-                        </MenuItem>
-                      ))}
-                    </Select>
-                  </FormControl>
-                )}
-
-                {/* FX Chain Picker */}
-                <Box sx={{ display: "flex", flexDirection: "column", gap: 0.6 }}>
-                  <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
-                    <FormControl fullWidth size="small">
-                      <InputLabel sx={{ color: "#94a3b8", fontSize: "0.72rem" }}>
-                        FX Chain
-                      </InputLabel>
-                      <Select
-                        label="FX Chain"
-                        value={strip.graphId}
-                        data-testid={`strip-fx-select-${strip.id}`}
-                        onChange={(e) =>
-                          handleSelectFxChain(strip, e.target.value)
-                        }
-                        sx={{
-                          bgcolor: "#102544",
-                          color: "#f8fafc",
-                          fontSize: "0.74rem",
-                          borderRadius: "8px",
-                        }}
-                      >
-                        <MenuItem value="">
-                          <em>Direct (No FX)</em>
-                        </MenuItem>
-                        {fxOptions.map((opt) => (
-                          <MenuItem key={opt.id} value={opt.id}>
-                            {opt.label}
-                          </MenuItem>
-                        ))}
-                      </Select>
-                    </FormControl>
-                    {strip.graphId && (
-                      <Tooltip title="Edit chain in Patchbay">
-                        <IconButton
-                          size="small"
-                          aria-label="Edit FX chain"
-                          onClick={() => handleEditStripGraph(strip.graphId)}
+                      <Tooltip title={strip.name} placement="top">
+                        <Typography
+                          noWrap
                           sx={{
-                            color: "#bfdbfe",
-                            bgcolor: "#102544",
-                            borderRadius: "8px",
-                            border: "1px solid rgba(147, 197, 253, 0.2)",
+                            flexGrow: 1,
+                            minWidth: 0,
+                            color: "#f8fafc",
+                            fontWeight: 800,
+                            fontSize: "0.74rem",
+                            lineHeight: 1.2,
                           }}
                         >
-                          <OpenInNewRoundedIcon sx={{ fontSize: 15 }} />
+                          {strip.name}
+                        </Typography>
+                      </Tooltip>
+                      <Tooltip title="Expand strip controls">
+                        <IconButton
+                          size="small"
+                          data-testid={`toggle-collapse-strip-${strip.id}`}
+                          aria-label={`Expand ${strip.name}`}
+                          onClick={() => handleToggleStripCollapsed(strip.id)}
+                          sx={{
+                            width: 18,
+                            height: 18,
+                            p: 0,
+                            flexShrink: 0,
+                            borderRadius: "4px",
+                            color: "#93c5fd",
+                            opacity: 0.8,
+                            "&:hover": {
+                              opacity: 1,
+                              color: "#f8fafc",
+                              bgcolor: "rgba(96, 165, 250, 0.16)",
+                            },
+                          }}
+                        >
+                          <UnfoldMoreRoundedIcon
+                            sx={{ fontSize: 15, transform: "rotate(90deg)" }}
+                          />
+                        </IconButton>
+                      </Tooltip>
+                    </Box>
+
+                    {/* Source Summary Pill */}
+                    <Tooltip title={sourceTooltip} placement="top">
+                      <Box
+                        sx={{
+                          height: 24,
+                          px: 0.6,
+                          borderRadius: "6px",
+                          bgcolor: "#102544",
+                          border: "1px solid rgba(147, 197, 253, 0.16)",
+                          display: "flex",
+                          alignItems: "center",
+                          gap: 0.4,
+                          minWidth: 0,
+                        }}
+                      >
+                        {sourceIcon}
+                        <Typography
+                          variant="caption"
+                          noWrap
+                          sx={{
+                            fontSize: "0.62rem",
+                            fontWeight: 700,
+                            color: "#cbd5e1",
+                            minWidth: 0,
+                          }}
+                        >
+                          {sourceSummary}
+                        </Typography>
+                      </Box>
+                    </Tooltip>
+
+                    {/* FX / Mono / Solo Status Row */}
+                    <Box
+                      sx={{
+                        height: 20,
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: 0.35,
+                        px: 0.15,
+                      }}
+                    >
+                      {strip.graphId ? (
+                        <Tooltip
+                          title={getTriggerTooltipTitle(
+                            `${selectedFxLabel} — click to toggle bypass`,
+                            { kind: "mixer.strip.fxBypass", stripId: strip.id }
+                          )}
+                          placement="top"
+                        >
+                          <Chip
+                            clickable
+                            size="small"
+                            label="FX"
+                            onClick={() =>
+                              handlePatchStrip(
+                                strip.id,
+                                { fxBypass: !strip.fxBypass },
+                                true
+                              )
+                            }
+                            sx={{
+                              height: 18,
+                              fontSize: "0.56rem",
+                              fontWeight: 800,
+                              bgcolor: strip.fxBypass
+                                ? "rgba(245, 158, 11, 0.2)"
+                                : "rgba(34, 197, 94, 0.16)",
+                              color: strip.fxBypass
+                                ? "#fcd34d"
+                                : DECK_COLORS.ledGreen,
+                              border: `1px solid ${
+                                strip.fxBypass
+                                  ? "rgba(245, 158, 11, 0.45)"
+                                  : "rgba(34, 197, 94, 0.35)"
+                              }`,
+                              "& .MuiChip-label": { px: 0.6 },
+                              ...getMidiTriggerOutlineSx({
+                                kind: "mixer.strip.fxBypass",
+                                stripId: strip.id,
+                              }),
+                            }}
+                          />
+                        </Tooltip>
+                      ) : (
+                        <Typography
+                          variant="caption"
+                          sx={{
+                            fontSize: "0.58rem",
+                            color: "#6b86ab",
+                            lineHeight: 1,
+                          }}
+                        >
+                          Direct
+                        </Typography>
+                      )}
+                      <Box sx={{ display: "flex", alignItems: "center", gap: 0.25 }}>
+                        {strip.mono && (
+                          <Tooltip title="Mono active" placement="top">
+                            <Box
+                              sx={{
+                                width: 16,
+                                height: 16,
+                                borderRadius: "4px",
+                                bgcolor: "#60a5fa",
+                                color: "#071122",
+                                fontSize: "0.54rem",
+                                fontWeight: 900,
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                lineHeight: 1,
+                              }}
+                            >
+                              M
+                            </Box>
+                          </Tooltip>
+                        )}
+                        {strip.solo && (
+                          <Tooltip title="Solo active" placement="top">
+                            <Box
+                              sx={{
+                                width: 16,
+                                height: 16,
+                                borderRadius: "4px",
+                                bgcolor: DECK_COLORS.yellow,
+                                color: "#071122",
+                                fontSize: "0.54rem",
+                                fontWeight: 900,
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                lineHeight: 1,
+                              }}
+                            >
+                              S
+                            </Box>
+                          </Tooltip>
+                        )}
+                      </Box>
+                    </Box>
+
+                    {/* Active Bus Route Micro-Grid */}
+                    <Box
+                      sx={{
+                        display: "grid",
+                        gridTemplateColumns: "1fr 1fr",
+                        gap: 0.35,
+                      }}
+                    >
+                      {mixer.buses.map((bus) => {
+                        const active = strip.routes.includes(bus.id);
+                        const isMonitor = bus.id.startsWith("A");
+                        const litColor = isMonitor
+                          ? DECK_COLORS.yellow
+                          : DECK_COLORS.ledGreen;
+                        return (
+                          <Tooltip
+                            key={bus.id}
+                            title={getTriggerTooltipTitle(
+                              `Route to ${bus.id} (${BUS_HINTS[bus.id] ?? bus.name})`,
+                              {
+                                kind: "mixer.strip.route",
+                                stripId: strip.id,
+                                busId: bus.id,
+                              }
+                            )}
+                            placement="top"
+                          >
+                            <ButtonBase
+                              data-testid={`route-${strip.id}-${bus.id}`}
+                              onClick={() => handleToggleRoute(strip.id, bus.id)}
+                              sx={{
+                                height: 18,
+                                borderRadius: "4px",
+                                fontSize: "0.56rem",
+                                fontWeight: 800,
+                                letterSpacing: "0.04em",
+                                color: active ? "#071122" : "#64748b",
+                                bgcolor: active ? litColor : "#102544",
+                                border: `1px solid ${
+                                  active
+                                    ? litColor
+                                    : "rgba(147, 197, 253, 0.14)"
+                                }`,
+                                boxShadow: active
+                                  ? `0 0 6px ${alpha(litColor, 0.38)}`
+                                  : "none",
+                                transition: "all 120ms ease",
+                                ...getMidiTriggerOutlineSx({
+                                  kind: "mixer.strip.route",
+                                  stripId: strip.id,
+                                  busId: bus.id,
+                                }),
+                              }}
+                            >
+                              {bus.id}
+                            </ButtonBase>
+                          </Tooltip>
+                        );
+                      })}
+                    </Box>
+
+                    {/* Gain & Meter Module (Vertical Well or Compact Inline Bar) */}
+                    {showInputFaders ? (
+                      <Box
+                        sx={{
+                          bgcolor: "#0c1d38",
+                          borderRadius: "10px",
+                          border: "1px solid rgba(147, 197, 253, 0.12)",
+                          px: 0.5,
+                          py: 0.65,
+                          display: "flex",
+                          flexDirection: "column",
+                          alignItems: "center",
+                          gap: 0.65,
+                          flexGrow: 1,
+                          minWidth: 0,
+                        }}
+                      >
+                        <Tooltip title="Double-click to reset 0.0 dB" placement="top">
+                          <Box
+                            onDoubleClick={() =>
+                              handlePatchStrip(strip.id, { gainDb: 0 }, true)
+                            }
+                            sx={{
+                              width: "100%",
+                              py: 0.25,
+                              borderRadius: "5px",
+                              bgcolor: DECK_COLORS.oled,
+                              border: "1px solid rgba(147, 197, 253, 0.16)",
+                              textAlign: "center",
+                              cursor: "pointer",
+                              userSelect: "none",
+                            }}
+                          >
+                            <Typography
+                              className="font-mono"
+                              sx={{
+                                fontSize: "0.62rem",
+                                fontWeight: 700,
+                                color: strip.muted
+                                  ? DECK_COLORS.red
+                                  : DECK_COLORS.yellowLight,
+                                lineHeight: 1.25,
+                              }}
+                            >
+                              {formatGainDb(strip.gainDb)}
+                            </Typography>
+                          </Box>
+                        </Tooltip>
+
+                        <Box
+                          sx={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            gap: 0.5,
+                            flexGrow: 1,
+                            width: "100%",
+                            py: 0.15,
+                          }}
+                        >
+                          <MixerMeter
+                            leftDb={meter.peakLeftDb}
+                            rightDb={meter.peakRightDb}
+                            height={252}
+                          />
+                          <FaderScale height={252} compact />
+                          <Slider
+                            orientation="vertical"
+                            min={-60}
+                            max={12}
+                            step={0.5}
+                            value={strip.gainDb}
+                            aria-label={`${strip.name} Gain`}
+                            onDoubleClick={() =>
+                              handlePatchStrip(strip.id, { gainDb: 0 }, true)
+                            }
+                            onChange={(_e, val) => {
+                              const num = Array.isArray(val) ? val[0] : val;
+                              handlePatchStrip(strip.id, { gainDb: num }, false);
+                            }}
+                            onChangeCommitted={(_e, val) => {
+                              const num = Array.isArray(val) ? val[0] : val;
+                              handlePatchStrip(strip.id, { gainDb: num }, true);
+                            }}
+                            sx={getFaderSliderSx(
+                              strip.muted ? DECK_COLORS.red : DECK_COLORS.yellow,
+                              252
+                            )}
+                          />
+                        </Box>
+                      </Box>
+                    ) : (
+                      <Box
+                        sx={{
+                          bgcolor: "#0c1d38",
+                          borderRadius: "8px",
+                          border: "1px solid rgba(147, 197, 253, 0.12)",
+                          px: 0.65,
+                          py: 0.5,
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: 0.35,
+                          minWidth: 0,
+                        }}
+                      >
+                        <Tooltip title="Double-click to reset 0.0 dB" placement="top">
+                          <Box
+                            onDoubleClick={() =>
+                              handlePatchStrip(strip.id, { gainDb: 0 }, true)
+                            }
+                            sx={{
+                              width: "100%",
+                              py: 0.2,
+                              borderRadius: "4px",
+                              bgcolor: DECK_COLORS.oled,
+                              border: "1px solid rgba(147, 197, 253, 0.16)",
+                              textAlign: "center",
+                              cursor: "pointer",
+                              userSelect: "none",
+                            }}
+                          >
+                            <Typography
+                              className="font-mono"
+                              sx={{
+                                fontSize: "0.6rem",
+                                fontWeight: 700,
+                                color: strip.muted
+                                  ? DECK_COLORS.red
+                                  : DECK_COLORS.yellowLight,
+                                lineHeight: 1.2,
+                              }}
+                            >
+                              {formatGainDb(strip.gainDb)}
+                            </Typography>
+                          </Box>
+                        </Tooltip>
+                        <Slider
+                          min={-60}
+                          max={12}
+                          step={0.5}
+                          value={strip.gainDb}
+                          aria-label={`${strip.name} Gain`}
+                          onDoubleClick={() =>
+                            handlePatchStrip(strip.id, { gainDb: 0 }, true)
+                          }
+                          onChange={(_e, val) => {
+                            const num = Array.isArray(val) ? val[0] : val;
+                            handlePatchStrip(strip.id, { gainDb: num }, false);
+                          }}
+                          onChangeCommitted={(_e, val) => {
+                            const num = Array.isArray(val) ? val[0] : val;
+                            handlePatchStrip(strip.id, { gainDb: num }, true);
+                          }}
+                          sx={getCompactHorizontalSliderSx(
+                            strip.muted ? DECK_COLORS.red : DECK_COLORS.yellow
+                          )}
+                        />
+                        <MiniSignalBar
+                          leftDb={meter.peakLeftDb}
+                          rightDb={meter.peakRightDb}
+                        />
+                      </Box>
+                    )}
+
+                    {renderMidiControl(
+                      { kind: "mixer.strip.gain", stripId: strip.id, label: strip.name },
+                      strip.name,
+                      true
+                    )}
+
+                    {/* Bottom Mute Button */}
+                        <Tooltip
+                          title={getTriggerTooltipTitle(
+                            `${strip.name} · Mute`,
+                            { kind: "mixer.strip.mute", stripId: strip.id }
+                          )}
+                          placement="top"
+                        >
+                        <ButtonBase
+                          data-testid={`mute-${strip.id}`}
+                          onClick={() =>
+                            handlePatchStrip(strip.id, { muted: !strip.muted }, true)
+                          }
+                          sx={{
+                            height: 26,
+                            width: "100%",
+                            mt: "auto",
+                            borderRadius: "6px",
+                            fontSize: "0.62rem",
+                            fontWeight: 800,
+                            letterSpacing: "0.05em",
+                            color: strip.muted ? "#fff" : "#cbd5e1",
+                            bgcolor: strip.muted ? DECK_COLORS.red : "#102544",
+                            border: `1px solid ${
+                              strip.muted
+                                ? DECK_COLORS.red
+                                : "rgba(147, 197, 253, 0.16)"
+                            }`,
+                            ...getMidiTriggerOutlineSx({
+                              kind: "mixer.strip.mute",
+                              stripId: strip.id,
+                            }),
+                        transition: "all 120ms ease",
+                      }}
+                    >
+                      {strip.muted ? "MUTED" : "MUTE"}
+                    </ButtonBase>
+                    </Tooltip>
+                  </Paper>
+                );
+              }
+
+              return (
+                <Paper
+                  key={strip.id}
+                  elevation={0}
+                  data-testid={`mixer-strip-${strip.id}`}
+                  sx={{
+                    minWidth: 164,
+                    flex: "1 0 164px",
+                    maxWidth: 196,
+                    px: 1,
+                    py: 1.15,
+                    borderRadius: "12px",
+                    bgcolor: "#1d3f73",
+                    border: `1px solid ${
+                      strip.solo
+                        ? DECK_COLORS.yellow
+                        : strip.muted
+                        ? "rgba(244, 63, 94, 0.45)"
+                        : DECK_COLORS.border
+                    }`,
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 0.85,
+                    backgroundImage: "none",
+                  }}
+                >
+                  {/* Strip Name, Minimize & Remove */}
+                  <Box sx={{ display: "flex", alignItems: "center", gap: 0.25 }}>
+                    <TextField
+                      size="small"
+                      variant="standard"
+                      value={strip.name}
+                      onChange={(e) =>
+                        handlePatchStrip(strip.id, { name: e.target.value }, true)
+                      }
+                      inputProps={{ "aria-label": `Strip name ${strip.id}` }}
+                      InputProps={{ disableUnderline: true }}
+                      sx={{
+                        flexGrow: 1,
+                        minWidth: 0,
+                        "& .MuiInputBase-root": {
+                          borderRadius: "5px",
+                          px: 0.4,
+                          py: 0.15,
+                          transition: "background-color 120ms ease",
+                          "&:hover": { bgcolor: "rgba(16, 37, 68, 0.55)" },
+                          "&.Mui-focused": { bgcolor: "#102544" },
+                        },
+                        "& input": {
+                          color: "#f8fafc",
+                          fontWeight: 800,
+                          fontSize: "0.8rem",
+                          p: 0,
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                        },
+                      }}
+                    />
+                    <Tooltip title="Minimize strip">
+                      <IconButton
+                        size="small"
+                        data-testid={`toggle-collapse-strip-${strip.id}`}
+                        aria-label={`Collapse ${strip.name}`}
+                        onClick={() => handleToggleStripCollapsed(strip.id)}
+                        sx={{
+                          color: "#94a3b8",
+                          opacity: 0.6,
+                          p: 0.25,
+                          flexShrink: 0,
+                          "&:hover": {
+                            opacity: 1,
+                            color: "#f8fafc",
+                            bgcolor: "rgba(96, 165, 250, 0.16)",
+                          },
+                        }}
+                      >
+                        <UnfoldLessRoundedIcon
+                          sx={{ fontSize: 15, transform: "rotate(90deg)" }}
+                        />
+                      </IconButton>
+                    </Tooltip>
+                    {mixer.strips.length > 1 && (
+                      <Tooltip title="Remove strip">
+                        <IconButton
+                          size="small"
+                          aria-label={`Remove ${strip.name}`}
+                          onClick={() => handleRemoveStrip(strip.id)}
+                          sx={{
+                            color: "#94a3b8",
+                            opacity: 0.55,
+                            p: 0.25,
+                            flexShrink: 0,
+                            "&:hover": {
+                              opacity: 1,
+                              color: DECK_COLORS.red,
+                              bgcolor: "rgba(244, 63, 94, 0.12)",
+                            },
+                          }}
+                        >
+                          <DeleteOutlineRoundedIcon sx={{ fontSize: 15 }} />
                         </IconButton>
                       </Tooltip>
                     )}
                   </Box>
-                  {strip.graphId && (
-                    <Chip
-                      clickable
-                      size="small"
-                      label={strip.fxBypass ? "FX Bypassed" : "FX Active"}
-                      onClick={() =>
-                        handlePatchStrip(
-                          strip.id,
-                          { fxBypass: !strip.fxBypass },
-                          true
-                        )
-                      }
-                      sx={{
-                        height: 20,
+
+                  {/* Source Kind Toggle */}
+                  <ToggleButtonGroup
+                    exclusive
+                    fullWidth
+                    size="small"
+                    value={strip.sourceKind}
+                    onChange={(_e, next: MixerSourceKind | null) => {
+                      if (!next) return;
+                      handlePatchStrip(strip.id, { sourceKind: next }, true);
+                    }}
+                    sx={{
+                      bgcolor: "#102544",
+                      borderRadius: "7px",
+                      p: "2px",
+                      "& .MuiToggleButton-root": {
+                        py: 0.25,
+                        px: 0.4,
                         fontSize: "0.64rem",
                         fontWeight: 700,
-                        bgcolor: strip.fxBypass
-                          ? "rgba(245, 158, 11, 0.2)"
-                          : "rgba(34, 197, 94, 0.16)",
-                        color: strip.fxBypass ? "#fcd34d" : DECK_COLORS.ledGreen,
-                        border: `1px solid ${
-                          strip.fxBypass
-                            ? "rgba(245, 158, 11, 0.45)"
-                            : "rgba(34, 197, 94, 0.35)"
-                        }`,
-                      }}
-                    />
-                  )}
-                </Box>
+                        textTransform: "none",
+                        color: "#94a3b8",
+                        border: "none",
+                        borderRadius: "5px !important",
+                        gap: 0.3,
+                        lineHeight: 1.4,
+                        "&.Mui-selected": {
+                          bgcolor: "#2979ff",
+                          color: "#f8fafc",
+                          "&:hover": { bgcolor: "#1d4ed8" },
+                        },
+                      },
+                    }}
+                  >
+                    <ToggleButton
+                      value="MIXER_SOURCE_DEVICE"
+                      data-testid={`strip-source-device-${strip.id}`}
+                      aria-label="Device"
+                    >
+                      <MicRoundedIcon sx={{ fontSize: 12 }} />
+                      Dev
+                    </ToggleButton>
+                    <ToggleButton
+                      value="MIXER_SOURCE_APP"
+                      data-testid={`strip-source-app-${strip.id}`}
+                      aria-label="App"
+                    >
+                      <AppsRoundedIcon sx={{ fontSize: 12 }} />
+                      App
+                    </ToggleButton>
+                    <ToggleButton
+                      value="MIXER_SOURCE_SOUNDBOARD"
+                      data-testid={`strip-source-soundboard-${strip.id}`}
+                      aria-label="Sounds"
+                    >
+                      <LibraryMusicRoundedIcon sx={{ fontSize: 12 }} />
+                      Sfx
+                    </ToggleButton>
+                  </ToggleButtonGroup>
 
-                {/* Bus Routing Matrix (A1 / A2 / B1 / B2) */}
-                <Box
-                  sx={{
-                    display: "grid",
-                    gridTemplateColumns: "1fr 1fr",
-                    gap: 0.6,
-                  }}
-                >
-                  {mixer.buses.map((bus) => {
-                    const active = strip.routes.includes(bus.id);
-                    const isMonitor = bus.id.startsWith("A");
-                    const litColor = isMonitor
-                      ? DECK_COLORS.yellow
-                      : DECK_COLORS.ledGreen;
-                    return (
-                      <ButtonBase
-                        key={bus.id}
-                        data-testid={`route-${strip.id}-${bus.id}`}
-                        onClick={() => handleToggleRoute(strip.id, bus.id)}
+                  {/* Source Picker (uniform 30px height across all modes) */}
+                  {strip.sourceKind === "MIXER_SOURCE_SOUNDBOARD" ? (
+                    <Tooltip title="Clips played in Sounds route here live">
+                      <Box
                         sx={{
-                          py: 0.5,
-                          borderRadius: "6px",
-                          fontSize: "0.72rem",
-                          fontWeight: 800,
-                          letterSpacing: "0.06em",
-                          color: active ? "#071122" : "#94a3b8",
-                          bgcolor: active ? litColor : "#102544",
-                          border: `1px solid ${
-                            active ? litColor : "rgba(147, 197, 253, 0.18)"
-                          }`,
-                          boxShadow: active
-                            ? `0 0 10px ${alpha(litColor, 0.45)}`
-                            : "none",
-                          transition: "all 120ms ease",
+                          height: 30,
+                          px: 1,
+                          borderRadius: "7px",
+                          bgcolor: "#102544",
+                          border: "1px solid rgba(255, 212, 59, 0.3)",
+                          display: "flex",
+                          alignItems: "center",
+                          gap: 0.6,
                         }}
                       >
-                        {bus.id}
-                      </ButtonBase>
-                    );
-                  })}
-                </Box>
+                        <LibraryMusicRoundedIcon
+                          sx={{ fontSize: 13, color: DECK_COLORS.yellowLight, flexShrink: 0 }}
+                        />
+                        <Typography
+                          variant="caption"
+                          noWrap
+                          sx={{
+                            color: DECK_COLORS.yellowLight,
+                            fontWeight: 700,
+                            fontSize: "0.7rem",
+                          }}
+                        >
+                          Soundboard Bus
+                        </Typography>
+                      </Box>
+                    </Tooltip>
+                  ) : strip.sourceKind === "MIXER_SOURCE_APP" ? (
+                    <Tooltip
+                      title={
+                        selectedApp
+                          ? `${selectedApp.displayName} (${selectedApp.processName})`
+                          : "Select a running application"
+                      }
+                      placement="top"
+                    >
+                      <FormControl fullWidth size="small">
+                        <Select
+                          displayEmpty
+                          value={strip.appPid > 0 ? String(strip.appPid) : ""}
+                          data-testid={`strip-app-select-${strip.id}`}
+                          inputProps={{ "aria-label": "Running App" }}
+                          renderValue={(value) => {
+                            if (!value) {
+                              return (
+                                <Typography
+                                  component="span"
+                                  sx={{ color: "#7c98be", fontSize: "0.7rem" }}
+                                >
+                                  Running App...
+                                </Typography>
+                              );
+                            }
+                            const app = mixer.runningApps.find(
+                              (a) => String(a.pid) === String(value)
+                            );
+                            return app
+                              ? app.displayName
+                              : strip.appName || String(value);
+                          }}
+                          onChange={(e) => {
+                            const pid = Number(e.target.value);
+                            const app = mixer.runningApps.find(
+                              (a) => a.pid === pid
+                            );
+                            handlePatchStrip(
+                              strip.id,
+                              {
+                                appPid: pid,
+                                appName: app?.displayName ?? "",
+                              },
+                              true
+                            );
+                          }}
+                          sx={COMPACT_SELECT_SX}
+                        >
+                          <MenuItem value="">
+                            <em>None</em>
+                          </MenuItem>
+                          {mixer.runningApps.map((app) => (
+                            <MenuItem key={app.pid} value={String(app.pid)}>
+                              {app.displayName} ({app.processName})
+                            </MenuItem>
+                          ))}
+                        </Select>
+                      </FormControl>
+                    </Tooltip>
+                  ) : (
+                    <Tooltip
+                      title={strip.deviceName || "Select an input device"}
+                      placement="top"
+                    >
+                      <FormControl fullWidth size="small">
+                        <Select
+                          displayEmpty
+                          value={strip.deviceName}
+                          inputProps={{ "aria-label": "Input Device" }}
+                          renderValue={(value) =>
+                            value ? (
+                              value
+                            ) : (
+                              <Typography
+                                component="span"
+                                sx={{ color: "#7c98be", fontSize: "0.7rem" }}
+                              >
+                                Input Device...
+                              </Typography>
+                            )
+                          }
+                          onChange={(e) => {
+                            const name = e.target.value;
+                            const match = fallbackInputDevices.find(
+                              (d) => d.name === name
+                            );
+                            handlePatchStrip(
+                              strip.id,
+                              {
+                                deviceName: name,
+                                deviceType: match?.type ?? strip.deviceType,
+                              },
+                              true
+                            );
+                          }}
+                          sx={COMPACT_SELECT_SX}
+                        >
+                          <MenuItem value="">
+                            <em>None</em>
+                          </MenuItem>
+                          {fallbackInputDevices.map((d) => (
+                            <MenuItem key={`${d.type}:${d.name}`} value={d.name}>
+                              {d.name}
+                            </MenuItem>
+                          ))}
+                        </Select>
+                      </FormControl>
+                    </Tooltip>
+                  )}
 
-                {/* Gain Readout */}
-                <Box
-                  sx={{
-                    py: 0.35,
-                    borderRadius: "6px",
-                    bgcolor: DECK_COLORS.oled,
-                    border: "1px solid rgba(147, 197, 253, 0.16)",
-                    textAlign: "center",
-                  }}
-                >
-                  <Typography
-                    className="font-mono"
-                    sx={{
-                      fontSize: "0.7rem",
-                      fontWeight: 700,
-                      color: strip.muted
-                        ? DECK_COLORS.red
-                        : DECK_COLORS.yellowLight,
-                    }}
-                  >
-                    {formatGainDb(strip.gainDb)}
-                  </Typography>
-                </Box>
+                  {/* FX Chain Picker + fixed 22px status row */}
+                  <Box sx={{ display: "flex", flexDirection: "column", gap: 0.45 }}>
+                    <Tooltip
+                      title={strip.graphId ? selectedFxLabel : "Assign DSP FX chain"}
+                      placement="top"
+                    >
+                      <FormControl fullWidth size="small">
+                        <Select
+                          displayEmpty
+                          value={strip.graphId}
+                          data-testid={`strip-fx-select-${strip.id}`}
+                          inputProps={{ "aria-label": "FX Chain" }}
+                          renderValue={(value) => {
+                            if (!value) {
+                              return (
+                                <Typography
+                                  component="span"
+                                  sx={{ color: "#7c98be", fontSize: "0.7rem" }}
+                                >
+                                  FX Chain...
+                                </Typography>
+                              );
+                            }
+                            return (
+                              fxOptions.find((opt) => opt.id === value)?.label ??
+                              value
+                            );
+                          }}
+                          onChange={(e) =>
+                            handleSelectFxChain(strip, e.target.value)
+                          }
+                          sx={COMPACT_SELECT_SX}
+                        >
+                          <MenuItem value="">
+                            <em>Direct (No FX)</em>
+                          </MenuItem>
+                          {fxOptions.map((opt) => (
+                            <MenuItem key={opt.id} value={opt.id}>
+                              {opt.label}
+                            </MenuItem>
+                          ))}
+                        </Select>
+                      </FormControl>
+                    </Tooltip>
 
-                {/* Meter + Vertical Fader */}
-                <Box
-                  sx={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    gap: 2.5,
-                    py: 0.5,
-                    flexGrow: 1,
-                  }}
-                >
-                  <MixerMeter
-                    leftDb={meter.peakLeftDb}
-                    rightDb={meter.peakRightDb}
-                    height={150}
-                  />
-                  <Slider
-                    orientation="vertical"
-                    min={-60}
-                    max={12}
-                    step={0.5}
-                    value={strip.gainDb}
-                    aria-label={`${strip.name} Gain`}
-                    onDoubleClick={() =>
-                      handlePatchStrip(strip.id, { gainDb: 0 }, true)
-                    }
-                    onChange={(_e, val) => {
-                      const num = Array.isArray(val) ? val[0] : val;
-                      handlePatchStrip(strip.id, { gainDb: num }, false);
-                    }}
-                    onChangeCommitted={(_e, val) => {
-                      const num = Array.isArray(val) ? val[0] : val;
-                      handlePatchStrip(strip.id, { gainDb: num }, true);
-                    }}
-                    sx={{
-                      height: 150,
-                      "& .MuiSlider-rail": {
-                        width: 6,
-                        bgcolor: DECK_COLORS.oled,
-                        opacity: 1,
-                      },
-                      "& .MuiSlider-track": {
-                        width: 6,
-                        border: "none",
-                        bgcolor: DECK_COLORS.blueLight,
-                      },
-                      "& .MuiSlider-thumb": {
-                        width: 24,
-                        height: 10,
-                        borderRadius: "3px",
-                        bgcolor: strip.muted
-                          ? DECK_COLORS.red
-                          : DECK_COLORS.yellow,
-                      },
-                    }}
-                  />
-                </Box>
+                    <Box
+                      sx={{
+                        height: 22,
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: 0.5,
+                      }}
+                    >
+                      {strip.graphId ? (
+                        <>
+                          <Chip
+                            clickable
+                            size="small"
+                            label={strip.fxBypass ? "FX Bypassed" : "FX Active"}
+                            onClick={() =>
+                              handlePatchStrip(
+                                strip.id,
+                                { fxBypass: !strip.fxBypass },
+                                true
+                              )
+                            }
+                            sx={{
+                              height: 20,
+                              flexGrow: 1,
+                              fontSize: "0.6rem",
+                              fontWeight: 700,
+                              bgcolor: strip.fxBypass
+                                ? "rgba(245, 158, 11, 0.2)"
+                                : "rgba(34, 197, 94, 0.16)",
+                              color: strip.fxBypass
+                                ? "#fcd34d"
+                                : DECK_COLORS.ledGreen,
+                              border: `1px solid ${
+                                strip.fxBypass
+                                  ? "rgba(245, 158, 11, 0.45)"
+                                  : "rgba(34, 197, 94, 0.35)"
+                              }`,
+                              ...getMidiTriggerOutlineSx({
+                                kind: "mixer.strip.fxBypass",
+                                stripId: strip.id,
+                              }),
+                            }}
+                          />
+                          <Tooltip title="Edit chain in Patchbay">
+                            <IconButton
+                              size="small"
+                              aria-label="Edit FX chain"
+                              onClick={() => handleEditStripGraph(strip.graphId)}
+                              sx={{
+                                color: "#bfdbfe",
+                                bgcolor: "#102544",
+                                width: 22,
+                                height: 22,
+                                p: 0,
+                                borderRadius: "6px",
+                                border: "1px solid rgba(147, 197, 253, 0.2)",
+                                flexShrink: 0,
+                                "&:hover": { bgcolor: "#1a3560" },
+                              }}
+                            >
+                              <OpenInNewRoundedIcon sx={{ fontSize: 13 }} />
+                            </IconButton>
+                          </Tooltip>
+                        </>
+                      ) : (
+                        <Typography
+                          variant="caption"
+                          sx={{
+                            fontSize: "0.6rem",
+                            color: "#6b86ab",
+                            px: 0.4,
+                            lineHeight: "20px",
+                          }}
+                        >
+                          Direct · No DSP
+                        </Typography>
+                      )}
+                    </Box>
+                  </Box>
 
-                {/* Bottom Controls: MONO / SOLO / MUTE */}
-                <Box
-                  sx={{
-                    display: "grid",
-                    gridTemplateColumns: "repeat(3, 1fr)",
-                    gap: 0.6,
-                  }}
-                >
-                  <ButtonBase
-                    data-testid={`mono-${strip.id}`}
-                    onClick={() =>
-                      handlePatchStrip(strip.id, { mono: !strip.mono }, true)
-                    }
-                    sx={{
-                      py: 0.5,
-                      borderRadius: "6px",
-                      fontSize: "0.64rem",
-                      fontWeight: 800,
-                      color: strip.mono ? "#071122" : "#cbd5e1",
-                      bgcolor: strip.mono ? "#60a5fa" : "#102544",
-                      border: `1px solid ${
-                        strip.mono ? "#60a5fa" : "rgba(147, 197, 253, 0.16)"
-                      }`,
-                    }}
-                  >
-                    MONO
-                  </ButtonBase>
-                  <ButtonBase
-                    data-testid={`solo-${strip.id}`}
-                    onClick={() =>
-                      handlePatchStrip(strip.id, { solo: !strip.solo }, true)
-                    }
-                    sx={{
-                      py: 0.5,
-                      borderRadius: "6px",
-                      fontSize: "0.64rem",
-                      fontWeight: 800,
-                      color: strip.solo ? "#071122" : "#cbd5e1",
-                      bgcolor: strip.solo ? DECK_COLORS.yellow : "#102544",
-                      border: `1px solid ${
-                        strip.solo
-                          ? DECK_COLORS.yellow
-                          : "rgba(147, 197, 253, 0.16)"
-                      }`,
-                    }}
-                  >
-                    SOLO
-                  </ButtonBase>
-                  <ButtonBase
-                    data-testid={`mute-${strip.id}`}
-                    onClick={() =>
-                      handlePatchStrip(strip.id, { muted: !strip.muted }, true)
-                    }
-                    sx={{
-                      py: 0.5,
-                      borderRadius: "6px",
-                      fontSize: "0.64rem",
-                      fontWeight: 800,
-                      color: strip.muted ? "#fff" : "#cbd5e1",
-                      bgcolor: strip.muted ? DECK_COLORS.red : "#102544",
-                      border: `1px solid ${
-                        strip.muted
-                          ? DECK_COLORS.red
-                          : "rgba(147, 197, 253, 0.16)"
-                      }`,
-                    }}
-                  >
-                    MUTE
-                  </ButtonBase>
-                </Box>
-              </Paper>
-            );
-          })}
+                  {renderMidiControl(
+                    { kind: "mixer.strip.gain", stripId: strip.id, label: strip.name },
+                    strip.name,
+                    false
+                  )}
+
+                  {/* Lower Console Work Area: Vertical Well+Rail OR Compact Stacked Controls */}
+                  {showInputFaders ? (
+                    <Box
+                      sx={{
+                        display: "grid",
+                        gridTemplateColumns: "minmax(0, 1fr) 48px",
+                        gap: 0.85,
+                        pt: 0.85,
+                        borderTop: "1px solid rgba(147, 197, 253, 0.14)",
+                        flexGrow: 1,
+                        alignItems: "stretch",
+                      }}
+                    >
+                      {/* Left Column: Recessed Fader & Meter Well */}
+                      <Box
+                        sx={{
+                          bgcolor: "#0c1d38",
+                          borderRadius: "10px",
+                          border: "1px solid rgba(147, 197, 253, 0.12)",
+                          px: 0.75,
+                          py: 0.75,
+                          display: "flex",
+                          flexDirection: "column",
+                          alignItems: "center",
+                          gap: 0.75,
+                          minWidth: 0,
+                        }}
+                      >
+                        <Tooltip title="Double-click to reset 0.0 dB" placement="top">
+                          <Box
+                            onDoubleClick={() =>
+                              handlePatchStrip(strip.id, { gainDb: 0 }, true)
+                            }
+                            sx={{
+                              width: "100%",
+                              py: 0.25,
+                              borderRadius: "5px",
+                              bgcolor: DECK_COLORS.oled,
+                              border: "1px solid rgba(147, 197, 253, 0.16)",
+                              textAlign: "center",
+                              cursor: "pointer",
+                              userSelect: "none",
+                            }}
+                          >
+                            <Typography
+                              className="font-mono"
+                              sx={{
+                                fontSize: "0.66rem",
+                                fontWeight: 700,
+                                color: strip.muted
+                                  ? DECK_COLORS.red
+                                  : DECK_COLORS.yellowLight,
+                                lineHeight: 1.25,
+                              }}
+                            >
+                              {formatGainDb(strip.gainDb)}
+                            </Typography>
+                          </Box>
+                        </Tooltip>
+
+                        <Box
+                          sx={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            gap: 0.75,
+                            flexGrow: 1,
+                            width: "100%",
+                            py: 0.25,
+                          }}
+                        >
+                          <MixerMeter
+                            leftDb={meter.peakLeftDb}
+                            rightDb={meter.peakRightDb}
+                            height={252}
+                          />
+                          <FaderScale height={252} />
+                          <Slider
+                            orientation="vertical"
+                            min={-60}
+                            max={12}
+                            step={0.5}
+                            value={strip.gainDb}
+                            aria-label={`${strip.name} Gain`}
+                            onDoubleClick={() =>
+                              handlePatchStrip(strip.id, { gainDb: 0 }, true)
+                            }
+                            onChange={(_e, val) => {
+                              const num = Array.isArray(val) ? val[0] : val;
+                              handlePatchStrip(strip.id, { gainDb: num }, false);
+                            }}
+                            onChangeCommitted={(_e, val) => {
+                              const num = Array.isArray(val) ? val[0] : val;
+                              handlePatchStrip(strip.id, { gainDb: num }, true);
+                            }}
+                            sx={getFaderSliderSx(
+                              strip.muted ? DECK_COLORS.red : DECK_COLORS.yellow,
+                              252
+                            )}
+                          />
+                        </Box>
+                      </Box>
+
+                      {/* Right Column: 48px Tactile Bus & Switch Rail */}
+                      <Box
+                        sx={{
+                          display: "flex",
+                          flexDirection: "column",
+                          justifyContent: "space-between",
+                          gap: 0.75,
+                          width: 48,
+                        }}
+                      >
+                        {/* Bus Send Keys (A1/A2, B1/B2) */}
+                        <Box
+                          sx={{
+                            display: "flex",
+                            flexDirection: "column",
+                            gap: 0.5,
+                          }}
+                        >
+                          <Typography
+                            variant="caption"
+                            sx={{
+                              fontSize: "0.52rem",
+                              fontWeight: 800,
+                              letterSpacing: "0.1em",
+                              color: "#6b86ab",
+                              textAlign: "center",
+                              lineHeight: 1,
+                              mb: 0.15,
+                            }}
+                          >
+                            SEND
+                          </Typography>
+                          {mixer.buses.map((bus, idx) => {
+                            const active = strip.routes.includes(bus.id);
+                            const isMonitor = bus.id.startsWith("A");
+                            const litColor = isMonitor
+                              ? DECK_COLORS.yellow
+                              : DECK_COLORS.ledGreen;
+                            const isFirstVirtual = idx === 2;
+                            return (
+                              <Tooltip
+                                key={bus.id}
+                                title={getTriggerTooltipTitle(
+                              `Route to ${bus.id} (${BUS_HINTS[bus.id] ?? bus.name})`,
+                              {
+                                kind: "mixer.strip.route",
+                                stripId: strip.id,
+                                busId: bus.id,
+                              }
+                            )}
+                                placement="right"
+                              >
+                                <ButtonBase
+                                  data-testid={`route-${strip.id}-${bus.id}`}
+                                  onClick={() => handleToggleRoute(strip.id, bus.id)}
+                                  sx={{
+                                    width: 48,
+                                    height: 25,
+                                    mt: isFirstVirtual ? 0.35 : 0,
+                                    borderRadius: "6px",
+                                    fontSize: "0.66rem",
+                                    fontWeight: 800,
+                                    letterSpacing: "0.06em",
+                                    color: active ? "#071122" : "#94a3b8",
+                                    bgcolor: active ? litColor : "#102544",
+                                    border: `1px solid ${
+                                      active
+                                        ? litColor
+                                        : "rgba(147, 197, 253, 0.18)"
+                                    }`,
+                                    boxShadow: active
+                                      ? `0 0 8px ${alpha(litColor, 0.42)}`
+                                      : "none",
+                                    transition: "all 120ms ease",
+                                    "&:hover": {
+                                      borderColor: active
+                                        ? litColor
+                                        : "rgba(147, 197, 253, 0.4)",
+                                    },
+                                    ...getMidiTriggerOutlineSx({
+                                      kind: "mixer.strip.route",
+                                      stripId: strip.id,
+                                      busId: bus.id,
+                                    }),
+                                  }}
+                                >
+                                  {bus.id}
+                                </ButtonBase>
+                              </Tooltip>
+                            );
+                          })}
+                        </Box>
+
+                        {/* Strip State Keys (MONO / SOLO / MUTE) */}
+                        <Box
+                          sx={{
+                            display: "flex",
+                            flexDirection: "column",
+                            gap: 0.5,
+                            pt: 0.75,
+                            borderTop: "1px solid rgba(147, 197, 253, 0.12)",
+                          }}
+                        >
+                          <Tooltip
+                            title={getTriggerTooltipTitle(
+                              `${strip.name} · Mono`,
+                              { kind: "mixer.strip.mono", stripId: strip.id }
+                            )}
+                            placement="left"
+                          >
+                          <ButtonBase
+                            data-testid={`mono-${strip.id}`}
+                            onClick={() =>
+                              handlePatchStrip(
+                                strip.id,
+                                { mono: !strip.mono },
+                                true
+                              )
+                            }
+                            sx={{
+                              width: 48,
+                              height: 23,
+                              borderRadius: "6px",
+                              fontSize: "0.58rem",
+                              fontWeight: 800,
+                              letterSpacing: "0.04em",
+                              color: strip.mono ? "#071122" : "#cbd5e1",
+                              bgcolor: strip.mono ? "#60a5fa" : "#102544",
+                              border: `1px solid ${
+                                strip.mono
+                                  ? "#60a5fa"
+                                  : "rgba(147, 197, 253, 0.16)"
+                              }`,
+                              transition: "all 120ms ease",
+                              ...getMidiTriggerOutlineSx({
+                                kind: "mixer.strip.mono",
+                                stripId: strip.id,
+                              }),
+                            }}
+                          >
+                            MONO
+                          </ButtonBase>
+                          </Tooltip>
+                          <Tooltip
+                            title={getTriggerTooltipTitle(
+                              `${strip.name} · Solo`,
+                              { kind: "mixer.strip.solo", stripId: strip.id }
+                            )}
+                            placement="left"
+                          >
+                          <ButtonBase
+                            data-testid={`solo-${strip.id}`}
+                            onClick={() =>
+                              handlePatchStrip(
+                                strip.id,
+                                { solo: !strip.solo },
+                                true
+                              )
+                            }
+                            sx={{
+                              width: 48,
+                              height: 23,
+                              borderRadius: "6px",
+                              fontSize: "0.58rem",
+                              fontWeight: 800,
+                              letterSpacing: "0.04em",
+                              color: strip.solo ? "#071122" : "#cbd5e1",
+                              bgcolor: strip.solo ? DECK_COLORS.yellow : "#102544",
+                              border: `1px solid ${
+                                strip.solo
+                                  ? DECK_COLORS.yellow
+                                  : "rgba(147, 197, 253, 0.16)"
+                              }`,
+                              transition: "all 120ms ease",
+                              ...getMidiTriggerOutlineSx({
+                                kind: "mixer.strip.solo",
+                                stripId: strip.id,
+                              }),
+                            }}
+                          >
+                            SOLO
+                          </ButtonBase>
+                          </Tooltip>
+                          <Tooltip
+                            title={getTriggerTooltipTitle(
+                              `${strip.name} · Mute`,
+                              { kind: "mixer.strip.mute", stripId: strip.id }
+                            )}
+                            placement="left"
+                          >
+                          <ButtonBase
+                            data-testid={`mute-${strip.id}`}
+                            onClick={() =>
+                              handlePatchStrip(
+                                strip.id,
+                                { muted: !strip.muted },
+                                true
+                              )
+                            }
+                            sx={{
+                              width: 48,
+                              height: 23,
+                              borderRadius: "6px",
+                              fontSize: "0.58rem",
+                              fontWeight: 800,
+                              letterSpacing: "0.04em",
+                              color: strip.muted ? "#fff" : "#cbd5e1",
+                              bgcolor: strip.muted ? DECK_COLORS.red : "#102544",
+                              border: `1px solid ${
+                                strip.muted
+                                  ? DECK_COLORS.red
+                                  : "rgba(147, 197, 253, 0.16)"
+                              }`,
+                              transition: "all 120ms ease",
+                              ...getMidiTriggerOutlineSx({
+                                kind: "mixer.strip.mute",
+                                stripId: strip.id,
+                              }),
+                            }}
+                          >
+                            MUTE
+                          </ButtonBase>
+                          </Tooltip>
+                        </Box>
+                      </Box>
+                    </Box>
+                  ) : (
+                    <Box
+                      sx={{
+                        pt: 0.7,
+                        borderTop: "1px solid rgba(147, 197, 253, 0.14)",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: 0.65,
+                        flexGrow: 1,
+                      }}
+                    >
+                      {/* Single-row Bus Sends (A1 A2 B1 B2) */}
+                      <Box
+                        sx={{
+                          display: "grid",
+                          gridTemplateColumns: "repeat(4, 1fr)",
+                          gap: 0.4,
+                        }}
+                      >
+                        {mixer.buses.map((bus) => {
+                          const active = strip.routes.includes(bus.id);
+                          const isMonitor = bus.id.startsWith("A");
+                          const litColor = isMonitor
+                            ? DECK_COLORS.yellow
+                            : DECK_COLORS.ledGreen;
+                          return (
+                            <Tooltip
+                              key={bus.id}
+                              title={getTriggerTooltipTitle(
+                              `Route to ${bus.id} (${BUS_HINTS[bus.id] ?? bus.name})`,
+                              {
+                                kind: "mixer.strip.route",
+                                stripId: strip.id,
+                                busId: bus.id,
+                              }
+                            )}
+                              placement="top"
+                            >
+                              <ButtonBase
+                                data-testid={`route-${strip.id}-${bus.id}`}
+                                onClick={() => handleToggleRoute(strip.id, bus.id)}
+                                sx={{
+                                  height: 22,
+                                  borderRadius: "5px",
+                                  fontSize: "0.58rem",
+                                  fontWeight: 800,
+                                  letterSpacing: "0.04em",
+                                  color: active ? "#071122" : "#94a3b8",
+                                  bgcolor: active ? litColor : "#102544",
+                                  border: `1px solid ${
+                                    active
+                                      ? litColor
+                                      : "rgba(147, 197, 253, 0.18)"
+                                  }`,
+                                  boxShadow: active
+                                    ? `0 0 6px ${alpha(litColor, 0.4)}`
+                                    : "none",
+                                  transition: "all 120ms ease",
+                                  ...getMidiTriggerOutlineSx({
+                                    kind: "mixer.strip.route",
+                                    stripId: strip.id,
+                                    busId: bus.id,
+                                  }),
+                                }}
+                              >
+                                {bus.id}
+                              </ButtonBase>
+                            </Tooltip>
+                          );
+                        })}
+                      </Box>
+
+                      {/* Compact Inline Gain Bar */}
+                      <Box
+                        sx={{
+                          bgcolor: "#0c1d38",
+                          borderRadius: "8px",
+                          border: "1px solid rgba(147, 197, 253, 0.12)",
+                          px: 0.75,
+                          py: 0.5,
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: 0.35,
+                        }}
+                      >
+                        <Box
+                          sx={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: 0.75,
+                          }}
+                        >
+                          <Slider
+                            min={-60}
+                            max={12}
+                            step={0.5}
+                            value={strip.gainDb}
+                            aria-label={`${strip.name} Gain`}
+                            onDoubleClick={() =>
+                              handlePatchStrip(strip.id, { gainDb: 0 }, true)
+                            }
+                            onChange={(_e, val) => {
+                              const num = Array.isArray(val) ? val[0] : val;
+                              handlePatchStrip(strip.id, { gainDb: num }, false);
+                            }}
+                            onChangeCommitted={(_e, val) => {
+                              const num = Array.isArray(val) ? val[0] : val;
+                              handlePatchStrip(strip.id, { gainDb: num }, true);
+                            }}
+                            sx={{
+                              flexGrow: 1,
+                              ...getCompactHorizontalSliderSx(
+                                strip.muted ? DECK_COLORS.red : DECK_COLORS.yellow
+                              ),
+                            }}
+                          />
+                          <Tooltip title="Double-click to reset 0.0 dB" placement="top">
+                            <Box
+                              onDoubleClick={() =>
+                                handlePatchStrip(strip.id, { gainDb: 0 }, true)
+                              }
+                              sx={{
+                                width: 50,
+                                flexShrink: 0,
+                                py: 0.2,
+                                borderRadius: "4px",
+                                bgcolor: DECK_COLORS.oled,
+                                border: "1px solid rgba(147, 197, 253, 0.16)",
+                                textAlign: "center",
+                                cursor: "pointer",
+                                userSelect: "none",
+                              }}
+                            >
+                              <Typography
+                                className="font-mono"
+                                sx={{
+                                  fontSize: "0.58rem",
+                                  fontWeight: 700,
+                                  color: strip.muted
+                                    ? DECK_COLORS.red
+                                    : DECK_COLORS.yellowLight,
+                                  lineHeight: 1.2,
+                                }}
+                              >
+                                {formatGainDb(strip.gainDb)}
+                              </Typography>
+                            </Box>
+                          </Tooltip>
+                        </Box>
+                        <MiniSignalBar
+                          leftDb={meter.peakLeftDb}
+                          rightDb={meter.peakRightDb}
+                        />
+                      </Box>
+
+                      {/* Single-row Channel Switches (MONO / SOLO / MUTE) */}
+                      <Box
+                        sx={{
+                          display: "grid",
+                          gridTemplateColumns: "repeat(3, 1fr)",
+                          gap: 0.4,
+                          mt: "auto",
+                        }}
+                      >
+                        <Tooltip
+                          title={getTriggerTooltipTitle(
+                            `${strip.name} · Mono`,
+                            { kind: "mixer.strip.mono", stripId: strip.id }
+                          )}
+                          placement="top"
+                        >
+                        <ButtonBase
+                          data-testid={`mono-${strip.id}`}
+                          onClick={() =>
+                            handlePatchStrip(
+                              strip.id,
+                              { mono: !strip.mono },
+                              true
+                            )
+                          }
+                          sx={{
+                            height: 23,
+                            borderRadius: "6px",
+                            fontSize: "0.58rem",
+                            fontWeight: 800,
+                            letterSpacing: "0.04em",
+                            color: strip.mono ? "#071122" : "#cbd5e1",
+                            bgcolor: strip.mono ? "#60a5fa" : "#102544",
+                            border: `1px solid ${
+                              strip.mono
+                                ? "#60a5fa"
+                                : "rgba(147, 197, 253, 0.16)"
+                            }`,
+                            transition: "all 120ms ease",
+                            ...getMidiTriggerOutlineSx({
+                              kind: "mixer.strip.mono",
+                              stripId: strip.id,
+                            }),
+                          }}
+                        >
+                          MONO
+                        </ButtonBase>
+                        </Tooltip>
+                        <Tooltip
+                          title={getTriggerTooltipTitle(
+                            `${strip.name} · Solo`,
+                            { kind: "mixer.strip.solo", stripId: strip.id }
+                          )}
+                          placement="top"
+                        >
+                        <ButtonBase
+                          data-testid={`solo-${strip.id}`}
+                          onClick={() =>
+                            handlePatchStrip(
+                              strip.id,
+                              { solo: !strip.solo },
+                              true
+                            )
+                          }
+                          sx={{
+                            height: 23,
+                            borderRadius: "6px",
+                            fontSize: "0.58rem",
+                            fontWeight: 800,
+                            letterSpacing: "0.04em",
+                            color: strip.solo ? "#071122" : "#cbd5e1",
+                            bgcolor: strip.solo ? DECK_COLORS.yellow : "#102544",
+                            border: `1px solid ${
+                              strip.solo
+                                ? DECK_COLORS.yellow
+                                : "rgba(147, 197, 253, 0.16)"
+                            }`,
+                            transition: "all 120ms ease",
+                            ...getMidiTriggerOutlineSx({
+                              kind: "mixer.strip.solo",
+                              stripId: strip.id,
+                            }),
+                          }}
+                        >
+                          SOLO
+                        </ButtonBase>
+                        </Tooltip>
+                        <Tooltip
+                          title={getTriggerTooltipTitle(
+                            `${strip.name} · Mute`,
+                            { kind: "mixer.strip.mute", stripId: strip.id }
+                          )}
+                          placement="top"
+                        >
+                        <ButtonBase
+                          data-testid={`mute-${strip.id}`}
+                          onClick={() =>
+                            handlePatchStrip(
+                              strip.id,
+                              { muted: !strip.muted },
+                              true
+                            )
+                          }
+                          sx={{
+                            height: 23,
+                            borderRadius: "6px",
+                            fontSize: "0.58rem",
+                            fontWeight: 800,
+                            letterSpacing: "0.04em",
+                            color: strip.muted ? "#fff" : "#cbd5e1",
+                            bgcolor: strip.muted ? DECK_COLORS.red : "#102544",
+                            border: `1px solid ${
+                              strip.muted
+                                ? DECK_COLORS.red
+                                : "rgba(147, 197, 253, 0.16)"
+                            }`,
+                            transition: "all 120ms ease",
+                            ...getMidiTriggerOutlineSx({
+                              kind: "mixer.strip.mute",
+                              stripId: strip.id,
+                            }),
+                          }}
+                        >
+                          MUTE
+                        </ButtonBase>
+                        </Tooltip>
+                      </Box>
+                    </Box>
+                  )}
+                </Paper>
+              );
+            })}
+          </Box>
         </Box>
 
-        {/* Master Output Buses (A1, A2, B1, B2) */}
+        {/* Master Outputs Bay (A1, A2, B1, B2) */}
         <Box
           sx={{
+            bgcolor: "rgba(9, 22, 43, 0.62)",
+            borderRadius: "14px",
+            border: "1px solid rgba(147, 197, 253, 0.18)",
+            p: 1,
             display: "flex",
-            gap: 1.25,
-            overflowX: "auto",
-            pb: 1,
-            pl: { xl: 1.5 },
-            borderLeft: { xl: "1px solid rgba(147, 197, 253, 0.2)" },
+            flexDirection: "column",
+            gap: 0.75,
+            flexShrink: 0,
+            minWidth: 0,
           }}
         >
-          {mixer.buses.map((bus) => {
-            const meter = meters.buses[bus.id] ?? {
-              id: bus.id,
-              peakLeftDb: -100,
-              peakRightDb: -100,
-              active: false,
-            };
-            const isMonitor = bus.id.startsWith("A");
-            const accent = isMonitor ? DECK_COLORS.yellow : DECK_COLORS.ledGreen;
-
-            return (
-              <Paper
-                key={bus.id}
-                elevation={0}
-                data-testid={`mixer-bus-${bus.id}`}
+          <Box
+            sx={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 1,
+              px: 0.5,
+              minHeight: 18,
+            }}
+          >
+            <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
+              <Typography
+                variant="caption"
                 sx={{
-                  width: 170,
-                  flexShrink: 0,
-                  p: 1.5,
-                  borderRadius: "14px",
-                  bgcolor: "#122a4d",
-                  border: `1px solid ${
-                    bus.muted ? "rgba(244, 63, 94, 0.4)" : alpha(accent, 0.35)
-                  }`,
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: 1,
-                  backgroundImage: "none",
+                  fontSize: "0.62rem",
+                  fontWeight: 800,
+                  letterSpacing: "0.1em",
+                  color: "#cbd5e1",
                 }}
               >
-                <Box>
-                  <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
-                    <Chip
-                      size="small"
-                      label={bus.id}
+                MASTER OUTPUTS
+              </Typography>
+              <Box sx={{ display: "flex", alignItems: "center", gap: 0.65 }}>
+                <Tooltip title="A buses: local monitor outputs">
+                  <Box sx={{ display: "flex", alignItems: "center", gap: 0.35 }}>
+                    <Box
                       sx={{
-                        height: 20,
-                        fontSize: "0.68rem",
-                        fontWeight: 900,
-                        bgcolor: accent,
-                        color: "#071122",
+                        width: 6,
+                        height: 6,
+                        borderRadius: "50%",
+                        bgcolor: DECK_COLORS.yellow,
                       }}
                     />
                     <Typography
-                      variant="subtitle2"
-                      noWrap
-                      sx={{ color: "#f8fafc", fontWeight: 700 }}
+                      variant="caption"
+                      sx={{ fontSize: "0.58rem", fontWeight: 700, color: "#94a3b8" }}
                     >
-                      {bus.name}
+                      A
                     </Typography>
                   </Box>
-                  <Typography
-                    variant="caption"
-                    sx={{ color: "#94a3b8", fontSize: "0.64rem", display: "block", mt: 0.4 }}
-                  >
-                    {BUS_HINTS[bus.id] ?? "Output Bus"}
-                  </Typography>
-                </Box>
-
-                <FormControl fullWidth size="small">
-                  <InputLabel sx={{ color: "#94a3b8", fontSize: "0.72rem" }}>
-                    Output Device
-                  </InputLabel>
-                  <Select
-                    label="Output Device"
-                    value={bus.deviceName}
-                    onChange={(e) => {
-                      const name = e.target.value;
-                      const match = fallbackOutputDevices.find(
-                        (d) => d.name === name
-                      );
-                      handlePatchBus(
-                        bus.id,
-                        {
-                          deviceName: name,
-                          deviceType: match?.type ?? bus.deviceType,
-                        },
-                        true
-                      );
-                    }}
-                    sx={{
-                      bgcolor: "#0d203c",
-                      color: "#f8fafc",
-                      fontSize: "0.72rem",
-                      borderRadius: "8px",
-                    }}
-                  >
-                    <MenuItem value="">
-                      <em>None</em>
-                    </MenuItem>
-                    {fallbackOutputDevices.map((d) => (
-                      <MenuItem key={`${d.type}:${d.name}`} value={d.name}>
-                        {d.name}
-                      </MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
-
-                <Box
-                  sx={{
-                    py: 0.35,
-                    borderRadius: "6px",
-                    bgcolor: DECK_COLORS.oled,
-                    border: "1px solid rgba(147, 197, 253, 0.16)",
-                    textAlign: "center",
-                  }}
-                >
-                  <Typography
-                    className="font-mono"
-                    sx={{
-                      fontSize: "0.7rem",
-                      fontWeight: 700,
-                      color: bus.muted ? DECK_COLORS.red : accent,
-                    }}
-                  >
-                    {formatGainDb(bus.gainDb)}
-                  </Typography>
-                </Box>
-
-                <Box
-                  sx={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    gap: 2,
-                    py: 0.5,
-                    flexGrow: 1,
-                  }}
-                >
-                  <MixerMeter
-                    leftDb={meter.peakLeftDb}
-                    rightDb={meter.peakRightDb}
-                    height={150}
-                  />
-                  <Slider
-                    orientation="vertical"
-                    min={-60}
-                    max={12}
-                    step={0.5}
-                    value={bus.gainDb}
-                    aria-label={`${bus.id} Gain`}
-                    onDoubleClick={() =>
-                      handlePatchBus(bus.id, { gainDb: 0 }, true)
-                    }
-                    onChange={(_e, val) => {
-                      const num = Array.isArray(val) ? val[0] : val;
-                      handlePatchBus(bus.id, { gainDb: num }, false);
-                    }}
-                    onChangeCommitted={(_e, val) => {
-                      const num = Array.isArray(val) ? val[0] : val;
-                      handlePatchBus(bus.id, { gainDb: num }, true);
-                    }}
-                    sx={{
-                      height: 150,
-                      "& .MuiSlider-rail": {
+                </Tooltip>
+                <Tooltip title="B buses: virtual outputs">
+                  <Box sx={{ display: "flex", alignItems: "center", gap: 0.35 }}>
+                    <Box
+                      sx={{
                         width: 6,
-                        bgcolor: DECK_COLORS.oled,
-                        opacity: 1,
-                      },
-                      "& .MuiSlider-track": {
-                        width: 6,
-                        border: "none",
-                        bgcolor: accent,
-                      },
-                      "& .MuiSlider-thumb": {
-                        width: 24,
-                        height: 10,
-                        borderRadius: "3px",
-                        bgcolor: bus.muted ? DECK_COLORS.red : accent,
-                      },
-                    }}
-                  />
-                </Box>
-
+                        height: 6,
+                        borderRadius: "50%",
+                        bgcolor: DECK_COLORS.ledGreen,
+                      }}
+                    />
+                    <Typography
+                      variant="caption"
+                      sx={{ fontSize: "0.58rem", fontWeight: 700, color: "#94a3b8" }}
+                    >
+                      B
+                    </Typography>
+                  </Box>
+                </Tooltip>
+              </Box>
+            </Box>
+            <Box sx={{ display: "flex", alignItems: "center", gap: 0.65 }}>
+              <Tooltip
+                title={
+                  showOutputFaders
+                    ? "Hide output faders & meters"
+                    : "Show output faders & meters"
+                }
+              >
                 <ButtonBase
-                  data-testid={`bus-mute-${bus.id}`}
-                  onClick={() =>
-                    handlePatchBus(bus.id, { muted: !bus.muted }, true)
+                  data-testid="toggle-output-faders"
+                  aria-pressed={showOutputFaders}
+                  onClick={() => dispatch(setShowOutputFaders(!showOutputFaders))}
+                  sx={getBayTogglePillSx(showOutputFaders)}
+                >
+                  <EqualizerRoundedIcon sx={{ fontSize: 12 }} />
+                  Faders
+                </ButtonBase>
+              </Tooltip>
+              <Tooltip
+                title={
+                  allBusesCollapsed
+                    ? "Expand all output buses"
+                    : "Minimize all output buses"
+                }
+              >
+                <ButtonBase
+                  data-testid="toggle-collapse-all-buses"
+                  aria-pressed={allBusesCollapsed}
+                  aria-label={
+                    allBusesCollapsed
+                      ? "Expand all output buses"
+                      : "Minimize all output buses"
                   }
+                  onClick={handleToggleAllBusesCollapsed}
+                  sx={getBayTogglePillSx(allBusesCollapsed)}
+                >
+                  {allBusesCollapsed ? (
+                    <UnfoldMoreRoundedIcon
+                      sx={{ fontSize: 12, transform: "rotate(90deg)" }}
+                    />
+                  ) : (
+                    <UnfoldLessRoundedIcon
+                      sx={{ fontSize: 12, transform: "rotate(90deg)" }}
+                    />
+                  )}
+                  Slim
+                </ButtonBase>
+              </Tooltip>
+            </Box>
+          </Box>
+
+          <Box
+            sx={{
+              display: "flex",
+              gap: 1,
+              overflowX: "auto",
+              alignItems: "stretch",
+              flexGrow: 1,
+              pb: 0.25,
+            }}
+          >
+            {mixer.buses.map((bus) => {
+              const meter = meters.buses[bus.id] ?? {
+                id: bus.id,
+                peakLeftDb: -100,
+                peakRightDb: -100,
+                active: false,
+              };
+              const isMonitor = bus.id.startsWith("A");
+              const accent = isMonitor ? DECK_COLORS.yellow : DECK_COLORS.ledGreen;
+              const isCollapsed = Boolean(collapsedBuses[bus.id]);
+
+              if (isCollapsed) {
+                return (
+                  <Paper
+                    key={bus.id}
+                    elevation={0}
+                    data-testid={`mixer-bus-${bus.id}`}
+                    sx={{
+                      width: 90,
+                      flexShrink: 0,
+                      px: 0.75,
+                      py: 1.15,
+                      borderRadius: "12px",
+                      bgcolor: "#122a4d",
+                      border: `1px solid ${
+                        bus.muted ? "rgba(244, 63, 94, 0.45)" : alpha(accent, 0.35)
+                      }`,
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: 0.7,
+                      backgroundImage: "none",
+                    }}
+                  >
+                    {/* Row 1: Bus Chip + Expand */}
+                    <Box
+                      sx={{
+                        height: 22,
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                      }}
+                    >
+                      <Chip
+                        size="small"
+                        label={bus.id}
+                        sx={{
+                          height: 18,
+                          fontSize: "0.6rem",
+                          fontWeight: 900,
+                          bgcolor: accent,
+                          color: "#071122",
+                          flexShrink: 0,
+                          "& .MuiChip-label": { px: 0.55 },
+                        }}
+                      />
+                      <Tooltip title="Expand bus controls">
+                        <IconButton
+                          size="small"
+                          data-testid={`toggle-collapse-bus-${bus.id}`}
+                          aria-label={`Expand ${bus.name}`}
+                          onClick={() => handleToggleBusCollapsed(bus.id)}
+                          sx={{
+                            width: 18,
+                            height: 18,
+                            p: 0,
+                            borderRadius: "4px",
+                            color: "#94a3b8",
+                            opacity: 0.8,
+                            "&:hover": {
+                              opacity: 1,
+                              color: "#f8fafc",
+                              bgcolor: "rgba(148, 163, 184, 0.16)",
+                            },
+                          }}
+                        >
+                          <UnfoldMoreRoundedIcon
+                            sx={{ fontSize: 15, transform: "rotate(90deg)" }}
+                          />
+                        </IconButton>
+                      </Tooltip>
+                    </Box>
+
+                    {/* Row 2: Bus Name */}
+                    <Tooltip
+                      title={`${bus.name} — ${BUS_HINTS[bus.id] ?? "Output Bus"}`}
+                      placement="top"
+                    >
+                      <Typography
+                        noWrap
+                        sx={{
+                          height: 16,
+                          fontSize: "0.68rem",
+                          fontWeight: 800,
+                          color: "#f8fafc",
+                          lineHeight: "16px",
+                        }}
+                      >
+                        {bus.name}
+                      </Typography>
+                    </Tooltip>
+
+                    {/* Row 3: Output Device Summary Pill */}
+                    <Tooltip
+                      title={
+                        bus.deviceName
+                          ? `Output: ${bus.deviceName}`
+                          : `No output device (${BUS_HINTS[bus.id] ?? "Output Bus"})`
+                      }
+                      placement="top"
+                    >
+                      <Box
+                        sx={{
+                          height: 22,
+                          px: 0.55,
+                          borderRadius: "6px",
+                          bgcolor: "#0d203c",
+                          border: "1px solid rgba(147, 197, 253, 0.14)",
+                          display: "flex",
+                          alignItems: "center",
+                          minWidth: 0,
+                        }}
+                      >
+                        <Typography
+                          variant="caption"
+                          noWrap
+                          sx={{
+                            fontSize: "0.58rem",
+                            color: bus.deviceName ? "#cbd5e1" : "#8ca6c9",
+                            lineHeight: 1,
+                          }}
+                        >
+                          {bus.deviceName || BUS_SHORT_HINTS[bus.id] || "No Output"}
+                        </Typography>
+                      </Box>
+                    </Tooltip>
+
+                    {/* Gain & Meter Module (Vertical Well or Compact Inline Bar) */}
+                    {showOutputFaders ? (
+                      <Box
+                        sx={{
+                          bgcolor: "#0a1932",
+                          borderRadius: "10px",
+                          border: "1px solid rgba(147, 197, 253, 0.12)",
+                          px: 0.5,
+                          py: 0.65,
+                          display: "flex",
+                          flexDirection: "column",
+                          alignItems: "center",
+                          gap: 0.65,
+                          flexGrow: 1,
+                          minWidth: 0,
+                        }}
+                      >
+                        <Tooltip title="Double-click to reset 0.0 dB" placement="top">
+                          <Box
+                            onDoubleClick={() =>
+                              handlePatchBus(bus.id, { gainDb: 0 }, true)
+                            }
+                            sx={{
+                              width: "100%",
+                              py: 0.25,
+                              borderRadius: "5px",
+                              bgcolor: DECK_COLORS.oled,
+                              border: "1px solid rgba(147, 197, 253, 0.16)",
+                              textAlign: "center",
+                              cursor: "pointer",
+                              userSelect: "none",
+                            }}
+                          >
+                            <Typography
+                              className="font-mono"
+                              sx={{
+                                fontSize: "0.62rem",
+                                fontWeight: 700,
+                                color: bus.muted ? DECK_COLORS.red : accent,
+                                lineHeight: 1.25,
+                              }}
+                            >
+                              {formatGainDb(bus.gainDb)}
+                            </Typography>
+                          </Box>
+                        </Tooltip>
+
+                        <Box
+                          sx={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            gap: 0.5,
+                            flexGrow: 1,
+                            width: "100%",
+                            py: 0.15,
+                          }}
+                        >
+                          <MixerMeter
+                            leftDb={meter.peakLeftDb}
+                            rightDb={meter.peakRightDb}
+                            height={286}
+                          />
+                          <FaderScale height={286} compact />
+                          <Slider
+                            orientation="vertical"
+                            min={-60}
+                            max={12}
+                            step={0.5}
+                            value={bus.gainDb}
+                            aria-label={`${bus.id} Gain`}
+                            onDoubleClick={() =>
+                              handlePatchBus(bus.id, { gainDb: 0 }, true)
+                            }
+                            onChange={(_e, val) => {
+                              const num = Array.isArray(val) ? val[0] : val;
+                              handlePatchBus(bus.id, { gainDb: num }, false);
+                            }}
+                            onChangeCommitted={(_e, val) => {
+                              const num = Array.isArray(val) ? val[0] : val;
+                              handlePatchBus(bus.id, { gainDb: num }, true);
+                            }}
+                            sx={getFaderSliderSx(
+                              bus.muted ? DECK_COLORS.red : accent,
+                              286
+                            )}
+                          />
+                        </Box>
+                      </Box>
+                    ) : (
+                      <Box
+                        sx={{
+                          bgcolor: "#0a1932",
+                          borderRadius: "8px",
+                          border: "1px solid rgba(147, 197, 253, 0.12)",
+                          px: 0.65,
+                          py: 0.5,
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: 0.35,
+                          minWidth: 0,
+                        }}
+                      >
+                        <Tooltip title="Double-click to reset 0.0 dB" placement="top">
+                          <Box
+                            onDoubleClick={() =>
+                              handlePatchBus(bus.id, { gainDb: 0 }, true)
+                            }
+                            sx={{
+                              width: "100%",
+                              py: 0.2,
+                              borderRadius: "4px",
+                              bgcolor: DECK_COLORS.oled,
+                              border: "1px solid rgba(147, 197, 253, 0.16)",
+                              textAlign: "center",
+                              cursor: "pointer",
+                              userSelect: "none",
+                            }}
+                          >
+                            <Typography
+                              className="font-mono"
+                              sx={{
+                                fontSize: "0.6rem",
+                                fontWeight: 700,
+                                color: bus.muted ? DECK_COLORS.red : accent,
+                                lineHeight: 1.2,
+                              }}
+                            >
+                              {formatGainDb(bus.gainDb)}
+                            </Typography>
+                          </Box>
+                        </Tooltip>
+                        <Slider
+                          min={-60}
+                          max={12}
+                          step={0.5}
+                          value={bus.gainDb}
+                          aria-label={`${bus.id} Gain`}
+                          onDoubleClick={() =>
+                            handlePatchBus(bus.id, { gainDb: 0 }, true)
+                          }
+                          onChange={(_e, val) => {
+                            const num = Array.isArray(val) ? val[0] : val;
+                            handlePatchBus(bus.id, { gainDb: num }, false);
+                          }}
+                          onChangeCommitted={(_e, val) => {
+                            const num = Array.isArray(val) ? val[0] : val;
+                            handlePatchBus(bus.id, { gainDb: num }, true);
+                          }}
+                          sx={getCompactHorizontalSliderSx(
+                            bus.muted ? DECK_COLORS.red : accent
+                          )}
+                        />
+                        <MiniSignalBar
+                          leftDb={meter.peakLeftDb}
+                          rightDb={meter.peakRightDb}
+                        />
+                      </Box>
+                    )}
+
+                    {renderMidiControl(
+                      {
+                        kind: "mixer.bus.gain",
+                        busId: bus.id,
+                        label: `${bus.id} ${bus.name}`,
+                      },
+                      `${bus.id} ${bus.name}`,
+                      true
+                    )}
+
+                    <Tooltip
+                      title={getTriggerTooltipTitle(
+                        `${bus.id} ${bus.name} · Mute`,
+                        { kind: "mixer.bus.mute", busId: bus.id }
+                      )}
+                      placement="top"
+                    >
+                    <ButtonBase
+                      data-testid={`bus-mute-${bus.id}`}
+                      onClick={() =>
+                        handlePatchBus(bus.id, { muted: !bus.muted }, true)
+                      }
+                      sx={{
+                        height: 26,
+                        width: "100%",
+                        mt: "auto",
+                        borderRadius: "6px",
+                        fontSize: "0.62rem",
+                        fontWeight: 800,
+                        letterSpacing: "0.05em",
+                        color: bus.muted ? "#fff" : "#cbd5e1",
+                        bgcolor: bus.muted ? DECK_COLORS.red : "#0d203c",
+                        border: `1px solid ${
+                          bus.muted
+                            ? DECK_COLORS.red
+                            : "rgba(147, 197, 253, 0.16)"
+                        }`,
+                        transition: "all 120ms ease",
+                        ...getMidiTriggerOutlineSx({
+                          kind: "mixer.bus.mute",
+                          busId: bus.id,
+                        }),
+                      }}
+                    >
+                      {bus.muted ? "MUTED" : "MUTE"}
+                    </ButtonBase>
+                    </Tooltip>
+                  </Paper>
+                );
+              }
+
+              return (
+                <Paper
+                  key={bus.id}
+                  elevation={0}
+                  data-testid={`mixer-bus-${bus.id}`}
                   sx={{
-                    py: 0.55,
-                    borderRadius: "6px",
-                    fontSize: "0.68rem",
-                    fontWeight: 800,
-                    color: bus.muted ? "#fff" : "#cbd5e1",
-                    bgcolor: bus.muted ? DECK_COLORS.red : "#0d203c",
+                    width: 138,
+                    flexShrink: 0,
+                    px: 0.9,
+                    py: 1.15,
+                    borderRadius: "12px",
+                    bgcolor: "#122a4d",
                     border: `1px solid ${
-                      bus.muted
-                        ? DECK_COLORS.red
-                        : "rgba(147, 197, 253, 0.16)"
+                      bus.muted ? "rgba(244, 63, 94, 0.45)" : alpha(accent, 0.35)
                     }`,
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 0.85,
+                    backgroundImage: "none",
                   }}
                 >
-                  {bus.muted ? "MUTED" : "MUTE"}
-                </ButtonBase>
-              </Paper>
-            );
-          })}
+                  <Tooltip
+                    title={BUS_HINTS[bus.id] ?? "Output Bus"}
+                    placement="top"
+                  >
+                    <Box sx={{ minWidth: 0 }}>
+                      <Box sx={{ display: "flex", alignItems: "center", gap: 0.4 }}>
+                        <Chip
+                          size="small"
+                          label={bus.id}
+                          sx={{
+                            height: 18,
+                            fontSize: "0.58rem",
+                            fontWeight: 900,
+                            bgcolor: accent,
+                            color: "#071122",
+                            flexShrink: 0,
+                            "& .MuiChip-label": { px: 0.45 },
+                          }}
+                        />
+                        <Typography
+                          variant="subtitle2"
+                          noWrap
+                          sx={{
+                            flexGrow: 1,
+                            minWidth: 0,
+                            color: "#f8fafc",
+                            fontWeight: 800,
+                            fontSize: "0.7rem",
+                            lineHeight: 1.2,
+                          }}
+                        >
+                          {bus.name}
+                        </Typography>
+                        <Tooltip title="Minimize bus">
+                          <IconButton
+                            size="small"
+                            data-testid={`toggle-collapse-bus-${bus.id}`}
+                            aria-label={`Collapse ${bus.name}`}
+                            onClick={() => handleToggleBusCollapsed(bus.id)}
+                            sx={{
+                              width: 16,
+                              height: 16,
+                              p: 0,
+                              flexShrink: 0,
+                              borderRadius: "4px",
+                              color: "#94a3b8",
+                              opacity: 0.6,
+                              "&:hover": {
+                                opacity: 1,
+                                color: "#f8fafc",
+                                bgcolor: "rgba(148, 163, 184, 0.16)",
+                              },
+                            }}
+                          >
+                            <UnfoldLessRoundedIcon
+                              sx={{ fontSize: 13, transform: "rotate(90deg)" }}
+                            />
+                          </IconButton>
+                        </Tooltip>
+                      </Box>
+                      <Typography
+                        variant="caption"
+                        noWrap
+                        sx={{
+                          color: "#8ca6c9",
+                          fontSize: "0.6rem",
+                          display: "block",
+                          mt: 0.35,
+                          lineHeight: 1.2,
+                        }}
+                      >
+                        {BUS_SHORT_HINTS[bus.id] ?? "Output Bus"}
+                      </Typography>
+                    </Box>
+                  </Tooltip>
+
+                  <Tooltip
+                    title={bus.deviceName || "Select output device"}
+                    placement="top"
+                  >
+                    <FormControl fullWidth size="small">
+                      <Select
+                        displayEmpty
+                        value={bus.deviceName}
+                        inputProps={{ "aria-label": `${bus.id} Output Device` }}
+                        renderValue={(value) =>
+                          value ? (
+                            value
+                          ) : (
+                            <Typography
+                              component="span"
+                              sx={{ color: "#7c98be", fontSize: "0.68rem" }}
+                            >
+                              Output...
+                            </Typography>
+                          )
+                        }
+                        onChange={(e) => {
+                          const name = e.target.value;
+                          const match = fallbackOutputDevices.find(
+                            (d) => d.name === name
+                          );
+                          handlePatchBus(
+                            bus.id,
+                            {
+                              deviceName: name,
+                              deviceType: match?.type ?? bus.deviceType,
+                            },
+                            true
+                          );
+                        }}
+                        sx={{
+                          ...COMPACT_SELECT_SX,
+                          bgcolor: "#0d203c",
+                          fontSize: "0.68rem",
+                        }}
+                      >
+                        <MenuItem value="">
+                          <em>None</em>
+                        </MenuItem>
+                        {fallbackOutputDevices.map((d) => (
+                          <MenuItem key={`${d.type}:${d.name}`} value={d.name}>
+                            {d.name}
+                          </MenuItem>
+                        ))}
+                      </Select>
+                    </FormControl>
+                  </Tooltip>
+
+                  {/* Gain & Meter Module (Vertical Well or Compact Inline Bar) */}
+                  {showOutputFaders ? (
+                    <Box
+                      sx={{
+                        bgcolor: "#0a1932",
+                        borderRadius: "10px",
+                        border: "1px solid rgba(147, 197, 253, 0.12)",
+                        px: 0.75,
+                        py: 0.75,
+                        display: "flex",
+                        flexDirection: "column",
+                        alignItems: "center",
+                        gap: 0.75,
+                        flexGrow: 1,
+                      }}
+                    >
+                      <Tooltip title="Double-click to reset 0.0 dB" placement="top">
+                        <Box
+                          onDoubleClick={() =>
+                            handlePatchBus(bus.id, { gainDb: 0 }, true)
+                          }
+                          sx={{
+                            width: "100%",
+                            py: 0.25,
+                            borderRadius: "5px",
+                            bgcolor: DECK_COLORS.oled,
+                            border: "1px solid rgba(147, 197, 253, 0.16)",
+                            textAlign: "center",
+                            cursor: "pointer",
+                            userSelect: "none",
+                          }}
+                        >
+                          <Typography
+                            className="font-mono"
+                            sx={{
+                              fontSize: "0.66rem",
+                              fontWeight: 700,
+                              color: bus.muted ? DECK_COLORS.red : accent,
+                              lineHeight: 1.25,
+                            }}
+                          >
+                            {formatGainDb(bus.gainDb)}
+                          </Typography>
+                        </Box>
+                      </Tooltip>
+
+                      <Box
+                        sx={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          gap: 0.75,
+                          flexGrow: 1,
+                          width: "100%",
+                          py: 0.25,
+                        }}
+                      >
+                        <MixerMeter
+                          leftDb={meter.peakLeftDb}
+                          rightDb={meter.peakRightDb}
+                          height={286}
+                        />
+                        <FaderScale height={286} />
+                        <Slider
+                          orientation="vertical"
+                          min={-60}
+                          max={12}
+                          step={0.5}
+                          value={bus.gainDb}
+                          aria-label={`${bus.id} Gain`}
+                          onDoubleClick={() =>
+                            handlePatchBus(bus.id, { gainDb: 0 }, true)
+                          }
+                          onChange={(_e, val) => {
+                            const num = Array.isArray(val) ? val[0] : val;
+                            handlePatchBus(bus.id, { gainDb: num }, false);
+                          }}
+                          onChangeCommitted={(_e, val) => {
+                            const num = Array.isArray(val) ? val[0] : val;
+                            handlePatchBus(bus.id, { gainDb: num }, true);
+                          }}
+                          sx={getFaderSliderSx(
+                            bus.muted ? DECK_COLORS.red : accent,
+                            286
+                          )}
+                        />
+                      </Box>
+                    </Box>
+                  ) : (
+                    <Box
+                      sx={{
+                        bgcolor: "#0a1932",
+                        borderRadius: "8px",
+                        border: "1px solid rgba(147, 197, 253, 0.12)",
+                        px: 0.75,
+                        py: 0.5,
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: 0.35,
+                        minWidth: 0,
+                      }}
+                    >
+                      <Tooltip title="Double-click to reset 0.0 dB" placement="top">
+                        <Box
+                          onDoubleClick={() =>
+                            handlePatchBus(bus.id, { gainDb: 0 }, true)
+                          }
+                          sx={{
+                            width: "100%",
+                            py: 0.2,
+                            borderRadius: "4px",
+                            bgcolor: DECK_COLORS.oled,
+                            border: "1px solid rgba(147, 197, 253, 0.16)",
+                            textAlign: "center",
+                            cursor: "pointer",
+                            userSelect: "none",
+                          }}
+                        >
+                          <Typography
+                            className="font-mono"
+                            sx={{
+                              fontSize: "0.6rem",
+                              fontWeight: 700,
+                              color: bus.muted ? DECK_COLORS.red : accent,
+                              lineHeight: 1.2,
+                            }}
+                          >
+                            {formatGainDb(bus.gainDb)}
+                          </Typography>
+                        </Box>
+                      </Tooltip>
+                      <Slider
+                        min={-60}
+                        max={12}
+                        step={0.5}
+                        value={bus.gainDb}
+                        aria-label={`${bus.id} Gain`}
+                        onDoubleClick={() =>
+                          handlePatchBus(bus.id, { gainDb: 0 }, true)
+                        }
+                        onChange={(_e, val) => {
+                          const num = Array.isArray(val) ? val[0] : val;
+                          handlePatchBus(bus.id, { gainDb: num }, false);
+                        }}
+                        onChangeCommitted={(_e, val) => {
+                          const num = Array.isArray(val) ? val[0] : val;
+                          handlePatchBus(bus.id, { gainDb: num }, true);
+                        }}
+                        sx={getCompactHorizontalSliderSx(
+                          bus.muted ? DECK_COLORS.red : accent
+                        )}
+                      />
+                      <MiniSignalBar
+                        leftDb={meter.peakLeftDb}
+                        rightDb={meter.peakRightDb}
+                      />
+                    </Box>
+                  )}
+
+                  {renderMidiControl(
+                    {
+                      kind: "mixer.bus.gain",
+                      busId: bus.id,
+                      label: `${bus.id} ${bus.name}`,
+                    },
+                    `${bus.id} ${bus.name}`,
+                    false
+                  )}
+
+                  <Tooltip
+                    title={getTriggerTooltipTitle(
+                      `${bus.id} ${bus.name} · Mute`,
+                      { kind: "mixer.bus.mute", busId: bus.id }
+                    )}
+                    placement="top"
+                  >
+                  <ButtonBase
+                    data-testid={`bus-mute-${bus.id}`}
+                    onClick={() =>
+                      handlePatchBus(bus.id, { muted: !bus.muted }, true)
+                    }
+                    sx={{
+                      height: 26,
+                      mt: "auto",
+                      borderRadius: "6px",
+                      fontSize: "0.64rem",
+                      fontWeight: 800,
+                      letterSpacing: "0.05em",
+                      color: bus.muted ? "#fff" : "#cbd5e1",
+                      bgcolor: bus.muted ? DECK_COLORS.red : "#0d203c",
+                      border: `1px solid ${
+                        bus.muted
+                          ? DECK_COLORS.red
+                          : "rgba(147, 197, 253, 0.16)"
+                      }`,
+                      transition: "all 120ms ease",
+                      ...getMidiTriggerOutlineSx({
+                        kind: "mixer.bus.mute",
+                        busId: bus.id,
+                      }),
+                    }}
+                  >
+                    {bus.muted ? "MUTED" : "MUTE"}
+                  </ButtonBase>
+                  </Tooltip>
+                </Paper>
+              );
+            })}
+          </Box>
         </Box>
       </Box>
 
@@ -1354,8 +3861,9 @@ const Mixer = () => {
         elevation={0}
         data-testid="virtual-audio-panel"
         sx={{
-          p: 2,
-          borderRadius: "14px",
+          px: 2,
+          py: 1.15,
+          borderRadius: "12px",
           bgcolor: "#122a4d",
           border: `1px solid ${DECK_COLORS.border}`,
           backgroundImage: "none",

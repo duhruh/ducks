@@ -1,5 +1,5 @@
 load("@aspect_rules_js//js:defs.bzl", "js_library")
-load("//:bazel/rules.bzl", "node_api_import_lib", "node_native_module")
+load("//bazel:rules.bzl", "node_api_import_lib", "node_native_module")
 
 node_api_import_lib(
     name = "node_api_lib",
@@ -24,12 +24,14 @@ node_native_module(
         "NAPI_DISABLE_CPP_EXCEPTIONS",
     ],
     linkopts = select({
+        "@platforms//os:windows": [
+            "-DEFAULTLIB:user32.lib",
+        ],
         "@platforms//os:macos": ["-undefined", "dynamic_lookup"],
         "//conditions:default": [],
     }),
     visibility = ["//visibility:public"],
     deps = [
-        "@libuiohook//:uiohook",
         "@node_addon_api//:node_addon_api",
     ] + select({
         "@platforms//os:windows": [":node_api_lib"],
