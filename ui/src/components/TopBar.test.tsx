@@ -5,7 +5,9 @@ import { Provider } from "react-redux";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MidiProvider } from "../contexts/MidiContext";
 import rootReducer from "../reducers";
+import { toggleDucksIsRunning } from "../reducers/ducks";
 import { upsertHotkeyMapping } from "../reducers/midi";
+import { setDeveloperMode } from "../reducers/settings";
 import configureTheme from "../theme";
 import MidiPanel from "./MidiPanel";
 import TopBar from "./TopBar";
@@ -116,5 +118,60 @@ describe("TopBar Easter Egg, dual Controls pill, and MidiPanel cleanup", () => {
     expect(screen.getByText("Changes save automatically")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("midi-panel-close"));
     expect(screen.queryByTestId("global-midi-panel")).not.toBeInTheDocument();
+  });
+
+  it("glows the top-left duck logo neon blue when developerMode is enabled and reverts when disabled", () => {
+    const { store } = renderTopBarWithPanel();
+    const duckWrapper = screen.getByTestId("topbar-duck-logo");
+    const duckSvg = screen.getByTestId("topbar-duck-svg");
+
+    // Default: stopped, developerMode off
+    expect(duckSvg).toHaveAttribute("data-developer-mode", "false");
+    expect(duckWrapper).toHaveAttribute("title", "Engine Stopped");
+    expect(window.getComputedStyle(duckSvg).filter).toBe("none");
+
+    // Running, developerMode off -> yellow glow
+    act(() => {
+      store.dispatch(toggleDucksIsRunning(true));
+    });
+    expect(duckSvg).toHaveAttribute("data-developer-mode", "false");
+    expect(duckWrapper).toHaveAttribute("title", "Engine Running");
+    expect(window.getComputedStyle(duckSvg).filter).toContain("255, 212, 59");
+
+    // Running, developerMode on -> neon blue glow
+    act(() => {
+      store.dispatch(setDeveloperMode(true));
+    });
+    expect(duckSvg).toHaveAttribute("data-developer-mode", "true");
+    expect(duckWrapper).toHaveAttribute(
+      "title",
+      "Engine Running · Developer Mode"
+    );
+    expect(window.getComputedStyle(duckSvg).filter).toContain("0, 229, 255");
+
+    // Stopped, developerMode on -> neon sky blue glow
+    act(() => {
+      store.dispatch(toggleDucksIsRunning(false));
+    });
+    expect(duckSvg).toHaveAttribute("data-developer-mode", "true");
+    expect(duckWrapper).toHaveAttribute(
+      "title",
+      "Engine Stopped · Developer Mode"
+    );
+    expect(window.getComputedStyle(duckSvg).filter).toContain("56, 189, 248");
+
+    // Disabled again while stopped -> no glow
+    act(() => {
+      store.dispatch(setDeveloperMode(false));
+    });
+    expect(duckSvg).toHaveAttribute("data-developer-mode", "false");
+    expect(duckWrapper).toHaveAttribute("title", "Engine Stopped");
+    expect(window.getComputedStyle(duckSvg).filter).toBe("none");
+
+    // Running again, developerMode off -> reverts to yellow glow
+    act(() => {
+      store.dispatch(toggleDucksIsRunning(true));
+    });
+    expect(window.getComputedStyle(duckSvg).filter).toContain("255, 212, 59");
   });
 });
