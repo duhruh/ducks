@@ -20,6 +20,15 @@ cc_library(
     name = "soundboard_player",
     srcs = ["soundboard_player.cc"],
     hdrs = ["soundboard_player.h"],
+    linkopts = select({
+        "@platforms//os:windows": [
+            "mfplat.lib",
+            "mfreadwrite.lib",
+            "mfuuid.lib",
+            "ole32.lib",
+        ],
+        "//conditions:default": [],
+    }),
     deps = [
         "//audio/native:core_headers",
         "@dr_libs//:dr_libs",

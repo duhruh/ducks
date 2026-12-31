@@ -1,10 +1,12 @@
 import AddIcon from "@mui/icons-material/Add";
+import CheckCircleOutlineRoundedIcon from "@mui/icons-material/CheckCircleOutlineRounded";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import FileDownloadRoundedIcon from "@mui/icons-material/FileDownloadRounded";
 import FileUploadRoundedIcon from "@mui/icons-material/FileUploadRounded";
 import PianoIcon from "@mui/icons-material/Piano";
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import RedoRoundedIcon from "@mui/icons-material/RedoRounded";
+import SaveAsRoundedIcon from "@mui/icons-material/SaveAsRounded";
 import SaveIcon from "@mui/icons-material/Save";
 import ShareIcon from "@mui/icons-material/Share";
 import StopIcon from "@mui/icons-material/Stop";
@@ -68,6 +70,8 @@ export interface GraphToolbarProps {
   isRunning?: boolean;
   liveLabel?: string;
   isBuiltInDefault?: boolean;
+  isBuiltInDefaultModified?: boolean;
+  hasGraph?: boolean;
   hasMidi: boolean;
   addOrRemoveMidi: () => void;
   canUndo?: boolean;
@@ -90,6 +94,8 @@ const GraphToolbar = ({
   isRunning = false,
   liveLabel,
   isBuiltInDefault = false,
+  isBuiltInDefaultModified = false,
+  hasGraph = true,
   hasMidi,
   addOrRemoveMidi,
   canUndo = false,
@@ -183,21 +189,109 @@ const GraphToolbar = ({
             }`,
           }}
         />
-        {isBuiltInDefault && (
-          <Chip
-            size="small"
-            data-testid="builtin-default-badge"
-            label="BUILT-IN DEFAULT"
-            sx={{
-              fontWeight: 800,
-              fontSize: "0.64rem",
-              letterSpacing: "0.08em",
-              height: 24,
-              color: "#ffd43b",
-              bgcolor: alpha("#ffd43b", 0.14),
-              border: `1px solid ${alpha("#ffd43b", 0.45)}`,
-            }}
-          />
+        {isBuiltInDefault ? (
+          isBuiltInDefaultModified ? (
+            <>
+              <Tooltip title="You modified a built-in preset. Changes audition live, but require Save As Copy to keep.">
+                <Chip
+                  size="small"
+                  data-testid="builtin-modified-badge"
+                  icon={
+                    <Box
+                      sx={{
+                        width: 7,
+                        height: 7,
+                        borderRadius: "50%",
+                        ml: "8px !important",
+                        bgcolor: "#fbbf24",
+                        boxShadow: "0 0 8px rgba(251, 191, 36, 0.85)",
+                      }}
+                    />
+                  }
+                  label="MODIFIED · UNSAVED"
+                  sx={{
+                    fontWeight: 800,
+                    fontSize: "0.64rem",
+                    letterSpacing: "0.06em",
+                    height: 24,
+                    color: "#fde68a",
+                    bgcolor: alpha("#f59e0b", 0.16),
+                    border: `1px solid ${alpha("#fbbf24", 0.48)}`,
+                  }}
+                />
+              </Tooltip>
+              <Button
+                size="small"
+                variant="outlined"
+                data-testid="save-as-copy-button"
+                startIcon={<SaveAsRoundedIcon sx={{ fontSize: 15 }} />}
+                onClick={saveGraph}
+                sx={{
+                  height: 26,
+                  px: 1.2,
+                  borderRadius: "7px",
+                  textTransform: "none",
+                  fontWeight: 800,
+                  fontSize: "0.7rem",
+                  color: "#ffd43b",
+                  borderColor: alpha("#ffd43b", 0.55),
+                  bgcolor: alpha("#ffd43b", 0.1),
+                  whiteSpace: "nowrap",
+                  "&:hover": {
+                    borderColor: "#ffd43b",
+                    bgcolor: alpha("#ffd43b", 0.2),
+                  },
+                }}
+              >
+                Save As Copy
+              </Button>
+            </>
+          ) : (
+            <Tooltip title="Built-in starter preset — edits audition live and require Save As Copy to keep.">
+              <Chip
+                size="small"
+                data-testid="builtin-default-badge"
+                label="BUILT-IN"
+                sx={{
+                  fontWeight: 800,
+                  fontSize: "0.64rem",
+                  letterSpacing: "0.08em",
+                  height: 24,
+                  color: "#bfdbfe",
+                  bgcolor: alpha("#3b82f6", 0.12),
+                  border: `1px solid ${alpha("#93c5fd", 0.42)}`,
+                }}
+              />
+            </Tooltip>
+          )
+        ) : (
+          hasGraph && (
+            <Tooltip title="Custom chain changes auto-save immediately and sync live to the audio engine.">
+              <Chip
+                size="small"
+                data-testid="custom-autosaved-badge"
+                icon={
+                  <CheckCircleOutlineRoundedIcon
+                    sx={{
+                      fontSize: "14px !important",
+                      color: "#4ade80 !important",
+                      ml: "6px !important",
+                    }}
+                  />
+                }
+                label="AUTO-SAVED"
+                sx={{
+                  fontWeight: 700,
+                  fontSize: "0.64rem",
+                  letterSpacing: "0.06em",
+                  height: 24,
+                  color: "#86efac",
+                  bgcolor: alpha("#22c55e", 0.1),
+                  border: `1px solid ${alpha("#22c55e", 0.32)}`,
+                }}
+              />
+            </Tooltip>
+          )
         )}
       </Box>
 
@@ -267,15 +361,17 @@ const GraphToolbar = ({
           flexItem
           sx={{ borderColor: "rgba(148, 163, 184, 0.14)", my: 0.75, mx: 0.25 }}
         />
-        <Tooltip title={isBuiltInDefault ? "Save As Custom Copy (enter a new name)" : "Save Graph"}>
-          <ActionIconButton
-            onClick={saveGraph}
-            data-testid="save-graph-button"
-            aria-label={isBuiltInDefault ? "Save As Copy" : "Save Graph"}
-          >
-            <SaveIcon sx={{ fontSize: 18 }} />
-          </ActionIconButton>
-        </Tooltip>
+        {isBuiltInDefault && !isBuiltInDefaultModified && (
+          <Tooltip title="Save As Custom Copy (enter a new name)">
+            <ActionIconButton
+              onClick={saveGraph}
+              data-testid="save-graph-button"
+              aria-label="Save As Copy"
+            >
+              <SaveIcon sx={{ fontSize: 18 }} />
+            </ActionIconButton>
+          </Tooltip>
+        )}
         <Tooltip title="New Graph">
           <ActionIconButton
             onClick={newGraph}

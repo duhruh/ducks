@@ -19,6 +19,7 @@ const baseSettings: SettingsState = {
     onboardingCompleted: true,
     launchAtStartup: false,
     startMinimized: false,
+    developerMode: false,
     logs: [],
     endpoints: {
       audio: "127.0.0.1:50051",
@@ -28,6 +29,14 @@ const baseSettings: SettingsState = {
   },
   auth: {
     refreshBeforeTokenExpire: 60_000,
+  },
+};
+
+const devSettings: SettingsState = {
+  ...baseSettings,
+  ducks: {
+    ...baseSettings.ducks,
+    developerMode: true,
   },
 };
 
@@ -118,7 +127,33 @@ describe("DuckSettings Engine Backend switcher", () => {
     delete window.ducksApi;
   });
 
-  it("switches to native engine, updates executable path, and restarts when running", () => {
+  it("hides the engine backend switcher when developerMode is false even when both engines exist", () => {
+    stubEngineDefaults({
+      exe: "C:/dev/audio/ducks/main.exe",
+      configPath: "C:/dev/audio/ducks.toml",
+      isBundled: false,
+      engines: {
+        juce: "C:/dev/audio/ducks/main.exe",
+        native: "C:/dev/audio/native/main.exe",
+        activeDefault: "juce",
+      },
+    });
+
+    renderDuckSettings({
+      settings: baseSettings,
+      ducks: { ...baseDucks, isStarted: true, isRunning: true },
+    });
+
+    expect(
+      screen.queryByTestId("engine-variant-switcher")
+    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("engine-variant-juce")).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("engine-variant-native")
+    ).not.toBeInTheDocument();
+  });
+
+  it("switches to native engine, updates executable path, and restarts when running (developerMode on)", () => {
     stubEngineDefaults({
       exe: "C:/dev/audio/ducks/main.exe",
       configPath: "C:/dev/audio/ducks.toml",
@@ -131,9 +166,11 @@ describe("DuckSettings Engine Backend switcher", () => {
     });
 
     const props = renderDuckSettings({
+      settings: devSettings,
       ducks: { ...baseDucks, isStarted: true, isRunning: true },
     });
 
+    expect(screen.getByTestId("engine-variant-switcher")).toBeInTheDocument();
     expect(screen.getByTestId("engine-variant-juce")).toBeInTheDocument();
     const nativeButton = screen.getByTestId("engine-variant-native");
     expect(nativeButton).toBeInTheDocument();
@@ -162,6 +199,7 @@ describe("DuckSettings Engine Backend switcher", () => {
     });
 
     const props = renderDuckSettings({
+      settings: devSettings,
       ducks: { ...baseDucks, isStarted: false, isRunning: false },
     });
 
@@ -176,7 +214,7 @@ describe("DuckSettings Engine Backend switcher", () => {
     expect(props.onRestart).not.toHaveBeenCalled();
   });
 
-  it("shows the engine backend switcher in packaged production builds when both engines are bundled", () => {
+  it("shows the engine backend switcher in packaged production builds when developerMode is on and both engines are bundled", () => {
     stubEngineDefaults({
       exe: "C:/Program Files/Ducks/resources/bin/ducks-engine.exe",
       configPath: "C:/Users/dev/AppData/Roaming/Ducks/ducks.toml",
@@ -190,9 +228,9 @@ describe("DuckSettings Engine Backend switcher", () => {
 
     const props = renderDuckSettings({
       settings: {
-        ...baseSettings,
+        ...devSettings,
         ducks: {
-          ...baseSettings.ducks,
+          ...devSettings.ducks,
           engineVariant: "native",
           exe: "C:/Program Files/Ducks/resources/bin/ducks-engine.exe",
         },
@@ -221,7 +259,7 @@ describe("DuckSettings Engine Backend switcher", () => {
       isBundled: true,
     });
 
-    renderDuckSettings();
+    renderDuckSettings({ settings: devSettings });
 
     expect(screen.queryByTestId("engine-variant-juce")).not.toBeInTheDocument();
     expect(

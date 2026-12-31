@@ -12,7 +12,7 @@ import { createAndEnable, deleteSavedGraph } from "./dashboard";
 import { toggleFavoriteUuid } from "./search";
 import { dismissGraphMessage, addGraphMessage, updateOwnedGraph } from "./graph";
 import { updatePlugin } from "./plugins";
-import { addDucksLog, clearDucksLogs } from "./settings";
+import { addDucksLog, clearDucksLogs, setDeveloperMode } from "./settings";
 import {
   addSoundboardSound,
   deleteSoundboardSound,
@@ -178,6 +178,12 @@ describe("Redux Toolkit reducers", () => {
     expect(store.getState().settings.ducks.logs).toEqual(["line 1"]);
     store.dispatch(clearDucksLogs());
     expect(store.getState().settings.ducks.logs).toEqual([]);
+
+    expect(store.getState().settings.ducks.developerMode).toBe(false);
+    store.dispatch(setDeveloperMode(true));
+    expect(store.getState().settings.ducks.developerMode).toBe(true);
+    store.dispatch(setDeveloperMode(false));
+    expect(store.getState().settings.ducks.developerMode).toBe(false);
 
     store.dispatch(addSoundboardSound({ uuid: "s1", path: "a.wav", volume: 0.5 }));
     store.dispatch(setSoundVolume({ uuid: "s1", volume: 0.9 }));

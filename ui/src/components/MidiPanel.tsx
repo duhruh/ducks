@@ -788,7 +788,7 @@ const MidiPanel = () => {
           boxShadow: "0 8px 24px rgba(4, 14, 30, 0.32)",
         }}
       >
-        {/* Row 1: Title, Devices, Rescan, Advanced Toggle, Global On/Off, Done */}
+        {/* Row 1: Title, Devices, Rescan, Advanced Toggle, Global On/Off, Close */}
         <Box
           sx={{
             display: "flex",
@@ -947,27 +947,41 @@ const MidiPanel = () => {
                 }}
               />
             </Box>
-            <Button
-              size="small"
-              variant="contained"
-              data-testid="midi-panel-done"
-              onClick={closeMidiMapMode}
+            <Typography
+              variant="caption"
               sx={{
-                py: 0,
-                px: 1.1,
-                height: 24,
-                minWidth: 0,
-                fontSize: "0.66rem",
-                fontWeight: 700,
-                textTransform: "none",
-                borderRadius: "6px",
-                bgcolor: "#2979ff",
-                color: "#f8fafc",
-                "&:hover": { bgcolor: "#1d4ed8" },
+                color: "#8ca6c9",
+                fontSize: "0.62rem",
+                whiteSpace: "nowrap",
+                px: 0.25,
               }}
             >
-              Done
-            </Button>
+              Changes save automatically
+            </Typography>
+            <Tooltip title="Close Controls panel">
+              <IconButton
+                size="small"
+                data-testid="midi-panel-close"
+                aria-label="Close Controls & Hotkeys panel"
+                onClick={closeMidiMapMode}
+                sx={{
+                  width: 24,
+                  height: 24,
+                  p: 0,
+                  borderRadius: "6px",
+                  color: "#94a3b8",
+                  bgcolor: "rgba(16, 37, 68, 0.7)",
+                  border: "1px solid rgba(147, 197, 253, 0.22)",
+                  "&:hover": {
+                    color: "#f8fafc",
+                    bgcolor: "rgba(148, 163, 184, 0.18)",
+                    borderColor: "rgba(147, 197, 253, 0.45)",
+                  },
+                }}
+              >
+                <CloseRoundedIcon sx={{ fontSize: 15 }} />
+              </IconButton>
+            </Tooltip>
           </Box>
         </Box>
 

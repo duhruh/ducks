@@ -4,20 +4,34 @@ import FilterNoneRoundedIcon from "@mui/icons-material/FilterNoneRounded";
 import PianoRoundedIcon from "@mui/icons-material/PianoRounded";
 import RemoveRoundedIcon from "@mui/icons-material/RemoveRounded";
 import SystemUpdateAltRoundedIcon from "@mui/icons-material/SystemUpdateAltRounded";
-import { Box, Button, ButtonBase, IconButton, Tooltip, Typography } from "@mui/material";
+import {
+  Alert,
+  Box,
+  Button,
+  ButtonBase,
+  IconButton,
+  Snackbar,
+  Tooltip,
+  Typography,
+} from "@mui/material";
 import { styled } from "@mui/material/styles";
+import { useEffect, useRef, useState } from "react";
 import { shallowEqual, useSelector } from "react-redux";
 import { isCloudAccountsEnabled } from "../config/features";
 import { useMidiLearn } from "../contexts/MidiContext";
+import { setMidiEnabled } from "../reducers/midi";
+import { setDeveloperMode } from "../reducers/settings";
 import {
   closeWindow,
   lowerWindow,
   windowMaximize,
 } from "../reducers/window";
+import { midiService } from "../services/MidiService";
 import {
   selectAuth,
   selectDucks,
   selectMidi,
+  selectSettings,
   selectWindow,
   useAppDispatch,
 } from "../store/hooks";
@@ -100,12 +114,61 @@ const TopBar = ({
   const auth = useSelector(selectAuth, shallowEqual);
   const ducks = useSelector(selectDucks, shallowEqual);
   const midi = useSelector(selectMidi, shallowEqual);
+  const settings = useSelector(selectSettings, shallowEqual);
   const dispatch = useAppDispatch();
-  const { midiMapMode, midiStatus, toggleMidiMapMode } = useMidiLearn();
+  const { midiMapMode, toggleMidiMapMode } = useMidiLearn();
   const midiCount =
     Object.keys(midi?.mappings ?? {}).length +
     Object.keys(midi?.hotkeys ?? {}).length;
   const midiEnabled = midi?.enabled ?? true;
+  const developerMode = Boolean(settings?.ducks?.developerMode);
+
+  const duckClickCountRef = useRef(0);
+  const duckClickTimerRef = useRef<number | null>(null);
+  const [devToast, setDevToast] = useState<{
+    open: boolean;
+    message: string;
+    enabled: boolean;
+  }>({ open: false, message: "", enabled: false });
+
+  useEffect(() => {
+    return () => {
+      if (duckClickTimerRef.current !== null) {
+        window.clearTimeout(duckClickTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleDuckLogoClick = () => {
+    if (duckClickTimerRef.current !== null) {
+      window.clearTimeout(duckClickTimerRef.current);
+      duckClickTimerRef.current = null;
+    }
+    duckClickCountRef.current += 1;
+    if (duckClickCountRef.current >= 10) {
+      duckClickCountRef.current = 0;
+      const next = !developerMode;
+      dispatch(setDeveloperMode(next));
+      setDevToast({
+        open: true,
+        message: next ? "Developer Mode enabled" : "Developer Mode disabled",
+        enabled: next,
+      });
+    } else {
+      duckClickTimerRef.current = window.setTimeout(() => {
+        duckClickCountRef.current = 0;
+        duckClickTimerRef.current = null;
+      }, 4000);
+    }
+  };
+
+  const handleToggleMidiPower = () => {
+    const next = !midiEnabled;
+    dispatch(setMidiEnabled(next));
+    if (next) {
+      void midiService.initialize();
+    }
+  };
 
   const cloudAccountsEnabled = isCloudAccountsEnabled();
   const isDemoActive = cloudAccountsEnabled && auth.isDemo;
@@ -159,6 +222,8 @@ const TopBar = ({
     <StyledTopBar data-testid="topbar">
       <DragRegion sx={{ justifyContent: "space-between", pl: 0, pr: 0 }}>
         <Box
+          data-testid="topbar-duck-logo"
+          onClick={handleDuckLogoClick}
           title={
             ducks.isRunning
               ? "Engine Running"
@@ -167,6 +232,8 @@ const TopBar = ({
               : "Engine Stopped"
           }
           sx={{
+            ["WebkitAppRegion" as string]: "no-drag",
+            cursor: "default",
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
@@ -252,79 +319,118 @@ const TopBar = ({
       </DragRegion>
 
       {(!cloudAccountsEnabled || auth.isLoggedIn) && (
-        <Tooltip
-          title={
-            midiMapMode
-              ? "Exit Controls & Hotkeys mode"
-              : "Bind keyboard hotkeys and hardware MIDI controls across Home, Mixer, Soundboard & Patchbay"
-          }
+        <Box
+          role="group"
+          aria-label="Controls and Hotkeys"
+          sx={{
+            ["WebkitAppRegion" as string]: "no-drag",
+            mr: 1,
+            height: 24,
+            borderRadius: "999px",
+            display: "inline-flex",
+            alignItems: "center",
+            overflow: "hidden",
+            bgcolor: midiMapMode
+              ? "rgba(41, 121, 255, 0.2)"
+              : "rgba(148, 163, 184, 0.1)",
+            border: `1px solid ${
+              midiMapMode
+                ? "rgba(96, 165, 250, 0.75)"
+                : midiEnabled && midiCount > 0
+                ? "rgba(34, 211, 238, 0.4)"
+                : "rgba(148, 163, 184, 0.24)"
+            }`,
+            transition: "border-color 120ms ease, background-color 120ms ease",
+          }}
         >
-          <ButtonBase
-            onClick={toggleMidiMapMode}
-            data-testid="topbar-midi-toggle"
-            sx={{
-              ["WebkitAppRegion" as string]: "no-drag",
-              mr: 1,
-              px: 1.05,
-              height: 24,
-              borderRadius: "999px",
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 0.55,
-              fontSize: "0.66rem",
-              fontWeight: 700,
-              whiteSpace: "nowrap",
-              color: midiMapMode
-                ? "#f8fafc"
-                : !midiEnabled && midiCount > 0
-                ? "#94a3b8"
-                : "#dbeafe",
-              bgcolor: midiMapMode
-                ? "rgba(41, 121, 255, 0.35)"
-                : "rgba(148, 163, 184, 0.1)",
-              border: `1px solid ${
-                midiMapMode
-                  ? "rgba(96, 165, 250, 0.7)"
-                  : !midiEnabled && midiCount > 0
-                  ? "rgba(148, 163, 184, 0.22)"
-                  : midiCount > 0
-                  ? "rgba(34, 211, 238, 0.4)"
-                  : "rgba(148, 163, 184, 0.24)"
-              }`,
-              transition: "all 120ms ease",
-              "&:hover": {
-                bgcolor: midiMapMode
-                  ? "rgba(41, 121, 255, 0.45)"
-                  : "rgba(148, 163, 184, 0.18)",
-              },
-            }}
+          <Tooltip
+            title={
+              midiEnabled
+                ? "Turn Controls & Hotkeys Off"
+                : "Turn Controls & Hotkeys On"
+            }
           >
-            <PianoRoundedIcon sx={{ fontSize: 13 }} />
-            <span>
-              {midiMapMode
-                ? "Done Controls"
-                : !midiEnabled && midiCount > 0
-                ? "Controls · Off"
-                : midiCount > 0
-                ? `Controls · ${midiCount}`
-                : "Controls"}
-            </span>
-            {midiStatus.inputs.length > 0 && (
+            <ButtonBase
+              onClick={handleToggleMidiPower}
+              data-testid="topbar-midi-power"
+              aria-label={
+                midiEnabled
+                  ? "Turn Controls & Hotkeys Off"
+                  : "Turn Controls & Hotkeys On"
+              }
+              aria-pressed={midiEnabled}
+              sx={{
+                height: "100%",
+                pl: 0.9,
+                pr: 0.7,
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                borderRight: "1px solid rgba(148, 163, 184, 0.22)",
+                transition: "background-color 120ms ease",
+                "&:hover": {
+                  bgcolor: "rgba(148, 163, 184, 0.18)",
+                },
+              }}
+            >
               <Box
                 component="span"
                 sx={{
-                  width: 6,
-                  height: 6,
+                  width: 7,
+                  height: 7,
                   borderRadius: "50%",
                   bgcolor: midiEnabled ? DECK_COLORS.ledGreen : "#64748b",
                   boxShadow: midiEnabled
-                    ? `0 0 6px ${DECK_COLORS.ledGreen}`
+                    ? `0 0 7px ${DECK_COLORS.ledGreen}`
                     : "none",
+                  transition: "background-color 140ms ease, box-shadow 140ms ease",
                 }}
               />
-            )}
-          </ButtonBase>
-        </Tooltip>
+            </ButtonBase>
+          </Tooltip>
+
+          <Tooltip
+            title={
+              midiMapMode
+                ? "Close Controls & Hotkeys panel"
+                : "Bind keyboard hotkeys and hardware MIDI controls across Home, Mixer, Soundboard & Patchbay"
+            }
+          >
+            <ButtonBase
+              onClick={toggleMidiMapMode}
+              data-testid="topbar-midi-toggle"
+              aria-pressed={midiMapMode}
+              sx={{
+                height: "100%",
+                pl: 0.8,
+                pr: 1.05,
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 0.55,
+                fontSize: "0.66rem",
+                fontWeight: 700,
+                whiteSpace: "nowrap",
+                color: midiMapMode
+                  ? "#f8fafc"
+                  : midiEnabled
+                  ? "#dbeafe"
+                  : "#94a3b8",
+                bgcolor: midiMapMode
+                  ? "rgba(41, 121, 255, 0.42)"
+                  : "transparent",
+                transition: "background-color 120ms ease, color 120ms ease",
+                "&:hover": {
+                  bgcolor: midiMapMode
+                    ? "rgba(41, 121, 255, 0.54)"
+                    : "rgba(148, 163, 184, 0.16)",
+                },
+              }}
+            >
+              <PianoRoundedIcon sx={{ fontSize: 13 }} />
+              <span>{midiCount > 0 ? `Controls · ${midiCount}` : "Controls"}</span>
+            </ButtonBase>
+          </Tooltip>
+        </Box>
       )}
 
       {showUpdatePill && onOpenUpdateDialog && (
@@ -409,6 +515,39 @@ const TopBar = ({
           <CloseRoundedIcon sx={{ fontSize: 18 }} />
         </WindowControlButton>
       </Box>
+
+      <Snackbar
+        open={devToast.open}
+        autoHideDuration={3500}
+        onClose={() => setDevToast((prev) => ({ ...prev, open: false }))}
+        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+      >
+        <Alert
+          data-testid="developer-mode-toast"
+          severity={devToast.enabled ? "info" : "warning"}
+          icon={false}
+          onClose={() => setDevToast((prev) => ({ ...prev, open: false }))}
+          sx={{
+            py: 0.4,
+            px: 1.5,
+            borderRadius: "10px",
+            bgcolor: "#09172e",
+            color: devToast.enabled ? DECK_COLORS.yellowLight : "#cbd5e1",
+            border: `1px solid ${
+              devToast.enabled
+                ? "rgba(255, 212, 59, 0.45)"
+                : "rgba(148, 163, 184, 0.3)"
+            }`,
+            boxShadow: "0 10px 28px rgba(0, 0, 0, 0.5)",
+            fontSize: "0.75rem",
+            fontWeight: 700,
+            alignItems: "center",
+            "& .MuiAlert-action": { pt: 0, pl: 1 },
+          }}
+        >
+          {devToast.message}
+        </Alert>
+      </Snackbar>
     </StyledTopBar>
   );
 };

@@ -17,6 +17,7 @@ export interface SettingsState {
     onboardingCompleted?: boolean;
     launchAtStartup?: boolean;
     startMinimized?: boolean;
+    developerMode?: boolean;
     globalHotkeys?: GlobalVoiceHotkeys;
     logs: string[];
     endpoints: {
@@ -39,6 +40,7 @@ const initialState: SettingsState = {
     onboardingCompleted: false,
     launchAtStartup: false,
     startMinimized: false,
+    developerMode: false,
     globalHotkeys: { ...DEFAULT_GLOBAL_HOTKEYS },
     logs: [],
     endpoints: {
@@ -76,6 +78,9 @@ const settingsSlice = createSlice({
     },
     setStartMinimized: (state, action: PayloadAction<boolean>) => {
       state.ducks.startMinimized = action.payload;
+    },
+    setDeveloperMode: (state, action: PayloadAction<boolean>) => {
+      state.ducks.developerMode = action.payload;
     },
     setGlobalHotkey: (
       state,
@@ -130,6 +135,7 @@ export const {
   setOnboardingCompleted,
   setLaunchAtStartup,
   setStartMinimized,
+  setDeveloperMode,
   setGlobalHotkey,
   clearGlobalHotkey,
   setAudioEndpoint,

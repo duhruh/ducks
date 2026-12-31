@@ -1,9 +1,18 @@
 import GraphicEqRoundedIcon from "@mui/icons-material/GraphicEqRounded";
 import { Box, Button, Chip, MenuItem, Select, Typography } from "@mui/material";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { ReactReduxContext } from "react-redux";
 import { sampleDemoSpectrum } from "../data/demoData";
 import type AudioService from "../services/AudioService";
 import type { SpectrumData } from "../services/AudioService";
+import type { RootState } from "../store/types";
 import { DECK_COLORS } from "../theme";
 import type { AudioDevice } from "../types/models";
 
@@ -120,6 +129,7 @@ export interface SpectrumAnalyzerProps {
   audio: AudioService;
   isRunning: boolean;
   isDemo?: boolean;
+  developerMode?: boolean;
   currentAudioDevice?: AudioDevice;
   debug?: boolean;
   tapOptions?: SpectrumTapOption[];
@@ -131,18 +141,41 @@ const SpectrumAnalyzer = ({
   audio,
   isRunning,
   isDemo = false,
+  developerMode,
   currentAudioDevice,
   debug = false,
   tapOptions,
   tapSource = "",
   onTapSourceChange,
 }: SpectrumAnalyzerProps) => {
+  const reduxContext = useContext(ReactReduxContext);
+  const storeDeveloperMode = useSyncExternalStore(
+    useCallback(
+      (onStoreChange) =>
+        reduxContext?.store ? reduxContext.store.subscribe(onStoreChange) : () => {},
+      [reduxContext]
+    ),
+    () =>
+      Boolean(
+        (reduxContext?.store?.getState() as RootState | undefined)?.settings?.ducks
+          ?.developerMode
+      ),
+    () => false
+  );
+  const isDeveloperMode = developerMode ?? storeDeveloperMode;
+
   const [demoSignalOn, setDemoSignalOn] = useState<boolean>(isDemo);
   const [peakDbText, setPeakDbText] = useState<string>("-inf dB");
 
   useEffect(() => {
     setDemoSignalOn(isDemo);
   }, [isDemo]);
+
+  useEffect(() => {
+    if (!isDeveloperMode && !isDemo) {
+      setDemoSignalOn(false);
+    }
+  }, [isDeveloperMode, isDemo]);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const bandsRef = useRef<number[]>(new Array(NUM_BANDS).fill(0));
@@ -159,7 +192,7 @@ const SpectrumAnalyzer = ({
   const sampleRate = currentAudioDevice?.sampleRate || 48000;
   const sampleRateRef = useRef<number>(sampleRate);
   sampleRateRef.current = sampleRate;
-  const shouldAnimateDemo = demoSignalOn;
+  const shouldAnimateDemo = isDeveloperMode ? demoSignalOn : isDemo;
 
   const shouldAnimateDemoRef = useRef(shouldAnimateDemo);
   shouldAnimateDemoRef.current = shouldAnimateDemo;
@@ -373,7 +406,8 @@ const SpectrumAnalyzer = ({
     };
   }, [startStream, stopStream, drawFrame]);
 
-  const badgeMode = isRunning && !demoSignalOn ? "LIVE" : shouldAnimateDemo ? "DEMO" : "IDLE";
+  const badgeMode =
+    isRunning && !shouldAnimateDemo ? "LIVE" : shouldAnimateDemo ? "DEMO" : "IDLE";
   const badgeColor =
     badgeMode === "LIVE"
       ? DECK_COLORS.ledGreen
@@ -549,39 +583,42 @@ const SpectrumAnalyzer = ({
               }}
             />
 
-            <Chip
-              size="small"
-              clickable
-              icon={
-                <GraphicEqRoundedIcon
-                  sx={{
-                    fontSize: "14px !important",
-                    color: `${
-                      shouldAnimateDemo ? DECK_COLORS.shell : "#94a3b8"
-                    } !important`,
-                  }}
-                />
-              }
-              label="Demo Signal"
-              onClick={() => setDemoSignalOn((prev) => !prev)}
-              sx={{
-                height: "22px",
-                fontSize: "0.66rem",
-                fontWeight: 700,
-                backgroundColor: shouldAnimateDemo
-                  ? DECK_COLORS.yellow
-                  : "rgba(148, 163, 184, 0.12)",
-                color: shouldAnimateDemo ? DECK_COLORS.shell : "#cbd5e1",
-                border: shouldAnimateDemo
-                  ? `1px solid ${DECK_COLORS.yellowLight}`
-                  : "1px solid rgba(148, 163, 184, 0.22)",
-                "&:hover": {
+            {isDeveloperMode && (
+              <Chip
+                size="small"
+                clickable
+                data-testid="spectrum-demo-signal-toggle"
+                icon={
+                  <GraphicEqRoundedIcon
+                    sx={{
+                      fontSize: "14px !important",
+                      color: `${
+                        shouldAnimateDemo ? DECK_COLORS.shell : "#94a3b8"
+                      } !important`,
+                    }}
+                  />
+                }
+                label="Demo Signal"
+                onClick={() => setDemoSignalOn((prev) => !prev)}
+                sx={{
+                  height: "22px",
+                  fontSize: "0.66rem",
+                  fontWeight: 700,
                   backgroundColor: shouldAnimateDemo
-                    ? DECK_COLORS.yellowLight
-                    : "rgba(148, 163, 184, 0.2)",
-                },
-              }}
-            />
+                    ? DECK_COLORS.yellow
+                    : "rgba(148, 163, 184, 0.12)",
+                  color: shouldAnimateDemo ? DECK_COLORS.shell : "#cbd5e1",
+                  border: shouldAnimateDemo
+                    ? `1px solid ${DECK_COLORS.yellowLight}`
+                    : "1px solid rgba(148, 163, 184, 0.22)",
+                  "&:hover": {
+                    backgroundColor: shouldAnimateDemo
+                      ? DECK_COLORS.yellowLight
+                      : "rgba(148, 163, 184, 0.2)",
+                  },
+                }}
+              />
+            )}
           </Box>
         </Box>
 

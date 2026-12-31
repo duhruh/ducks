@@ -10,7 +10,11 @@ import TopBar from "../components/TopBar";
 import TrayPopover from "../components/TrayPopover";
 import UpdateDialog from "../components/UpdateDialog";
 import UpdateSplash from "../components/UpdateSplash";
-import { matchesKeyBinding } from "../components/soundboard/utils";
+import {
+  generateSoundKey,
+  matchesKeyBinding,
+  SOUND_STOP_ALL,
+} from "../components/soundboard/utils";
 import { isCloudAccountsEnabled } from "../config/features";
 import {
   isControlLearnListening,
@@ -70,7 +74,7 @@ import {
 } from "../store/hooks";
 import { DECK_COLORS } from "../theme";
 import type { UpdateStatus } from "../types/ducksApi";
-import type { MidiTarget, MidiTriggerMode } from "../types/models";
+import type { MidiTarget, MidiTriggerMode, SoundItem } from "../types/models";
 import Account from "./Account";
 import AuthRoute from "./AuthRoute";
 import Dashboard from "./Dashboard";
@@ -126,6 +130,7 @@ const Root = () => {
   const midiRef = useRef(midi);
   const mixerRef = useRef(mixer);
   const soundboardRef = useRef(soundboard);
+  const soundboardHotkeyLastFiredRef = useRef<Map<string, number>>(new Map());
   const voiceHandlersRef = useRef<{
     mute: () => void;
     bypass: () => void;
@@ -336,6 +341,143 @@ const Root = () => {
     }
   }, [dispatch, isAuxiliaryWindow, settings.ducks.globalHotkeys]);
 
+  const shouldUseNativeSoundboard = useCallback((): boolean => {
+    const latestMixer = mixerRef.current;
+    return (
+      latestMixer.enabled &&
+      ducksRef.current.isRunning &&
+      latestMixer.strips.some(
+        (s) => s.sourceKind === "MIXER_SOURCE_SOUNDBOARD"
+      )
+    );
+  }, []);
+
+  const shouldFireSoundboardHotkey = useCallback((actionKey: string): boolean => {
+    const now = Date.now();
+    const prev = soundboardHotkeyLastFiredRef.current.get(actionKey) ?? 0;
+    if (now - prev < 80) {
+      return false;
+    }
+    soundboardHotkeyLastFiredRef.current.set(actionKey, now);
+    return true;
+  }, []);
+
+  const playSoundboardItem = useCallback(
+    (sound: SoundItem) => {
+      if (shouldUseNativeSoundboard()) {
+        soundboardEngine.markNativePlaying(sound.uuid);
+        void services.audio
+          .PlaySoundboardClip({
+            clipId: sound.uuid,
+            filePath: sound.path,
+            volume: sound.volume,
+          })
+          .then((res) => {
+            if (res?.error?.reason) {
+              soundboardEngine.clearNativePlaying(sound.uuid);
+              dispatch(
+                addDucksLog(`Soundboard playback error: ${res.error.reason}`)
+              );
+            }
+          })
+          .catch((err) => {
+            soundboardEngine.clearNativePlaying(sound.uuid);
+            dispatch(
+              addDucksLog(`Soundboard playback error: ${String(err)}`)
+            );
+          });
+      } else {
+        soundboardEngine.play(sound);
+      }
+    },
+    [dispatch, shouldUseNativeSoundboard]
+  );
+
+  const stopSoundboardItem = useCallback(
+    (uuid: string) => {
+      if (shouldUseNativeSoundboard()) {
+        soundboardEngine.clearNativePlaying(uuid);
+        void services.audio.StopSoundboardClips({ clipId: uuid });
+      } else {
+        soundboardEngine.stop(uuid);
+      }
+    },
+    [shouldUseNativeSoundboard]
+  );
+
+  const stopAllSoundboardItems = useCallback(() => {
+    if (shouldUseNativeSoundboard()) {
+      soundboardEngine.clearNativePlaying();
+      void services.audio.StopSoundboardClips({ clipId: "" });
+    } else {
+      soundboardEngine.stopAll();
+    }
+  }, [shouldUseNativeSoundboard]);
+
+  // Keep Soundboard audio elements & output sink synced globally so hotkeys/MIDI work before visiting /soundboard.
+  useEffect(() => {
+    if (isAuxiliaryWindow) {
+      return;
+    }
+    soundboardEngine.syncSounds(soundboard.sounds);
+  }, [isAuxiliaryWindow, soundboard.sounds]);
+
+  useEffect(() => {
+    if (isAuxiliaryWindow) {
+      return;
+    }
+    soundboardEngine.setOutputDevice(soundboard.playbackDevice);
+  }, [isAuxiliaryWindow, soundboard.playbackDevice]);
+
+  // Global in-window Soundboard keyboard hotkeys across every screen (Mixer, Home, Patchbay, Settings, Soundboard).
+  useEffect(() => {
+    if (isAuxiliaryWindow) {
+      return;
+    }
+    return soundboardEngine.attachKeyListener(
+      () => soundboardRef.current.keyMap,
+      () => soundboardRef.current.sounds,
+      {
+        shouldIgnore: () => isControlLearnListening(),
+        onPlay: (sound) => {
+          if (shouldFireSoundboardHotkey(generateSoundKey(sound.uuid))) {
+            playSoundboardItem(sound);
+          }
+        },
+        onStopAll: () => {
+          if (shouldFireSoundboardHotkey(SOUND_STOP_ALL)) {
+            stopAllSoundboardItems();
+          }
+        },
+      }
+    );
+  }, [
+    isAuxiliaryWindow,
+    playSoundboardItem,
+    stopAllSoundboardItems,
+    shouldFireSoundboardHotkey,
+  ]);
+
+  // Ensure persisted Soundboard hotkeys are registered with the native Win32 global keybinding hook.
+  useEffect(() => {
+    if (isAuxiliaryWindow) {
+      return;
+    }
+    const kb = window.ducksApi?.keybinding;
+    if (!kb) {
+      return;
+    }
+    for (const binding of Object.values(soundboard.keyMap)) {
+      if (!binding?.events?.length) continue;
+      const codes = binding.events
+        .map((e) => services.keybinding.convertEventToNative(e))
+        .filter((c) => c > 0);
+      if (codes.length > 0) {
+        kb.register(codes, binding.events);
+      }
+    }
+  }, [isAuxiliaryWindow, soundboard.keyMap]);
+
   const executeTriggerTarget = useCallback(
     (
       target: MidiTarget,
@@ -455,23 +597,10 @@ const Root = () => {
           (s) => s.uuid === target.soundId
         );
         if (!sound) return;
-        const useNative = latestMixer.enabled && ducksRef.current.isRunning;
         if (edge === "press") {
-          if (useNative) {
-            void services.audio.PlaySoundboardClip({
-              clipId: sound.uuid,
-              filePath: sound.path,
-              volume: sound.volume,
-            });
-          } else {
-            soundboardEngine.play(sound);
-          }
+          playSoundboardItem(sound);
         } else if (edge === "release" && triggerMode === "hold") {
-          if (useNative) {
-            void services.audio.StopSoundboardClips({ clipId: sound.uuid });
-          } else {
-            soundboardEngine.stop(sound.uuid);
-          }
+          stopSoundboardItem(sound.uuid);
         }
         return;
       }
@@ -518,7 +647,7 @@ const Root = () => {
         }
       }
     },
-    [dispatch]
+    [dispatch, playSoundboardItem, stopSoundboardItem]
   );
 
   // Keep saved hardware MIDI mappings live across Mixer, Soundboard, Patchbay, and tray.
@@ -815,7 +944,7 @@ const Root = () => {
         dispatch(setCurrentlyRunningGraph(preset.graph.id));
       }
     },
-    [dispatch]
+    [dispatch, playSoundboardItem, stopSoundboardItem]
   );
 
   // Handle engine start/stop/mute/bypass/preset requests from the system tray.
@@ -928,7 +1057,7 @@ const Root = () => {
 
     const unsubscribeNative = kb
       ? kb.onEvent((payload) => {
-          if (midiRef.current?.enabled === false || isControlLearnListening()) {
+          if (isControlLearnListening()) {
             return;
           }
           const pressedKey = (payload.webEvents ?? [])
@@ -936,18 +1065,59 @@ const Root = () => {
             .filter((c) => c > 0)
             .join(",");
           if (!pressedKey) return;
-          for (const hk of enabledHotkeys) {
-            const codesKey = hk.binding.events
+          if (midiRef.current?.enabled !== false) {
+            for (const hk of enabledHotkeys) {
+              const codesKey = hk.binding.events
+                .map((e) => services.keybinding.convertEventToNative(e))
+                .filter((c) => c > 0)
+                .join(",");
+              if (
+                codesKey &&
+                codesKey === pressedKey &&
+                shouldFireDedup(hk.id)
+              ) {
+                executeTriggerTarget(
+                  hk.target,
+                  hk.triggerMode ?? "toggle",
+                  "press",
+                  Boolean(hk.invert)
+                );
+              }
+            }
+          }
+
+          // Handle global Win32 Soundboard hotkeys (Stop All + sound clips) on every screen and in the background.
+          const sbKeyMap = soundboardRef.current.keyMap;
+          const stopBinding = sbKeyMap[SOUND_STOP_ALL];
+          if (stopBinding?.events?.length) {
+            const stopCodesKey = stopBinding.events
               .map((e) => services.keybinding.convertEventToNative(e))
               .filter((c) => c > 0)
               .join(",");
-            if (codesKey && codesKey === pressedKey && shouldFireDedup(hk.id)) {
-              executeTriggerTarget(
-                hk.target,
-                hk.triggerMode ?? "toggle",
-                "press",
-                Boolean(hk.invert)
-              );
+            if (
+              stopCodesKey &&
+              stopCodesKey === pressedKey &&
+              shouldFireSoundboardHotkey(SOUND_STOP_ALL)
+            ) {
+              stopAllSoundboardItems();
+              return;
+            }
+          }
+          for (const sound of soundboardRef.current.sounds) {
+            const soundKey = generateSoundKey(sound.uuid);
+            const binding = sbKeyMap[soundKey];
+            if (!binding?.events?.length) continue;
+            const bindingCodesKey = binding.events
+              .map((e) => services.keybinding.convertEventToNative(e))
+              .filter((c) => c > 0)
+              .join(",");
+            if (
+              bindingCodesKey &&
+              bindingCodesKey === pressedKey &&
+              shouldFireSoundboardHotkey(soundKey)
+            ) {
+              playSoundboardItem(sound);
+              return;
             }
           }
         })
@@ -1048,7 +1218,15 @@ const Root = () => {
         }
       }
     };
-  }, [executeTriggerTarget, isAuxiliaryWindow, midiEnabled, midiHotkeys]);
+  }, [
+    executeTriggerTarget,
+    isAuxiliaryWindow,
+    midiEnabled,
+    midiHotkeys,
+    playSoundboardItem,
+    shouldFireSoundboardHotkey,
+    stopAllSoundboardItems,
+  ]);
 
   // Auto-open the onboarding wizard once on first launch in Electron.
   useEffect(() => {
