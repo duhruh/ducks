@@ -1,5 +1,6 @@
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 
 copy_file(
     name = "audio_proto_file",
@@ -9,12 +10,25 @@ copy_file(
 
 copy_file(
     name = "ducks_engine_bin",
-    src = select({
-        "//audio:use_native_engine": "//audio/native:main",
-        "//conditions:default": "//audio/ducks:main",
-    }),
+    src = "//audio/native:main",
     out = "bin/ducks-engine.exe",
     is_executable = True,
+)
+
+copy_file(
+    name = "ducks_engine_legacy_bin",
+    src = "//audio/ducks:main",
+    out = "bin/ducks-engine-legacy.exe",
+    is_executable = True,
+)
+
+write_file(
+    name = "ducks_default_engine_file",
+    content = select({
+        "//audio:use_native_engine": ["native"],
+        "//conditions:default": ["juce"],
+    }),
+    out = "config/default-engine.txt",
 )
 
 copy_file(
@@ -50,7 +64,11 @@ js_library(
 
 js_library(
     name = "ducks_engine",
-    srcs = [":ducks_engine_bin"],
+    srcs = [
+        ":ducks_default_engine_file",
+        ":ducks_engine_bin",
+        ":ducks_engine_legacy_bin",
+    ],
     visibility = ["//visibility:public"],
 )
 

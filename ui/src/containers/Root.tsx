@@ -1097,16 +1097,21 @@ const Root = () => {
     if (typeof getDefaults !== "function") {
       return;
     }
-    const { exe, configPath } = getDefaults();
-    if (exe) {
-      dispatch(setExePath(exe));
+    const defaults = getDefaults();
+    const { configPath, engines } = defaults;
+    const preferredVariant =
+      settings.ducks.engineVariant ?? engines?.activeDefault ?? "native";
+    const resolvedExe =
+      (preferredVariant && engines?.[preferredVariant]) || defaults.exe;
+    if (resolvedExe) {
+      dispatch(setExePath(resolvedExe));
     }
     if (configPath) {
       dispatch(setConfigPath(configPath));
     }
-    if (exe || configPath) {
+    if (resolvedExe || configPath) {
       services.processRunner.setExecConfig(
-        exe || settings.ducks.exe,
+        resolvedExe || settings.ducks.exe,
         configPath || settings.ducks.configPath
       );
     }

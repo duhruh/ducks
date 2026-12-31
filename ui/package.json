@@ -91,12 +91,20 @@
         "to": "bin/ducks-engine.exe"
       },
       {
+        "from": "electron/bin/ducks-engine-legacy.exe",
+        "to": "bin/ducks-engine-legacy.exe"
+      },
+      {
         "from": "electron/bin/ducks-vac-installer.exe",
         "to": "bin/ducks-vac-installer.exe"
       },
       {
         "from": "electron/config/ducks.default.toml",
         "to": "config/ducks.default.toml"
+      },
+      {
+        "from": "electron/config/default-engine.txt",
+        "to": "config/default-engine.txt"
       },
       {
         "from": "electron/native/uiohook",

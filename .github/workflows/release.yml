@@ -367,11 +367,15 @@ jobs:
         run: |
           test -f bazel-bin/ui/dist/win-unpacked/Ducks.exe
           test -f bazel-bin/ui/dist/win-unpacked/resources/bin/ducks-engine.exe
+          test -f bazel-bin/ui/dist/win-unpacked/resources/bin/ducks-engine-legacy.exe
           test -f bazel-bin/ui/dist/win-unpacked/resources/bin/ducks-vac-installer.exe
           test -f bazel-bin/ui/dist/win-unpacked/resources/config/ducks.default.toml
+          test -f bazel-bin/ui/dist/win-unpacked/resources/config/default-engine.txt
           test -f bazel-bin/ui/dist/win-unpacked/resources/native/uiohook/uiohook.node
           test -f bazel-bin/ui/dist/win-unpacked/resources/proto/audio.proto
-          echo "All bundled desktop resources verified (audio engine: ${{ env.DUCKS_AUDIO_ENGINE }})."
+          DEFAULT_ENGINE="$(tr -d '\r\n' < bazel-bin/ui/dist/win-unpacked/resources/config/default-engine.txt)"
+          test "$DEFAULT_ENGINE" = "${{ env.DUCKS_AUDIO_ENGINE }}"
+          echo "All bundled desktop resources verified (default audio engine: $DEFAULT_ENGINE, both Native & Legacy bundled)."
 
       - name: Determine version
         id: version
