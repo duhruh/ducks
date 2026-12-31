@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const repoRoot = path.resolve(__dirname, "..");
+const repoRoot = process.env.BUILD_WORKSPACE_DIRECTORY || path.resolve(__dirname, "..");
 
 const uiPackagePath = path.join(repoRoot, "ui", "package.json");
 const moduleBazelPath = path.join(repoRoot, "MODULE.bazel");
@@ -32,14 +32,14 @@ function nextVersion(current, target) {
       return `${major + 1}.0.0`;
     default:
       throw new Error(
-        `Usage: node tools/bump-version.mjs <patch|minor|major|X.Y.Z> (got "${target}")`
+        `Usage: bazel run //tools:bump_version -- <patch|minor|major|X.Y.Z> (got "${target}")`
       );
   }
 }
 
 const arg = process.argv[2];
 if (!arg) {
-  console.error("Usage: node tools/bump-version.mjs <patch|minor|major|X.Y.Z>");
+  console.error("Usage: bazel run //tools:bump_version -- <patch|minor|major|X.Y.Z>");
   process.exit(1);
 }
 

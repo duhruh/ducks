@@ -9,7 +9,7 @@ import sys
 import tempfile
 
 
-def _find_terraform_bin(rlocation_path: str) -> str:
+def _find_runfile(rlocation_path: str) -> str:
     candidates = [
         os.path.join(os.getcwd(), rlocation_path),
         os.path.join(os.environ.get("RUNFILES_DIR", ""), rlocation_path),
@@ -33,14 +33,15 @@ def _find_terraform_bin(rlocation_path: str) -> str:
             return os.path.abspath(path)
 
     raise FileNotFoundError(
-        f"Unable to locate Terraform binary at rlocation {rlocation_path!r} "
+        f"Unable to locate runfile at rlocation {rlocation_path!r} "
         f"(cwd={os.getcwd()!r})"
     )
 
 
-def _run(cmd: list[str], cwd: str) -> int:
+def _run(cmd: list[str], cwd: str, extra_env: dict[str, str] | None = None) -> int:
     env = os.environ.copy()
-    env.setdefault("TERRAFORM_PYTHON", sys.executable)
+    if extra_env:
+        env.update(extra_env)
     result = subprocess.run(cmd, cwd=cwd, env=env, check=False)
     return result.returncode
 
@@ -63,20 +64,34 @@ def _workspace_infra_dir(infra_rel_dir: str) -> str:
     return os.path.abspath(infra_rel_dir)
 
 
+def _parse_tool_args(argv: list[str]) -> tuple[dict[str, str], list[str]]:
+    tools: dict[str, str] = {}
+    i = 0
+    while i < len(argv) and argv[i] == "--tool":
+        if i + 1 >= len(argv) or "=" not in argv[i + 1]:
+            raise ValueError("Expected --tool NAME=RLOCATION")
+        name, rloc = argv[i + 1].split("=", 1)
+        tools[name] = _find_runfile(rloc)
+        i += 2
+    return tools, argv[i:]
+
+
 def main() -> int:
-    if len(sys.argv) < 4:
+    tool_env, rest = _parse_tool_args(sys.argv[1:])
+
+    if len(rest) < 3:
         print(
-            "Usage: terraform_runner.py <mode> <tf_rlocation> <infra_dir> [args...]",
+            "Usage: terraform_runner.py [--tool NAME=RLOCATION ...] <mode> <tf_rlocation> <infra_dir> [args...]",
             file=sys.stderr,
         )
         return 2
 
-    mode = sys.argv[1]
-    tf_rlocation = sys.argv[2]
-    infra_rel_dir = sys.argv[3]
-    extra_args = sys.argv[4:]
+    mode = rest[0]
+    tf_rlocation = rest[1]
+    infra_rel_dir = rest[2]
+    extra_args = rest[3:]
 
-    tf_bin = _find_terraform_bin(tf_rlocation)
+    tf_bin = _find_runfile(tf_rlocation)
 
     if mode == "fmt_test":
         # Copy .tf files into a temp dir so the test runs hermetically without
@@ -90,18 +105,18 @@ def main() -> int:
             if copied == 0:
                 print("No Terraform files provided to fmt_test", file=sys.stderr)
                 return 1
-            return _run([tf_bin, "fmt", "-check", "-recursive", "-diff", tmpdir], cwd=tmpdir)
+            return _run([tf_bin, "fmt", "-check", "-recursive", "-diff", tmpdir], cwd=tmpdir, extra_env=tool_env)
 
     infra_dir = _workspace_infra_dir(infra_rel_dir)
 
     if mode == "fmt":
-        return _run([tf_bin, "fmt", "-recursive", *extra_args], cwd=infra_dir)
+        return _run([tf_bin, "fmt", "-recursive", *extra_args], cwd=infra_dir, extra_env=tool_env)
 
     if mode == "validate":
-        rc = _run([tf_bin, "init", "-backend=false", "-input=false"], cwd=infra_dir)
+        rc = _run([tf_bin, "init", "-backend=false", "-input=false"], cwd=infra_dir, extra_env=tool_env)
         if rc != 0:
             return rc
-        return _run([tf_bin, "validate", *extra_args], cwd=infra_dir)
+        return _run([tf_bin, "validate", *extra_args], cwd=infra_dir, extra_env=tool_env)
 
     if mode in ("plan", "apply"):
         init_args, cmd_args = _split_init_and_cmd_args(extra_args)
@@ -112,13 +127,13 @@ def main() -> int:
         if prefix and not any(a.startswith("-backend-config=prefix=") for a in init_args):
             init_args.append(f"-backend-config=prefix={prefix}")
 
-        rc = _run([tf_bin, "init", "-input=false", *init_args], cwd=infra_dir)
+        rc = _run([tf_bin, "init", "-input=false", *init_args], cwd=infra_dir, extra_env=tool_env)
         if rc != 0:
             return rc
-        return _run([tf_bin, mode, *cmd_args], cwd=infra_dir)
+        return _run([tf_bin, mode, *cmd_args], cwd=infra_dir, extra_env=tool_env)
 
     if mode == "raw":
-        return _run([tf_bin, *extra_args], cwd=infra_dir)
+        return _run([tf_bin, *extra_args], cwd=infra_dir, extra_env=tool_env)
 
     print(f"Unknown terraform_runner mode: {mode!r}", file=sys.stderr)
     return 2

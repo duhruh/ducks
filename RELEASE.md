@@ -9,7 +9,7 @@ This document is the single source of truth for cutting, verifying, and publishi
 - **Bazelisk** (reads `.bazelversion`, pinned to Bazel `8.9.0`)
 - **Windows C++ toolchain**: Visual Studio 2022 or Visual Studio 2026 with **Desktop development with C++** and Windows 10/11 SDK
 - **Git for Windows** (`bash.exe` for `aspect_rules_js`)
-- **Node.js 20+** (for `tools/bump-version.mjs`)
+- **Bazelisk** (fetches Node, Go, Python, and Terraform automatically)
 - **GitHub CLI (`gh`)** installed and authenticated with push/release access to `duhruh/ducks`
 
 ### Windows Bazel Environment Variables
@@ -33,7 +33,7 @@ $env:BAZEL_VC = "C:\Program Files\Microsoft Visual Studio\18\Community\VC"
 
 ## Custom Tooling in This Repository
 
-- **`node tools/bump-version.mjs <patch|minor|major|X.Y.Z>`**
+- **`bazel run //tools:bump_version -- <patch|minor|major|X.Y.Z>`**
   Atomically updates the Ducks version across:
   - `ui/package.json`
   - `MODULE.bazel`
@@ -91,7 +91,7 @@ If visible UI changes landed since the last release, refresh any affected screen
 
 1. Run the version bump helper:
    ```powershell
-   node tools/bump-version.mjs <patch|minor|major>
+   bazel run //tools:bump_version -- <patch|minor|major>
    ```
 2. Review status and diff to confirm `ui/package.json`, `MODULE.bazel`, and `audio/ducks/duck_juce.cc` all match `X.Y.Z`, then commit `chore(release): vX.Y.Z`:
    - **`jj`:**

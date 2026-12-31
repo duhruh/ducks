@@ -21,7 +21,7 @@ resource "terraform_data" "email_templates" {
 
   provisioner "local-exec" {
     interpreter = local.email_template_is_windows ? ["powershell", "-NoProfile", "-Command"] : ["/bin/sh", "-c"]
-    command     = local.email_template_is_windows ? "& $env:TERRAFORM_PYTHON '${local.email_template_script}'" : "\"$TERRAFORM_PYTHON\" \"${local.email_template_script}\""
+    command     = local.email_template_is_windows ? "& $env:DUCKS_APPLY_EMAIL_TEMPLATES_BIN" : "\"$DUCKS_APPLY_EMAIL_TEMPLATES_BIN\""
 
     environment = {
       GOOGLE_OAUTH_ACCESS_TOKEN = data.google_client_config.default.access_token
