@@ -43,6 +43,7 @@ UI_DEPS = [
 
 TEST_DEPS = UI_DEPS + [
     "//ui/src:test_srcs",
+    "//ui/electron:audio",
     "//ui/electron:logger",
     "//ui/electron:plugin_store",
     "//ui/electron:spawner",

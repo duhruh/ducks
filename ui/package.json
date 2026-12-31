@@ -112,6 +112,10 @@
       {
         "from": "electron/native/uiohook",
         "to": "native/uiohook"
+      },
+      {
+        "from": "public/sounds",
+        "to": "sounds"
       }
     ]
   }

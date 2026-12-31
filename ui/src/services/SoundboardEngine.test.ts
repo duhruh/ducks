@@ -436,4 +436,42 @@ describe("SoundboardEngine", () => {
       `audio:///?path=${encodeURIComponent("C:\\sounds\\kick.wav")}`
     );
   });
+
+  it("maps builtin:// sound paths for browser and Electron environments", () => {
+    const win = window as Window & { ducksApi?: unknown };
+    const original = win.ducksApi;
+    try {
+      delete win.ducksApi;
+      expect(toAudioUrl("builtin://sub-drop.wav")).toBe("./sounds/sub-drop.wav");
+
+      win.ducksApi = { platform: { getPlatform: () => "win32" } } as unknown as Window["ducksApi"];
+      expect(toAudioUrl("builtin://sub-drop.wav")).toBe(
+        `audio:///?path=${encodeURIComponent("builtin://sub-drop.wav")}`
+      );
+    } finally {
+      if (original === undefined) {
+        delete win.ducksApi;
+      } else {
+        win.ducksApi = original;
+      }
+    }
+  });
+
+  it("resolves valid built-in sound paths and rejects traversal attempts", async () => {
+    const { createRequire } = await import("node:module");
+    const req = createRequire(import.meta.url);
+    const { resolveBuiltinSoundPath } = req("../../electron/audio.js") as {
+      resolveBuiltinSoundPath: (raw: string) => string | null;
+    };
+
+    const resolved = resolveBuiltinSoundPath("builtin://sub-drop.wav");
+    expect(resolved).toBeTruthy();
+    expect(resolved!.replace(/\\/g, "/")).toMatch(/sounds\/sub-drop\.wav$/);
+
+    expect(resolveBuiltinSoundPath("builtin://../secret.wav")).toBeNull();
+    expect(resolveBuiltinSoundPath("builtin://sub/dir.wav")).toBeNull();
+    expect(resolveBuiltinSoundPath("builtin://sub\\dir.wav")).toBeNull();
+    expect(resolveBuiltinSoundPath("builtin://bad.exe")).toBeNull();
+    expect(resolveBuiltinSoundPath("builtin://does-not-exist.wav")).toBeNull();
+  });
 });

@@ -3,6 +3,7 @@ const protoLoader = require("@grpc/proto-loader");
 const fs = require("fs");
 const path = require("path");
 const { ipcMain, app } = require("electron");
+const { resolveBuiltinSoundPath } = require("./audio");
 const { logger } = require("./logger");
 
 function resolveProtoPath() {
@@ -106,9 +107,28 @@ exports.enableDucksProxy = () => {
       });
     }
 
+    let payload = request || {};
+    if (
+      rpc === "PlaySoundboardClip" &&
+      typeof payload.filePath === "string" &&
+      payload.filePath.startsWith("builtin://")
+    ) {
+      const resolvedPath = resolveBuiltinSoundPath(payload.filePath);
+      if (!resolvedPath) {
+        return Promise.resolve({
+          error: {
+            code: "NOT_FOUND",
+            message: `Built-in soundboard file not found: ${payload.filePath}`,
+          },
+          response: null,
+        });
+      }
+      payload = { ...payload, filePath: resolvedPath };
+    }
+
     return new Promise((resolve) => {
       try {
-        client[rpc](request || {}, (error, response) => {
+        client[rpc](payload, (error, response) => {
           if (error) {
             logger.debug("ducks.call error", { rpc, error: serializeError(error) });
             resolve({ error: serializeError(error), response: null });

@@ -8,7 +8,7 @@ js_library(
 
 js_library(
     name = "public",
-    srcs = glob(["*.png", "*.ico", "*.json", "*.txt"]),
+    srcs = glob(["*.png", "*.ico", "*.json", "*.txt", "sounds/*.wav"]),
     visibility = ["//visibility:public"],
     deps = [":electron_entry"],
 )
