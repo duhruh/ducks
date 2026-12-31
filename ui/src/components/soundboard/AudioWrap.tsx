@@ -72,9 +72,16 @@ const AudioWrap = ({
 
   const soundKey = generateSoundKey(sound.uuid);
   const fullName = sound.name || sound.path.split(/[\\/]/).pop() || sound.path;
-  const extMatch = fullName.match(/\.([a-zA-Z0-9]+)$/);
-  const ext = extMatch ? extMatch[1].toUpperCase() : "AUDIO";
-  const displayName = extMatch ? fullName.slice(0, -extMatch[0].length) : fullName;
+  const nameExtMatch = fullName.match(/\.([a-zA-Z0-9]+)$/);
+  const pathExtMatch = sound.path.match(/\.([a-zA-Z0-9]+)$/);
+  const ext = nameExtMatch
+    ? nameExtMatch[1].toUpperCase()
+    : pathExtMatch
+    ? pathExtMatch[1].toUpperCase()
+    : "AUDIO";
+  const displayName = nameExtMatch
+    ? fullName.slice(0, -nameExtMatch[0].length)
+    : fullName;
   const volumePercent = Math.round(localVolume * 100);
   const midiTarget: MidiTarget = {
     kind: "soundboard.play",

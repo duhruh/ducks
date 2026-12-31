@@ -16,11 +16,14 @@ import { addDucksLog, clearDucksLogs, setDeveloperMode } from "./settings";
 import {
   addSoundboardSound,
   deleteSoundboardSound,
+  restoreDefaultSounds,
+  seedDefaultSoundsIfNeeded,
   setKeyMap,
   setPlaybackDevice,
   setPlaybackDevices,
   setSoundVolume,
 } from "./soundboard";
+import { DEFAULT_SOUNDBOARD_SOUNDS } from "../data/defaultSounds";
 import { generateSoundKey } from "../components/soundboard/utils";
 import configureServices from "../services/configureServices";
 
@@ -185,11 +188,57 @@ describe("Redux Toolkit reducers", () => {
     store.dispatch(setDeveloperMode(false));
     expect(store.getState().settings.ducks.developerMode).toBe(false);
 
+    const initialSoundCount = store.getState().soundboard.sounds.length;
+    expect(initialSoundCount).toBe(DEFAULT_SOUNDBOARD_SOUNDS.length);
+    expect(store.getState().soundboard.sounds.map((s) => s.name)).toEqual([
+      "Sub Drop",
+      "Quack Alert",
+      "Rimshot",
+      "Stab Hit",
+      "Swoosh",
+      "Ping",
+    ]);
+
     store.dispatch(addSoundboardSound({ uuid: "s1", path: "a.wav", volume: 0.5 }));
+    const added = store.getState().soundboard.sounds.find((s) => s.uuid === "s1");
+    expect(added).toBeDefined();
     store.dispatch(setSoundVolume({ uuid: "s1", volume: 0.9 }));
-    expect(store.getState().soundboard.sounds[0].volume).toBe(0.9);
+    expect(
+      store.getState().soundboard.sounds.find((s) => s.uuid === "s1")?.volume
+    ).toBe(0.9);
     store.dispatch(deleteSoundboardSound("s1"));
-    expect(store.getState().soundboard.sounds).toHaveLength(0);
+    expect(store.getState().soundboard.sounds).toHaveLength(initialSoundCount);
+  });
+
+  it("seeds default sounds once for legacy persisted state and restores missing defaults without duplicates", () => {
+    const legacyStore = configureStore({
+      reducer: rootReducer,
+      preloadedState: {
+        soundboard: {
+          sounds: [{ uuid: "user-1", name: "My Clip", path: "C:/clips/my.wav", volume: 0.6 }],
+          keyMap: {},
+          playbackDevice: "default",
+          devices: [],
+        },
+      },
+    });
+
+    legacyStore.dispatch(seedDefaultSoundsIfNeeded());
+    expect(legacyStore.getState().soundboard.defaultsSeeded).toBe(true);
+    expect(legacyStore.getState().soundboard.sounds).toHaveLength(1 + DEFAULT_SOUNDBOARD_SOUNDS.length);
+    expect(legacyStore.getState().soundboard.sounds[0].uuid).toBe("user-1");
+
+    // Deleting a default after seeding should stick on subsequent seed checks
+    legacyStore.dispatch(deleteSoundboardSound("default-sound-ping"));
+    expect(legacyStore.getState().soundboard.sounds.some((s) => s.uuid === "default-sound-ping")).toBe(false);
+    legacyStore.dispatch(seedDefaultSoundsIfNeeded());
+    expect(legacyStore.getState().soundboard.sounds.some((s) => s.uuid === "default-sound-ping")).toBe(false);
+
+    // Explicit restore adds only the missing default(s) without duplicating or removing user clips
+    legacyStore.dispatch(restoreDefaultSounds());
+    expect(legacyStore.getState().soundboard.sounds.some((s) => s.uuid === "default-sound-ping")).toBe(true);
+    expect(legacyStore.getState().soundboard.sounds.filter((s) => s.uuid === "default-sound-ping")).toHaveLength(1);
+    expect(legacyStore.getState().soundboard.sounds).toHaveLength(1 + DEFAULT_SOUNDBOARD_SOUNDS.length);
   });
 
   it("clears demo soundboard clips and keybindings while preserving real local clips on logout and continueOffline", () => {

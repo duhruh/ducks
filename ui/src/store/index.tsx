@@ -2,6 +2,7 @@ import { configureStore as reduxConfigureStore } from "@reduxjs/toolkit";
 import { persistReducer, persistStore } from "redux-persist";
 import storage from "redux-persist/lib/storage";
 import rootReducer from "../reducers";
+import { seedDefaultSoundsIfNeeded } from "../reducers/soundboard";
 import configureServices, { type Services } from "../services/configureServices";
 
 const persistConfig = {
@@ -57,6 +58,7 @@ export function createAppStore(
   });
 
   const persistor = persistStore(store, null, () => {
+    store.dispatch(seedDefaultSoundsIfNeeded());
     syncServicesFromState(customServices, store.getState());
   });
 

@@ -42,11 +42,13 @@ import {
   SOUND_STOP_ALL,
 } from "../components/soundboard/utils";
 import { generateId } from "../core/utils";
+import { DEFAULT_SOUNDBOARD_SOUNDS } from "../data/defaultSounds";
 import { removeMidiMappingsForSound } from "../reducers/midi";
 import {
   addSoundboardSound,
   deleteSoundboardSound,
   registerSoundKeybinding,
+  restoreDefaultSounds,
   setPlaybackDevice,
   setPlaybackDevices,
   setSoundVolume,
@@ -288,6 +290,17 @@ const Soundboard = () => {
       return name.toLowerCase().includes(query) || s.path.toLowerCase().includes(query);
     });
   }, [soundboard.sounds, searchQuery]);
+
+  const hasMissingDefaults = useMemo(
+    () =>
+      DEFAULT_SOUNDBOARD_SOUNDS.some(
+        (def) =>
+          !soundboard.sounds.some(
+            (s) => s.uuid === def.uuid || s.path === def.path
+          )
+      ),
+    [soundboard.sounds]
+  );
 
   const stopBinding = soundboard.keyMap[SOUND_STOP_ALL] ?? EMPTY_STOP_BINDING;
   const selectedDeviceValue = soundboard.devices.some(
@@ -532,6 +545,29 @@ const Soundboard = () => {
         />
 
         <Box sx={{ display: "flex", alignItems: "center", gap: 1.25, ml: "auto", flexWrap: "wrap" }}>
+          {hasMissingDefaults && (
+            <Button
+              onClick={() => dispatch(restoreDefaultSounds())}
+              variant="outlined"
+              data-testid="restore-default-sounds-button"
+              sx={{
+                color: "#b6cbe6",
+                borderColor: "rgba(147, 197, 253, 0.3)",
+                fontWeight: 600,
+                textTransform: "none",
+                borderRadius: "8px",
+                height: 36,
+                px: 1.75,
+                "&:hover": {
+                  color: "#ffd43b",
+                  borderColor: alpha("#ffd43b", 0.55),
+                  bgcolor: alpha("#ffd43b", 0.08),
+                },
+              }}
+            >
+              Restore Defaults
+            </Button>
+          )}
           <Button
             onClick={() => fileInputRef.current?.click()}
             variant="contained"

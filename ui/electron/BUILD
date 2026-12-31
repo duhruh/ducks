@@ -99,6 +99,7 @@ js_library(
     visibility = ["//visibility:public"],
     deps = [
         ":logger",
+        "//ui:node_modules/electron",
     ],
 )
 
@@ -107,6 +108,7 @@ js_library(
     srcs = ["ducks.js"],
     visibility = ["//visibility:public"],
     deps = [
+        ":audio",
         ":audio_proto",
         ":logger",
         "//ui:node_modules/@grpc/grpc-js",
