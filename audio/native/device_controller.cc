@@ -1221,13 +1221,23 @@ namespace ducks::native
         return devices;
     }
 
+    std::size_t AudioDeviceController::openMidiDeviceCount() const
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return midiState_ != nullptr ? midiState_->ports.size() : 0u;
+    }
+
     void AudioDeviceController::setupDefaultMidiDevices()
     {
+        // Do not auto-open WinMM MIDI inputs at startup: on Windows, WinMM MIDI
+        // input handles are exclusive per process, so opening a hardware device
+        // here (e.g. Korg nanoKONTROL) steals it from Electron's Web MIDI API.
+        // MIDI inputs are opened on demand via addMidiDevice() / toggleMidiDevice()
+        // when the user explicitly enables one in Settings for VSTi routing.
         const auto available = listMidiDevices();
-        if (!available.empty())
-        {
-            addMidiDevice(available.front().identifier);
-        }
+        spdlog::debug(
+            "AudioDeviceController: discovered {} MIDI input device(s); leaving closed until explicitly enabled",
+            available.size());
     }
 
     void AudioDeviceController::addMidiDevice(std::string_view deviceId)

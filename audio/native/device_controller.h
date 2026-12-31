@@ -73,6 +73,7 @@ namespace ducks::native
         void setupDefaultMidiDevices();
         void addMidiDevice(std::string_view deviceId);
         void toggleMidiDevice(std::string_view deviceId, bool enabled);
+        [[nodiscard]] std::size_t openMidiDeviceCount() const;
         [[nodiscard]] static std::vector<MidiDeviceInfo> listMidiDevices();
 
         void shutdown();

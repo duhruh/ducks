@@ -1,9 +1,21 @@
-import { describe, expect, it } from "vitest";
-import {
+import { configureStore } from "@reduxjs/toolkit";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { Provider } from "react-redux";
+import { describe, expect, it, vi } from "vitest";
+import rootReducer from "../reducers";
+import { setDeveloperMode } from "../reducers/settings";
+import type AudioService from "../services/AudioService";
+import SpectrumAnalyzer, {
   levelToDbString,
   resampleToLogBands,
   SPECTRUM_MIN_DB,
 } from "./SpectrumAnalyzer";
+
+const mockAudio = {
+  registerStreamCallbacks: vi.fn(),
+  SpectrumAnalyser: vi.fn(),
+  SpectrumAnalyserStop: vi.fn(),
+} as unknown as AudioService;
 
 describe("SpectrumAnalyzer helpers", () => {
   it("formats normalized levels linearly against the dB floor", () => {
@@ -46,5 +58,45 @@ describe("SpectrumAnalyzer helpers", () => {
     raw[0] = 1.0;
     const bands = resampleToLogBands(raw, 32, 48000);
     expect(Math.max(...bands)).toBe(0);
+  });
+});
+
+describe("SpectrumAnalyzer developerMode gating", () => {
+  it("renders safely without a Redux Provider and hides Demo Signal by default", () => {
+    render(<SpectrumAnalyzer audio={mockAudio} isRunning={false} />);
+    expect(screen.getByTestId("spectrum")).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("spectrum-demo-signal-toggle")
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows Demo Signal only when developerMode is true and disables demo when turned off", () => {
+    const store = configureStore({ reducer: rootReducer });
+    render(
+      <Provider store={store}>
+        <SpectrumAnalyzer audio={mockAudio} isRunning={false} />
+      </Provider>
+    );
+
+    expect(
+      screen.queryByTestId("spectrum-demo-signal-toggle")
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("IDLE")).toBeInTheDocument();
+
+    act(() => {
+      store.dispatch(setDeveloperMode(true));
+    });
+    const demoToggle = screen.getByTestId("spectrum-demo-signal-toggle");
+    expect(demoToggle).toBeInTheDocument();
+    fireEvent.click(demoToggle);
+    expect(screen.getByText("DEMO")).toBeInTheDocument();
+
+    act(() => {
+      store.dispatch(setDeveloperMode(false));
+    });
+    expect(
+      screen.queryByTestId("spectrum-demo-signal-toggle")
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("IDLE")).toBeInTheDocument();
   });
 });

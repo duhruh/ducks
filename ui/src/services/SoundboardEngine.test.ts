@@ -266,6 +266,115 @@ describe("SoundboardEngine", () => {
     expect(engine.getSnapshot().playingIds.size).toBe(0);
   });
 
+  it("supports custom onPlay, onStopAll, and shouldIgnore callbacks in attachKeyListener", () => {
+    const s1 = sampleSound("clip-native");
+    const keyMap: Record<string, KeyBinding> = {
+      [generateSoundKey("clip-native")]: {
+        name: generateSoundKey("clip-native"),
+        sequence: "q",
+        events: [
+          {
+            key: "q",
+            code: "KeyQ",
+            altKey: false,
+            charCode: 0,
+            ctrlKey: false,
+            keyCode: 81,
+            metaKey: false,
+            shiftKey: false,
+            which: 81,
+          },
+        ],
+      },
+      [SOUND_STOP_ALL]: {
+        name: SOUND_STOP_ALL,
+        sequence: "s",
+        events: [
+          {
+            key: "s",
+            code: "KeyS",
+            altKey: false,
+            charCode: 0,
+            ctrlKey: false,
+            keyCode: 83,
+            metaKey: false,
+            shiftKey: false,
+            which: 83,
+          },
+        ],
+      },
+    };
+
+    const onPlay = vi.fn();
+    const onStopAll = vi.fn();
+    let ignore = true;
+
+    const detach = engine.attachKeyListener(
+      () => keyMap,
+      () => [s1],
+      {
+        onPlay,
+        onStopAll,
+        shouldIgnore: () => ignore,
+      }
+    );
+
+    // Ignored while learning controls
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "q", code: "KeyQ", bubbles: true })
+    );
+    expect(onPlay).not.toHaveBeenCalled();
+
+    ignore = false;
+
+    // Range sliders (e.g., Mixer faders) should NOT block soundboard hotkeys
+    const slider = document.createElement("input");
+    slider.type = "range";
+    document.body.appendChild(slider);
+    slider.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "q", code: "KeyQ", bubbles: true })
+    );
+    slider.remove();
+
+    expect(onPlay).toHaveBeenCalledTimes(1);
+    expect(onPlay).toHaveBeenCalledWith(s1);
+    expect(mockFactory.created).toHaveLength(0);
+
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "s", code: "KeyS", bubbles: true })
+    );
+    expect(onStopAll).toHaveBeenCalledTimes(1);
+
+    detach();
+  });
+
+  it("tracks and clears native playback state via markNativePlaying and clearNativePlaying", () => {
+    vi.useFakeTimers();
+    try {
+      engine.markNativePlaying("native-1", 500);
+      expect(engine.getSnapshot().playingIds.has("native-1")).toBe(true);
+      expect(engine.getSnapshot().progressById.get("native-1")).toBe(1);
+
+      vi.advanceTimersByTime(500);
+      expect(engine.getSnapshot().playingIds.has("native-1")).toBe(false);
+      expect(engine.getSnapshot().progressById.has("native-1")).toBe(false);
+
+      engine.markNativePlaying("native-a", 5000);
+      engine.markNativePlaying("native-b", 5000);
+      expect(engine.getSnapshot().playingIds.has("native-a")).toBe(true);
+      expect(engine.getSnapshot().playingIds.has("native-b")).toBe(true);
+
+      engine.clearNativePlaying("native-a");
+      expect(engine.getSnapshot().playingIds.has("native-a")).toBe(false);
+      expect(engine.getSnapshot().playingIds.has("native-b")).toBe(true);
+
+      engine.clearNativePlaying();
+      expect(engine.getSnapshot().playingIds.has("native-b")).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("passes blob URLs through toAudioUrl and wraps local paths in audio://", () => {
     expect(toAudioUrl("blob:http://localhost:5173/abc-123")).toBe(
       "blob:http://localhost:5173/abc-123"

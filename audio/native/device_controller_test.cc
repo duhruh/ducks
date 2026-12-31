@@ -101,6 +101,19 @@ namespace ducks::native
         }
     }
 
+    TEST(DeviceControllerTest, SetupDefaultMidiDevicesDoesNotAutoOpenPorts)
+    {
+        AudioDeviceController controller;
+        ASSERT_TRUE(controller.isInitialised());
+
+        EXPECT_EQ(controller.openMidiDeviceCount(), 0u);
+        controller.setupDefaultMidiDevices();
+        EXPECT_EQ(controller.openMidiDeviceCount(), 0u);
+
+        controller.shutdown();
+        EXPECT_FALSE(controller.isInitialised());
+    }
+
     TEST(DeviceControllerTest, SuspendResumeAndRefreshLifecycle)
     {
         AudioDeviceController controller;

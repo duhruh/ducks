@@ -447,7 +447,9 @@ const DuckSettings = ({
           </Box>
         </Box>
 
-        {defaults?.engines?.juce && defaults?.engines?.native && (
+        {Boolean(settings.ducks.developerMode) &&
+          defaults?.engines?.juce &&
+          defaults?.engines?.native && (
           <Box
             data-testid="engine-variant-switcher"
             sx={{

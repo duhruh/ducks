@@ -391,6 +391,69 @@ namespace ducks::native
         std::filesystem::remove(wavPath, ec);
     }
 
+    TEST(MixerEngineTest, SoundboardFileUrlNormalizationRendersThroughStrip)
+    {
+        const auto tmpDir = std::filesystem::temp_directory_path();
+        const auto wavPath = tmpDir / "ducks soundboard url test.wav";
+
+        constexpr int N = MixerEngine::kMixerBlockSize;
+        std::vector<float> srcL(static_cast<std::size_t>(N), 0.5f);
+        std::vector<float> srcR(static_cast<std::size_t>(N), -0.25f);
+        ASSERT_TRUE(writeStereoPcm16Wav(wavPath, 48000, srcL, srcR));
+
+        // Build a file:/// URL with %20 percent-encoding for spaces.
+        const std::string genericPath = wavPath.generic_string();
+        std::string encodedPath;
+        encodedPath.reserve(genericPath.size() + 16);
+        for (const char ch : genericPath)
+        {
+            if (ch == ' ')
+            {
+                encodedPath += "%20";
+            }
+            else
+            {
+                encodedPath.push_back(ch);
+            }
+        }
+        const std::string fileUrl =
+            (!encodedPath.empty() && encodedPath[0] == '/')
+                ? ("file://" + encodedPath)
+                : ("file:///" + encodedPath);
+
+        MixerEngine engine;
+        engine.setOpenEndpoints(false);
+
+        audio::proto::v1::audio::MixerState state;
+        state.set_enabled(true);
+        state.add_buses()->set_id("A1");
+
+        auto *sb = state.add_strips();
+        sb->set_id("soundboard");
+        sb->set_name("Soundboard");
+        sb->set_sourcekind(audio::proto::v1::audio::MIXER_SOURCE_SOUNDBOARD);
+        sb->add_routes("A1");
+
+        ASSERT_TRUE(engine.applyState(state));
+
+        std::string err;
+        ASSERT_TRUE(engine.playSoundboardClip("url-clip", fileUrl, 0.8f, &err)) << err;
+        EXPECT_TRUE(engine.soundboardPlayer().hasActiveClips());
+
+        engine.renderBlock(N);
+
+        std::vector<float> outL(static_cast<std::size_t>(N), 0.0f);
+        std::vector<float> outR(static_cast<std::size_t>(N), 0.0f);
+        EXPECT_EQ(engine.popTestBusOutput("A1", outL.data(), outR.data(), N), N);
+
+        EXPECT_NEAR(outL[16], 0.4f, 1e-3f);
+        EXPECT_NEAR(outR[16], -0.2f, 1e-3f);
+        EXPECT_FALSE(engine.soundboardPlayer().hasActiveClips());
+
+        std::error_code ec;
+        std::filesystem::remove(wavPath, ec);
+    }
+
     TEST(MixerEngineTest, SpectrumCallbackTapsPreferredBus)
     {
         MixerEngine engine;

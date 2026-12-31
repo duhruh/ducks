@@ -1,6 +1,6 @@
 import MusicNoteIcon from "@mui/icons-material/MusicNote";
 import { Box, Typography } from "@mui/material";
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { soundboardEngine, type SoundboardEngine } from "../../services/SoundboardEngine";
 import type { KeyBinding, SoundItem } from "../../types/models";
 import AudioWrap from "./AudioWrap";
@@ -44,16 +44,6 @@ const SoundList = ({
   engine = soundboardEngine,
 }: SoundListProps) => {
   const snapshot = useSyncExternalStore(engine.subscribe, engine.getSnapshot);
-  const keyMapRef = useRef(currentKeyMap);
-  const soundsRef = useRef(allSounds ?? sounds);
-
-  useEffect(() => {
-    keyMapRef.current = currentKeyMap;
-  }, [currentKeyMap]);
-
-  useEffect(() => {
-    soundsRef.current = allSounds ?? sounds;
-  }, [allSounds, sounds]);
 
   useEffect(() => {
     engine.syncSounds(allSounds ?? sounds);
@@ -66,13 +56,6 @@ const SoundList = ({
   useEffect(() => {
     onGetStopAll(onNativeStopAll ?? engine.stopAll);
   }, [engine, onGetStopAll, onNativeStopAll]);
-
-  useEffect(() => {
-    return engine.attachKeyListener(
-      () => keyMapRef.current,
-      () => soundsRef.current
-    );
-  }, [engine]);
 
   if (sounds.length === 0) {
     return (
@@ -112,6 +95,8 @@ const SoundList = ({
       sx={{
         height: "100%",
         overflowY: "auto",
+        pt: 1,
+        px: 0.25,
         pb: 3,
         pr: 0.5,
         "&::-webkit-scrollbar": { width: 7 },

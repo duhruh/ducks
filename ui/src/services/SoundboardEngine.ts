@@ -15,6 +15,12 @@ export interface SoundboardSnapshot {
   progressById: ReadonlyMap<string, number>;
 }
 
+export interface AttachKeyListenerOptions {
+  onPlay?: (sound: SoundItem) => void;
+  onStopAll?: () => void;
+  shouldIgnore?: (event: KeyboardEvent) => boolean;
+}
+
 export type AudioFactory = (src: string) => AudioWithSinkId;
 
 const clampVolume = (value: number): number => {
@@ -24,15 +30,33 @@ const clampVolume = (value: number): number => {
   return Math.max(0, Math.min(1, value));
 };
 
+const NON_TEXT_INPUT_TYPES = new Set([
+  "range",
+  "checkbox",
+  "radio",
+  "button",
+  "submit",
+  "reset",
+  "file",
+  "color",
+]);
+
 const isEditableTarget = (target: EventTarget | null): boolean => {
   if (!(target instanceof HTMLElement)) {
     return false;
   }
-  const tag = target.tagName;
-  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") {
+  if (target.isContentEditable) {
     return true;
   }
-  return target.isContentEditable;
+  const tag = target.tagName;
+  if (tag === "TEXTAREA" || tag === "SELECT") {
+    return true;
+  }
+  if (tag === "INPUT") {
+    const inputType = (target as HTMLInputElement).type?.toLowerCase() ?? "";
+    return !NON_TEXT_INPUT_TYPES.has(inputType);
+  }
+  return false;
 };
 
 const defaultAudioFactory: AudioFactory = (src: string) => {
@@ -85,6 +109,7 @@ export class SoundboardEngine {
   private audioSrcById = new Map<string, string>();
   private audioCleanups = new Map<string, () => void>();
   private demoPlaybacks = new Map<string, ActiveDemoPlayback>();
+  private nativePlayingTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private audioCtx: AudioContext | null = null;
   private playingIds = new Set<string>();
   private progressById = new Map<string, number>();
@@ -401,8 +426,19 @@ export class SoundboardEngine {
     });
   }
 
+  private clearNativeTimer(uuid: string): boolean {
+    const timer = this.nativePlayingTimers.get(uuid);
+    if (!timer) {
+      return false;
+    }
+    clearTimeout(timer);
+    this.nativePlayingTimers.delete(uuid);
+    return true;
+  }
+
   private disposeAudio(uuid: string): boolean {
     const demoChanged = this.stopDemoPlayback(uuid);
+    const nativeChanged = this.clearNativeTimer(uuid);
     const cleanup = this.audioCleanups.get(uuid);
     if (cleanup) {
       cleanup();
@@ -417,7 +453,7 @@ export class SoundboardEngine {
     this.audioSrcById.delete(uuid);
     const removedPlaying = this.playingIds.delete(uuid);
     const removedProgress = this.progressById.delete(uuid);
-    return demoChanged || removedPlaying || removedProgress;
+    return demoChanged || nativeChanged || removedPlaying || removedProgress;
   }
 
   private ensureAudio(sound: SoundItem): AudioWithSinkId {
@@ -577,6 +613,7 @@ export class SoundboardEngine {
 
   stop = (uuid: string): void => {
     const demoChanged = this.stopDemoPlayback(uuid);
+    const nativeChanged = this.clearNativeTimer(uuid);
     const el = this.audioElements.get(uuid);
     if (el) {
       el.pause();
@@ -584,7 +621,7 @@ export class SoundboardEngine {
     }
     const hadPlaying = this.playingIds.delete(uuid);
     const hadProgress = this.progressById.delete(uuid);
-    if (demoChanged || hadPlaying || hadProgress) {
+    if (demoChanged || nativeChanged || hadPlaying || hadProgress) {
       this.emit();
     }
   };
@@ -596,13 +633,81 @@ export class SoundboardEngine {
         demoChanged = true;
       }
     }
+    let nativeChanged = false;
+    for (const uuid of Array.from(this.nativePlayingTimers.keys())) {
+      if (this.clearNativeTimer(uuid)) {
+        nativeChanged = true;
+      }
+    }
     this.audioElements.forEach((el) => {
       el.pause();
       el.currentTime = 0;
     });
-    if (demoChanged || this.playingIds.size > 0 || this.progressById.size > 0) {
+    if (
+      demoChanged ||
+      nativeChanged ||
+      this.playingIds.size > 0 ||
+      this.progressById.size > 0
+    ) {
       this.playingIds.clear();
       this.progressById.clear();
+      this.emit();
+    }
+  };
+
+  markNativePlaying = (uuid: string, durationMs?: number): void => {
+    this.clearNativeTimer(uuid);
+
+    let resolvedDurationMs = durationMs;
+    if (resolvedDurationMs === undefined) {
+      const el = this.audioElements.get(uuid);
+      if (el && el.duration && Number.isFinite(el.duration) && el.duration > 0) {
+        resolvedDurationMs = Math.max(
+          350,
+          Math.min(30000, Math.round(el.duration * 1000))
+        );
+      } else {
+        resolvedDurationMs = 2500;
+      }
+    }
+
+    this.playingIds.add(uuid);
+    this.progressById.set(uuid, 1);
+    this.emit();
+
+    const timer = setTimeout(() => {
+      this.nativePlayingTimers.delete(uuid);
+      const hadPlaying = this.playingIds.delete(uuid);
+      const hadProgress = this.progressById.delete(uuid);
+      if (hadPlaying || hadProgress) {
+        this.emit();
+      }
+    }, Math.max(100, resolvedDurationMs));
+    this.nativePlayingTimers.set(uuid, timer);
+  };
+
+  clearNativePlaying = (uuid?: string): void => {
+    if (uuid !== undefined) {
+      const hadTimer = this.clearNativeTimer(uuid);
+      const hadPlaying = this.playingIds.delete(uuid);
+      const hadProgress = this.progressById.delete(uuid);
+      if (hadTimer || hadPlaying || hadProgress) {
+        this.emit();
+      }
+      return;
+    }
+
+    let changed = false;
+    for (const activeUuid of Array.from(this.nativePlayingTimers.keys())) {
+      this.clearNativeTimer(activeUuid);
+      if (this.playingIds.delete(activeUuid)) {
+        changed = true;
+      }
+      if (this.progressById.delete(activeUuid)) {
+        changed = true;
+      }
+    }
+    if (changed) {
       this.emit();
     }
   };
@@ -631,15 +736,28 @@ export class SoundboardEngine {
 
   attachKeyListener = (
     getKeyMap: () => Record<string, KeyBinding>,
-    getSounds: () => SoundItem[]
+    getSounds: () => SoundItem[],
+    options?: AttachKeyListenerOptions
   ): (() => void) => {
     if (this.keyListenerCleanup) {
       this.keyListenerCleanup();
       this.keyListenerCleanup = null;
     }
 
+    const handlePlay = options?.onPlay ?? this.play;
+    const handleStopAll = options?.onStopAll ?? this.stopAll;
+
     const handler = (event: KeyboardEvent) => {
-      if (event.repeat || isEditableTarget(event.target)) {
+      if (event.repeat || options?.shouldIgnore?.(event)) {
+        return;
+      }
+      const hasModifierOrFunctionOrMedia =
+        event.ctrlKey ||
+        event.altKey ||
+        event.metaKey ||
+        /^F\d+$/.test(event.code) ||
+        /^(Media|AudioVolume)/.test(event.code);
+      if (isEditableTarget(event.target) && !hasModifierOrFunctionOrMedia) {
         return;
       }
 
@@ -647,7 +765,7 @@ export class SoundboardEngine {
       const stopBinding = keyMap[SOUND_STOP_ALL];
       if (stopBinding && matchesKeyBinding(stopBinding, event)) {
         event.preventDefault();
-        this.stopAll();
+        handleStopAll();
         return;
       }
 
@@ -656,7 +774,7 @@ export class SoundboardEngine {
         const binding = keyMap[generateSoundKey(sound.uuid)];
         if (binding && matchesKeyBinding(binding, event)) {
           event.preventDefault();
-          this.play(sound);
+          handlePlay(sound);
           return;
         }
       }
@@ -677,6 +795,9 @@ export class SoundboardEngine {
     if (this.keyListenerCleanup) {
       this.keyListenerCleanup();
       this.keyListenerCleanup = null;
+    }
+    for (const uuid of Array.from(this.nativePlayingTimers.keys())) {
+      this.clearNativeTimer(uuid);
     }
     for (const uuid of Array.from(this.demoPlaybacks.keys())) {
       this.stopDemoPlayback(uuid);
