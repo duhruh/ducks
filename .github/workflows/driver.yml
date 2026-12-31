@@ -52,6 +52,7 @@ jobs:
           startup --output_base=$BAZEL_ROOT/o
           common --repository_cache=$BAZEL_ROOT/rc
           common --disk_cache=$BAZEL_ROOT/dc
+          build --remote_download_outputs=all
           EOF
           echo "BAZEL_ROOT=$BAZEL_ROOT" >> "$GITHUB_ENV"
 
