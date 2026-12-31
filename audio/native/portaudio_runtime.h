@@ -140,6 +140,34 @@ namespace ducks::native
             }
         }
 
+        // Cycles Pa_Terminate() + Pa_Initialize() when this lease is the sole active
+        // holder so PortAudio re-probes newly available WASAPI / ASIO drivers (e.g.
+        // after another app releases an exclusive ASIO lock). Returns false if other
+        // leases exist or re-initialization fails.
+        bool reinitializeIfSoleHolder()
+        {
+            if (!acquired_)
+            {
+                return acquire();
+            }
+            auto &st = detail::portAudioState();
+            std::lock_guard<std::mutex> lock(st.mutex);
+            if (st.refCount != 1)
+            {
+                return false;
+            }
+            Pa_Terminate();
+            const PaError err = Pa_Initialize();
+            lastError_ = err;
+            if (err != paNoError)
+            {
+                st.refCount = 0;
+                acquired_ = false;
+                return false;
+            }
+            return true;
+        }
+
         [[nodiscard]] bool isInitialized() const noexcept { return acquired_; }
         [[nodiscard]] explicit operator bool() const noexcept { return acquired_; }
         [[nodiscard]] PaError lastError() const noexcept { return lastError_; }
@@ -232,6 +260,12 @@ namespace ducks::native
             };
         }
         return std::nullopt;
+    }
+
+    [[nodiscard]] inline bool isAsioDeviceType(std::string_view typeName)
+    {
+        const auto resolved = resolveDeviceType(typeName);
+        return resolved.has_value() && resolved->hostApiType == paASIO;
     }
 
     [[nodiscard]] inline PaHostApiIndex findHostApiIndex(PaHostApiTypeId typeId)

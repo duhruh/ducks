@@ -68,7 +68,7 @@ function resolveDefaultEnginePaths() {
   const nativeExe =
     envNativeExe || nativeCandidates.find((p) => fs.existsSync(p)) || "";
 
-  const exe = envExe || juceExe || nativeExe || "";
+  const exe = envExe || nativeExe || juceExe || "";
 
   const configCandidates = [
     path.resolve(__dirname, "../../audio/ducks.toml"),
@@ -83,7 +83,7 @@ function resolveDefaultEnginePaths() {
     engines: {
       juce: juceExe || undefined,
       native: nativeExe || undefined,
-      activeDefault: juceExe ? "juce" : nativeExe ? "native" : "juce",
+      activeDefault: nativeExe ? "native" : juceExe ? "juce" : "native",
     },
   };
 }

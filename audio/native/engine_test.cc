@@ -119,7 +119,10 @@ namespace ducks::native
             EXPECT_EQ(current.id(), "voice");
 
             engine.StopGraph();
-            EXPECT_EQ(engine.getSlicer(), nullptr);
+            // Persistent shared slicer remains valid across Patchbay <-> Mixer transitions.
+            EXPECT_NE(engine.getSlicer(), nullptr);
+            ProtoGraph afterStop;
+            EXPECT_FALSE(engine.GetCurrentGraph(&afterStop));
         }
 
         TEST(NativeEngineTest, MixerStateRoundTripWithoutHardware)
@@ -148,6 +151,104 @@ namespace ducks::native
 
             // Spectrum slicer falls back to mixerSlicer when mixer is enabled.
             EXPECT_NE(engine.getSlicer(), nullptr);
+
+            state.set_enabled(false);
+            ASSERT_TRUE(engine.SetMixerState(state, &err)) << err;
+        }
+
+        TEST(NativeEngineTest, LiveConnectionEditsRebuildMixerGraphImmediately)
+        {
+            NativeEngine engine;
+            engine.setOpenMixerEndpoints(false);
+
+            ProtoGraph g;
+            g.set_id("live-fx");
+            auto *in = g.add_nodes();
+            in->set_id("audio-input");
+            in->set_type(ProtoGraph::Node::InputAudio);
+
+            auto *eq = g.add_nodes();
+            eq->set_id("eq");
+            eq->set_type(ProtoGraph::Node::Plugin);
+            eq->mutable_instance()->set_name("Ducks EQ");
+
+            auto *out = g.add_nodes();
+            out->set_id("audio-output");
+            out->set_type(ProtoGraph::Node::OutputAudio);
+
+            auto addConn = [&](const char *fromId, int fromCh, const char *toId, int toCh) {
+                auto *c = g.add_connections();
+                c->mutable_from()->set_nodeid(fromId);
+                c->mutable_from()->set_channel(fromCh);
+                c->mutable_to()->set_nodeid(toId);
+                c->mutable_to()->set_channel(toCh);
+                return *c;
+            };
+            addConn("audio-input", 0, "eq", 0);
+            addConn("audio-input", 1, "eq", 1);
+            const auto outL = addConn("eq", 0, "audio-output", 0);
+            const auto outR = addConn("eq", 1, "audio-output", 1);
+
+            ASSERT_TRUE(engine.CreateGraph(g));
+
+            audio::proto::v1::audio::MixerState state;
+            state.set_enabled(true);
+            auto *strip = state.add_strips();
+            strip->set_id("s1");
+            strip->set_name("Mic 1");
+            strip->set_sourcekind(audio::proto::v1::audio::MIXER_SOURCE_SOUNDBOARD);
+            strip->set_graphid("live-fx");
+            strip->add_routes("b1");
+
+            auto *bus = state.add_buses();
+            bus->set_id("b1");
+            bus->set_name("A1");
+
+            std::string err;
+            ASSERT_TRUE(engine.SetMixerState(state, &err)) << err;
+
+            // Parameter tweak is persisted into graphMap_ so subsequent cable edits keep it.
+            engine.setNodeParam("live-fx.eq", "High Gain", 4.5f);
+
+            // Disconnect L output immediately updates graphMap_ (3 connections remain).
+            ASSERT_TRUE(engine.DeleteConnection("live-fx", outL, &err)) << err;
+            EXPECT_EQ(engine.ListGraphs().at("live-fx").connections_size(), 3);
+
+            // Disconnect R output immediately updates graphMap_ (2 connections remain).
+            ASSERT_TRUE(engine.DeleteConnection("live-fx", outR, &err)) << err;
+            EXPECT_EQ(engine.ListGraphs().at("live-fx").connections_size(), 2);
+
+            // Reconnect R output three times (simulating duplicate UI events) — must deduplicate to 1 copy.
+            ASSERT_TRUE(engine.AddConnection("live-fx", outR, &err)) << err;
+            ASSERT_TRUE(engine.AddConnection("live-fx", outR, &err)) << err;
+            ASSERT_TRUE(engine.AddConnection("live-fx", outR, &err)) << err;
+            const auto updated = engine.ListGraphs().at("live-fx");
+            EXPECT_EQ(updated.connections_size(), 3);
+
+            // A single DeleteConnection removes R cleanly with no ghost duplicates left behind.
+            ASSERT_TRUE(engine.DeleteConnection("live-fx", outR, &err)) << err;
+            EXPECT_EQ(engine.ListGraphs().at("live-fx").connections_size(), 2);
+
+            // Reconnect R once more for parameter preservation verification below.
+            ASSERT_TRUE(engine.AddConnection("live-fx", outR, &err)) << err;
+
+            // Verify parameter tweak survived connection edits.
+            bool foundHighGain = false;
+            for (const auto &n : updated.nodes())
+            {
+                if (n.id() == "eq")
+                {
+                    for (const auto &p : n.instance().parameters())
+                    {
+                        if (p.name() == "High Gain")
+                        {
+                            EXPECT_FLOAT_EQ(p.value(), 4.5f);
+                            foundHighGain = true;
+                        }
+                    }
+                }
+            }
+            EXPECT_TRUE(foundHighGain);
 
             state.set_enabled(false);
             ASSERT_TRUE(engine.SetMixerState(state, &err)) << err;

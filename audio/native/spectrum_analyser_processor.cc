@@ -4,23 +4,30 @@
 
 namespace ducks::native
 {
-    SpectrumAnalyserProcessor::SpectrumAnalyserProcessor()
-        : slicer_(std::make_shared<SpectrumAnalyserSlicer>())
+    SpectrumAnalyserProcessor::SpectrumAnalyserProcessor(std::shared_ptr<SpectrumAnalyserSlicer> externalSlicer)
+        : slicer_(externalSlicer != nullptr ? std::move(externalSlicer) : std::make_shared<SpectrumAnalyserSlicer>()),
+          ownsSlicer_(externalSlicer == nullptr)
     {
-        renderThread_ = std::thread([this]() { renderLoop(); });
+        if (ownsSlicer_)
+        {
+            renderThread_ = std::thread([this]() { renderLoop(); });
+        }
     }
 
     SpectrumAnalyserProcessor::~SpectrumAnalyserProcessor()
     {
-        stopRequested_.store(true, std::memory_order_release);
-        sleepCv_.notify_all();
-        if (renderThread_.joinable())
+        if (ownsSlicer_)
         {
-            renderThread_.join();
-        }
-        if (slicer_ != nullptr)
-        {
-            slicer_->removeAllStreamers();
+            stopRequested_.store(true, std::memory_order_release);
+            sleepCv_.notify_all();
+            if (renderThread_.joinable())
+            {
+                renderThread_.join();
+            }
+            if (slicer_ != nullptr)
+            {
+                slicer_->removeAllStreamers();
+            }
         }
     }
 

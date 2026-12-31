@@ -2,8 +2,10 @@
 
 #include <array>
 #include <complex>
+#include <cstdint>
 #include <memory>
 #include <mutex>
+#include <vector>
 
 #include "audio/ducks/grpc_audio_streamable.h"
 #include "audio/ducks/grpc_audio_streamer.h"
@@ -44,6 +46,8 @@ namespace ducks::native
         void drawNextFrameOfSpectrum();
 
         void addStreamer(std::unique_ptr<ducks::GrpcAudioStreamer> s) override;
+        uint64_t addStreamerWithToken(std::unique_ptr<ducks::GrpcAudioStreamer> s);
+        void removeStreamer(uint64_t token);
         void removeAllStreamers() override;
 
         [[nodiscard]] std::array<float, scopeSize> getScopeData() const;
@@ -57,8 +61,15 @@ namespace ducks::native
         std::array<std::complex<float>, fftSize / 2 + 1> fftOutput_{};
         std::array<float, scopeSize> scopeData_{};
 
+        struct StreamerEntry
+        {
+            uint64_t token = 0;
+            std::unique_ptr<ducks::GrpcAudioStreamer> streamer;
+        };
+
         mutable std::mutex scopeMutex_;
         std::mutex streamerMutex_;
-        std::unique_ptr<ducks::GrpcAudioStreamer> streamer_;
+        uint64_t nextStreamerToken_ = 1;
+        std::vector<StreamerEntry> streamers_;
     };
 } // namespace ducks::native

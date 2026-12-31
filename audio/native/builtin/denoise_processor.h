@@ -2,6 +2,7 @@
 
 #include <array>
 #include <complex>
+#include <deque>
 #include <vector>
 
 #include "audio/native/builtin/biquad.h"
@@ -48,20 +49,21 @@ namespace ducks::native::builtin
 
         // AI mode (RNNoise v0.2, true stereo)
         std::array<DenoiseState *, kMaxChannels> rnnoiseStates_{nullptr, nullptr};
-        std::array<std::vector<float>, kMaxChannels> aiInputFifo_{};
-        std::array<std::vector<float>, kMaxChannels> aiOutputFifo_{};
+        std::array<std::deque<float>, kMaxChannels> aiInputFifo_{};
+        std::array<std::deque<float>, kMaxChannels> aiOutputFifo_{};
         std::array<std::vector<float>, kMaxChannels> aiDryDelay_{};
         std::array<int, kMaxChannels> aiDryWritePos_{0, 0};
-        std::array<std::vector<float>, kMaxChannels> resampleInScratch_{};
-        std::array<std::vector<float>, kMaxChannels> resampleOutScratch_{};
+        std::array<float, kMaxChannels> lastAiWetSample_{0.0f, 0.0f};
+        std::array<std::deque<float>, kMaxChannels> resampleInScratch_{};
+        std::array<std::deque<float>, kMaxChannels> resampleOutScratch_{};
         std::array<double, kMaxChannels> resampleInPhase_{0.0, 0.0};
         std::array<double, kMaxChannels> resampleOutPhase_{0.0, 0.0};
 
         // Studio mode (100% in-house STFT Spectral Wiener / MMSE using PocketFFT)
         std::array<float, kSpectralFftSize> spectralWindow_{};
-        std::array<std::vector<float>, kMaxChannels> studioInputFifo_{};
+        std::array<std::deque<float>, kMaxChannels> studioInputFifo_{};
         std::array<std::vector<float>, kMaxChannels> studioOutputAccum_{};
-        std::array<std::vector<float>, kMaxChannels> studioOutputFifo_{};
+        std::array<std::deque<float>, kMaxChannels> studioOutputFifo_{};
         std::array<std::array<float, kSpectralBins>, kMaxChannels> noisePsd_{};
         std::array<std::array<float, kSpectralBins>, kMaxChannels> prevGain_{};
         std::array<bool, kMaxChannels> noiseInitialized_{false, false};

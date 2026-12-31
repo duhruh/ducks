@@ -173,17 +173,19 @@ class Serializer {
   generateNodeConnection = (c: AudioGraphConnectionProto): FlowGraphEdge => {
     const sourceChannel = ChannelsNumbers[c.from.channel] ?? String(c.from.channel);
     const targetChannel = ChannelsNumbers[c.to.channel] ?? String(c.to.channel);
+    const sourceHandle = [OUTPUT, sourceChannel].join(SEPARATOR);
+    const targetHandle = [INPUT, targetChannel].join(SEPARATOR);
     return {
       id: this.idFromConnection({
         source: c.from.nodeId,
-        sourceHandle: sourceChannel,
+        sourceHandle,
         target: c.to.nodeId,
-        targetHandle: targetChannel,
+        targetHandle,
       }),
       source: c.from.nodeId,
-      sourceHandle: [OUTPUT, sourceChannel].join(SEPARATOR),
+      sourceHandle,
       target: c.to.nodeId,
-      targetHandle: [INPUT, targetChannel].join(SEPARATOR),
+      targetHandle,
       type: "custom",
       data: {},
     };

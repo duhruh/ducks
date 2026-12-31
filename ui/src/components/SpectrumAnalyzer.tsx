@@ -1,5 +1,5 @@
 import GraphicEqRoundedIcon from "@mui/icons-material/GraphicEqRounded";
-import { Box, Button, Chip, Typography } from "@mui/material";
+import { Box, Button, Chip, MenuItem, Select, Typography } from "@mui/material";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { sampleDemoSpectrum } from "../data/demoData";
 import type AudioService from "../services/AudioService";
@@ -111,12 +111,20 @@ export function levelToDbString(level: number): string {
   return `${db >= -0.05 ? "0.0" : db.toFixed(1)} dB`;
 }
 
+export interface SpectrumTapOption {
+  value: string;
+  label: string;
+}
+
 export interface SpectrumAnalyzerProps {
   audio: AudioService;
   isRunning: boolean;
   isDemo?: boolean;
   currentAudioDevice?: AudioDevice;
   debug?: boolean;
+  tapOptions?: SpectrumTapOption[];
+  tapSource?: string;
+  onTapSourceChange?: (sourceId: string) => void;
 }
 
 const SpectrumAnalyzer = ({
@@ -125,6 +133,9 @@ const SpectrumAnalyzer = ({
   isDemo = false,
   currentAudioDevice,
   debug = false,
+  tapOptions,
+  tapSource = "",
+  onTapSourceChange,
 }: SpectrumAnalyzerProps) => {
   const [demoSignalOn, setDemoSignalOn] = useState<boolean>(isDemo);
   const [peakDbText, setPeakDbText] = useState<string>("-inf dB");
@@ -339,9 +350,9 @@ const SpectrumAnalyzer = ({
       },
     });
     if (isRunning) {
-      audio.SpectrumAnalyser();
+      audio.SpectrumAnalyser(tapSource ? { sourceId: tapSource } : {});
     }
-  }, [audio, isRunning]);
+  }, [audio, isRunning, tapSource]);
 
   const stopStream = useCallback(() => {
     audio.SpectrumAnalyserStop();
@@ -446,6 +457,53 @@ const SpectrumAnalyzer = ({
           </Box>
 
           <Box sx={{ display: "flex", alignItems: "center", gap: 1.25 }}>
+            {tapOptions && tapOptions.length > 0 && onTapSourceChange && (
+              <Select
+                size="small"
+                value={
+                  tapOptions.some((o) => o.value === tapSource) ? tapSource : ""
+                }
+                onChange={(e) => onTapSourceChange(String(e.target.value))}
+                data-testid="spectrum-tap-select"
+                displayEmpty
+                inputProps={{ "aria-label": "Spectrum Tap Source" }}
+                sx={{
+                  height: "24px",
+                  minWidth: 160,
+                  maxWidth: 230,
+                  bgcolor: "rgba(5, 8, 13, 0.8)",
+                  color: "#e2e8f0",
+                  fontSize: "0.68rem",
+                  fontWeight: 700,
+                  borderRadius: "6px",
+                  "& .MuiSelect-select": {
+                    py: 0.25,
+                    pl: 1,
+                    pr: "26px !important",
+                  },
+                  "& .MuiOutlinedInput-notchedOutline": {
+                    borderColor: "rgba(147, 197, 253, 0.24)",
+                  },
+                  "&:hover .MuiOutlinedInput-notchedOutline": {
+                    borderColor: "#60a5fa",
+                  },
+                  "& .MuiSvgIcon-root": {
+                    color: "#94a3b8",
+                    fontSize: 16,
+                  },
+                }}
+              >
+                {tapOptions.map((opt) => (
+                  <MenuItem
+                    key={opt.value || "__auto__"}
+                    value={opt.value}
+                    sx={{ fontSize: "0.75rem" }}
+                  >
+                    {opt.label}
+                  </MenuItem>
+                ))}
+              </Select>
+            )}
             <Box
               sx={{
                 display: "flex",

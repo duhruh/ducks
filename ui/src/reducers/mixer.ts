@@ -15,6 +15,7 @@ export interface MixerSliceState extends MixerState {
   showOutputFaders: boolean;
   midiEnabled: boolean;
   midiBindings: Record<string, MidiBinding>;
+  spectrumTapSource?: string;
 }
 
 export const DEFAULT_MIXER_STRIPS: MixerStripConfig[] = [
@@ -130,6 +131,7 @@ const initialState: MixerSliceState = {
   showOutputFaders: true,
   midiEnabled: true,
   midiBindings: {},
+  spectrumTapSource: "",
 };
 
 const mixerSlice = createSlice({
@@ -259,6 +261,9 @@ const mixerSlice = createSlice({
     setMidiEnabled: (state, action: PayloadAction<boolean>) => {
       state.midiEnabled = action.payload;
     },
+    setSpectrumTapSource: (state, action: PayloadAction<string>) => {
+      state.spectrumTapSource = action.payload;
+    },
     moveMidiBinding: (
       state,
       action: PayloadAction<{ fromKey: string; toKey: string }>
@@ -307,6 +312,7 @@ export const {
   clearMidiBinding,
   clearAllMidiBindings,
   setMidiEnabled,
+  setSpectrumTapSource,
   moveMidiBinding,
   toggleMidiBindingEnabled,
   hydrateMixerState,

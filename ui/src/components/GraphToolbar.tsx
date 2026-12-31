@@ -66,6 +66,8 @@ export interface GraphToolbarProps {
   onStopGraph?: () => void;
   onShareGraph?: () => void;
   isRunning?: boolean;
+  liveLabel?: string;
+  isBuiltInDefault?: boolean;
   hasMidi: boolean;
   addOrRemoveMidi: () => void;
   canUndo?: boolean;
@@ -86,6 +88,8 @@ const GraphToolbar = ({
   onStopGraph,
   onShareGraph,
   isRunning = false,
+  liveLabel,
+  isBuiltInDefault = false,
   hasMidi,
   addOrRemoveMidi,
   canUndo = false,
@@ -166,11 +170,11 @@ const GraphToolbar = ({
               }}
             />
           }
-          label={isRunning ? "LIVE" : "IDLE"}
+          label={isRunning ? (liveLabel ? `LIVE • ${liveLabel}` : "LIVE") : "IDLE"}
           sx={{
             fontWeight: 700,
             fontSize: "0.68rem",
-            letterSpacing: "0.08em",
+            letterSpacing: "0.06em",
             height: 26,
             color: isRunning ? "#4ade80" : "#94a3b8",
             bgcolor: isRunning ? alpha("#22c55e", 0.12) : "rgba(16, 37, 68, 0.72)",
@@ -179,6 +183,22 @@ const GraphToolbar = ({
             }`,
           }}
         />
+        {isBuiltInDefault && (
+          <Chip
+            size="small"
+            data-testid="builtin-default-badge"
+            label="BUILT-IN DEFAULT"
+            sx={{
+              fontWeight: 800,
+              fontSize: "0.64rem",
+              letterSpacing: "0.08em",
+              height: 24,
+              color: "#ffd43b",
+              bgcolor: alpha("#ffd43b", 0.14),
+              border: `1px solid ${alpha("#ffd43b", 0.45)}`,
+            }}
+          />
+        )}
       </Box>
 
       {/* Primary Play / Stop */}
@@ -247,11 +267,11 @@ const GraphToolbar = ({
           flexItem
           sx={{ borderColor: "rgba(148, 163, 184, 0.14)", my: 0.75, mx: 0.25 }}
         />
-        <Tooltip title="Save Graph">
+        <Tooltip title={isBuiltInDefault ? "Save As Custom Copy (enter a new name)" : "Save Graph"}>
           <ActionIconButton
             onClick={saveGraph}
             data-testid="save-graph-button"
-            aria-label="Save Graph"
+            aria-label={isBuiltInDefault ? "Save As Copy" : "Save Graph"}
           >
             <SaveIcon sx={{ fontSize: 18 }} />
           </ActionIconButton>
@@ -299,21 +319,24 @@ const GraphToolbar = ({
             <ShareIcon sx={{ fontSize: 18 }} />
           </ActionIconButton>
         </Tooltip>
-        <Tooltip title="Delete Graph">
-          <ActionIconButton
-            onClick={onDelete}
-            data-testid="delete-graph-button"
-            aria-label="Delete Graph"
-            sx={{
-              "&:hover": {
-                color: "#fb7185",
-                bgcolor: alpha("#f43f5e", 0.16),
-                borderColor: alpha("#f43f5e", 0.45),
-              },
-            }}
-          >
-            <DeleteOutlineIcon sx={{ fontSize: 19 }} />
-          </ActionIconButton>
+        <Tooltip title={isBuiltInDefault ? "Built-in defaults cannot be deleted" : "Delete Graph"}>
+          <span>
+            <ActionIconButton
+              onClick={onDelete}
+              disabled={isBuiltInDefault}
+              data-testid="delete-graph-button"
+              aria-label="Delete Graph"
+              sx={{
+                "&:hover": {
+                  color: "#fb7185",
+                  bgcolor: alpha("#f43f5e", 0.16),
+                  borderColor: alpha("#f43f5e", 0.45),
+                },
+              }}
+            >
+              <DeleteOutlineIcon sx={{ fontSize: 19 }} />
+            </ActionIconButton>
+          </span>
         </Tooltip>
       </Box>
 

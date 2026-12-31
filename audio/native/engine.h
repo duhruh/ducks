@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <chrono>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -59,7 +60,9 @@ namespace ducks::native
         [[nodiscard]] std::vector<DeviceType> ListAudioDevices(std::string_view typeFilter = {});
         std::string setAudioDevice(std::string_view type,
                                    std::string_view input,
-                                   std::string_view output);
+                                   std::string_view output,
+                                   double sampleRate = 0.0,
+                                   int bufferSize = 0);
         [[nodiscard]] std::optional<CurrentDeviceInfo> CurrentAudioDeviceInfo() const;
 
         // Plugin operations
@@ -95,6 +98,7 @@ namespace ducks::native
                               std::string *errorOut = nullptr);
 
         [[nodiscard]] std::shared_ptr<SpectrumAnalyserSlicer> getSlicer() const;
+        void setSpectrumTapSource(std::string_view sourceId);
         [[nodiscard]] AudioGraph *getGraph(std::string_view id);
 
         bool GenerateProtoGraph(std::string_view id,
@@ -167,5 +171,6 @@ namespace ducks::native
         std::shared_ptr<SpectrumAnalyserSlicer> mixerSlicer_;
         std::atomic<bool> mixerSlicerStop_{false};
         std::thread mixerSlicerThread_;
+        std::chrono::steady_clock::time_point lastDeviceRefresh_{};
     };
 } // namespace ducks::native

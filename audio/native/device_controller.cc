@@ -12,8 +12,10 @@
 #endif
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstring>
+#include <thread>
 
 #include "spdlog/spdlog.h"
 
@@ -401,7 +403,9 @@ namespace ducks::native
 
     std::string AudioDeviceController::setAudioDevice(std::string_view type,
                                                       std::string_view input,
-                                                      std::string_view output)
+                                                      std::string_view output,
+                                                      double requestedSampleRate,
+                                                      int requestedBufferSize)
     {
         std::lock_guard<std::mutex> lock(mutex_);
         if (!paLease_.isInitialized())
@@ -501,7 +505,8 @@ namespace ducks::native
             return "No matching input or output audio devices found for " + resolved.canonicalName;
         }
 
-        const std::string err = openDevicesLocked(resolved, hostApiIdx, inDev, outDev);
+        const std::string err =
+            openDevicesLocked(resolved, hostApiIdx, inDev, outDev, requestedSampleRate, requestedBufferSize);
         if (!err.empty())
         {
             spdlog::error("Problem setting audio device: type[{}] input[{}] output[{}] : {}",
@@ -512,6 +517,7 @@ namespace ducks::native
         }
         else
         {
+            suspended_ = false;
             spdlog::debug("Successfully set audio device: type[{}] input[{}] output[{}]",
                           resolved.canonicalName,
                           currentInputName_,
@@ -523,7 +529,7 @@ namespace ducks::native
     std::optional<CurrentDeviceInfo> AudioDeviceController::currentAudioDeviceInfo() const
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        if (!streamOpen_)
+        if (!streamOpen_ && !suspended_)
         {
             return std::nullopt;
         }
@@ -571,6 +577,117 @@ namespace ducks::native
         deviceChangedCallback_ = std::move(callback);
     }
 
+    void AudioDeviceController::suspendStreams()
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (streamOpen_)
+        {
+            spdlog::info("AudioDeviceController: suspending streams [{}: in='{}' out='{}'] for mixer",
+                         currentType_,
+                         currentInputName_,
+                         currentOutputName_);
+            closeStreamsLocked();
+        }
+        suspended_ = true;
+    }
+
+    std::string AudioDeviceController::resumeStreams()
+    {
+        std::string prevType;
+        std::string prevIn;
+        std::string prevOut;
+        int reqIn = 2;
+        int reqOut = 2;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (!suspended_)
+            {
+                return {};
+            }
+            suspended_ = false;
+            if (streamOpen_)
+            {
+                return {};
+            }
+            prevType = currentType_;
+            prevIn = currentInputName_;
+            prevOut = currentOutputName_;
+            reqIn = requestedInputChannels_;
+            reqOut = requestedOutputChannels_;
+        }
+
+        if (!prevType.empty())
+        {
+            std::string err = setAudioDevice(prevType, prevIn, prevOut);
+            if (!err.empty())
+            {
+                // Hardware USB interfaces (e.g., Yamaha Steinberg USB ASIO) can take
+                // ~150-250 ms after ASIOExit() before releasing the endpoint back to WASAPI.
+                std::this_thread::sleep_for(std::chrono::milliseconds(250));
+                err = setAudioDevice(prevType, prevIn, prevOut);
+            }
+            if (err.empty())
+            {
+                return {};
+            }
+            spdlog::warn("AudioDeviceController: failed resuming previous device [{}]: {}; falling back to defaults",
+                         prevType,
+                         err);
+        }
+        return initialiseDefaultDevices(reqIn, reqOut);
+    }
+
+    bool AudioDeviceController::isSuspended() const noexcept
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return suspended_;
+    }
+
+    bool AudioDeviceController::refreshDevices()
+    {
+        bool wasOpen = false;
+        bool wasSuspended = false;
+        std::string prevType;
+        std::string prevIn;
+        std::string prevOut;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (!paLease_.isInitialized() || PortAudioLease::activeLeaseCount() != 1)
+            {
+                return false;
+            }
+            wasOpen = streamOpen_;
+            wasSuspended = suspended_;
+            prevType = currentType_;
+            prevIn = currentInputName_;
+            prevOut = currentOutputName_;
+
+            closeStreamsLocked();
+            if (!paLease_.reinitializeIfSoleHolder())
+            {
+                initialised_.store(false, std::memory_order_release);
+                spdlog::warn("AudioDeviceController: PortAudio re-initialization failed: {}",
+                             paLease_.errorMessage());
+                return false;
+            }
+            initialised_.store(true, std::memory_order_release);
+        }
+
+        spdlog::info("AudioDeviceController: refreshed PortAudio device catalog (WASAPI/ASIO)");
+
+        if (wasOpen && !wasSuspended && !prevType.empty())
+        {
+            const std::string err = setAudioDevice(prevType, prevIn, prevOut);
+            if (!err.empty())
+            {
+                spdlog::warn("AudioDeviceController: failed reopening [{}] after refresh: {}",
+                             prevType,
+                             err);
+            }
+        }
+        return true;
+    }
+
     void AudioDeviceController::closeStreamsLocked()
     {
         if (bridgeInputStream_ != nullptr)
@@ -597,7 +714,8 @@ namespace ducks::native
                                                        PaDeviceIndex outputDevice,
                                                        int outputChannels,
                                                        double sampleRate,
-                                                       std::string *errorOut)
+                                                       std::string *errorOut,
+                                                       int requestedBufferSize)
     {
         PaStreamParameters inParams{};
         PaStreamParameters outParams{};
@@ -644,9 +762,11 @@ namespace ducks::native
         }
 
         const unsigned long preferredFrames =
-            (resolved.hostApiType == paWASAPI && !resolved.wasapiExclusive)
-                ? paFramesPerBufferUnspecified
-                : static_cast<unsigned long>(kDefaultBufferSize);
+            requestedBufferSize > 0
+                ? static_cast<unsigned long>(requestedBufferSize)
+                : ((resolved.hostApiType == paWASAPI && !resolved.wasapiExclusive)
+                       ? paFramesPerBufferUnspecified
+                       : static_cast<unsigned long>(kDefaultBufferSize));
 
         activeInputChannels_ = inPtr != nullptr ? inputChannels : 0;
         activeOutputChannels_ = outPtr != nullptr ? outputChannels : 0;
@@ -687,7 +807,7 @@ namespace ducks::native
         bridgeMode_ = false;
         const PaStreamInfo *sInfo = Pa_GetStreamInfo(mainStream_);
         actualSampleRate_ = (sInfo != nullptr && sInfo->sampleRate > 0.0) ? sInfo->sampleRate : sampleRate;
-        actualBufferSize_ = kDefaultBufferSize;
+        actualBufferSize_ = requestedBufferSize > 0 ? requestedBufferSize : kDefaultBufferSize;
 
         notifyDeviceChanged(actualSampleRate_, actualBufferSize_);
 
@@ -849,7 +969,9 @@ namespace ducks::native
     std::string AudioDeviceController::openDevicesLocked(const ResolvedDeviceType &resolved,
                                                          PaHostApiIndex /*hostApiIdx*/,
                                                          PaDeviceIndex inputDevice,
-                                                         PaDeviceIndex outputDevice)
+                                                         PaDeviceIndex outputDevice,
+                                                         double requestedSampleRate,
+                                                         int requestedBufferSize)
     {
         closeStreamsLocked();
 
@@ -867,7 +989,11 @@ namespace ducks::native
         }
 
         double targetRate = kDefaultSampleRate;
-        if (outInfo != nullptr && outInfo->defaultSampleRate > 0.0)
+        if (requestedSampleRate > 0.0)
+        {
+            targetRate = requestedSampleRate;
+        }
+        else if (outInfo != nullptr && outInfo->defaultSampleRate > 0.0)
         {
             targetRate = outInfo->defaultSampleRate;
         }
@@ -885,9 +1011,10 @@ namespace ducks::native
                                   inInfo->defaultSampleRate > 0.0 && outInfo->defaultSampleRate > 0.0 &&
                                   std::abs(inInfo->defaultSampleRate - outInfo->defaultSampleRate) > 1.0);
 
-        if (!ratesDiffer || !resolved.hasSeparateInputsAndOutputs)
+        if (!ratesDiffer || !resolved.hasSeparateInputsAndOutputs || requestedSampleRate > 0.0)
         {
-            opened = openSingleStreamLocked(resolved, inputDevice, inCh, outputDevice, outCh, targetRate, &err);
+            opened = openSingleStreamLocked(
+                resolved, inputDevice, inCh, outputDevice, outCh, targetRate, &err, requestedBufferSize);
         }
 
         if (!opened && inCh > 0 && outCh > 0 && resolved.hasSeparateInputsAndOutputs)

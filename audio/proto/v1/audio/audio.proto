@@ -551,7 +551,11 @@ message ListGraphsRequest {}
 message EnableGraphResponse {}
 
 // SpectrumAnalyserRequest
-message SpectrumAnalyserRequest {}
+message SpectrumAnalyserRequest {
+  // Optional mixer tap selector: "" / "auto" (Mic strip / B1 / A1),
+  // "strip:<stripId>", or "bus:<busId>".
+  string sourceId = 1;
+}
 
 // AddNodeResponse
 message AddNodeResponse {}

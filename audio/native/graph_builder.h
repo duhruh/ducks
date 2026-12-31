@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "audio/native/audio_graph.h"
+#include "audio/native/spectrum_analyser_slicer.h"
 #include "audio/proto/v1/audio/audio.pb.h"
 
 namespace ducks::native
@@ -49,17 +50,20 @@ namespace ducks::native
         [[nodiscard]] static std::unique_ptr<AudioProcessor> createProcessorForNode(
             const audio::proto::v1::audio::AudioProcessorGraph::Node &node,
             const AudioProcessorGraphMap &graphMap,
-            const PluginNodeFactory &pluginFactory);
+            const PluginNodeFactory &pluginFactory,
+            const std::shared_ptr<SpectrumAnalyserSlicer> &sharedSlicer = nullptr);
 
         static void populateGraph(AudioGraph &target,
                                   const audio::proto::v1::audio::AudioProcessorGraph &protoGraph,
                                   const AudioProcessorGraphMap &graphMap,
-                                  const PluginNodeFactory &pluginFactory);
+                                  const PluginNodeFactory &pluginFactory,
+                                  const std::shared_ptr<SpectrumAnalyserSlicer> &sharedSlicer = nullptr);
 
         [[nodiscard]] static std::unique_ptr<AudioGraph> buildGraph(
             const audio::proto::v1::audio::AudioProcessorGraph &protoGraph,
             const AudioProcessorGraphMap &graphMap,
-            const PluginNodeFactory &pluginFactory);
+            const PluginNodeFactory &pluginFactory,
+            const std::shared_ptr<SpectrumAnalyserSlicer> &sharedSlicer = nullptr);
 
         static void snapshotPluginStates(const AudioGraph &liveGraph,
                                          audio::proto::v1::audio::AudioProcessorGraph *outProto);

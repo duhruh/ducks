@@ -66,17 +66,22 @@ namespace ducks::native::builtin
 
     void DenoiseProcessor::resetDspState()
     {
+        const bool isNative48k = std::abs(currentSampleRate() - 48000.0) <= 1.0;
         const int dryLen = std::max(
             kRnnoiseFrameSize,
             static_cast<int>(std::lround(currentSampleRate() * (static_cast<double>(kRnnoiseFrameSize) / 48000.0))));
+        // Add a small 16-sample cushion when resampling non-48kHz rates so rounding jitter
+        // in ratioTo48k/ratioFrom48k never underflows aiOutputFifo_.
+        const int initialWetPad = isNative48k ? dryLen : (dryLen + 16);
 
         for (int ch = 0; ch < kMaxChannels; ++ch)
         {
             const auto idx = static_cast<std::size_t>(ch);
             aiInputFifo_[idx].clear();
-            aiOutputFifo_[idx].assign(static_cast<std::size_t>(dryLen), 0.0f);
+            aiOutputFifo_[idx].assign(static_cast<std::size_t>(initialWetPad), 0.0f);
             aiDryDelay_[idx].assign(static_cast<std::size_t>(dryLen), 0.0f);
             aiDryWritePos_[idx] = 0;
+            lastAiWetSample_[idx] = 0.0f;
             resampleInScratch_[idx].clear();
             resampleOutScratch_[idx].clear();
             resampleInPhase_[idx] = 0.0;
@@ -138,9 +143,9 @@ namespace ducks::native::builtin
                 {
                     for (int k = 0; k < kRnnoiseFrameSize; ++k)
                     {
-                        frameIn[static_cast<std::size_t>(k)] = inFifo[static_cast<std::size_t>(k)] * 32768.0f;
+                        frameIn[static_cast<std::size_t>(k)] = inFifo.front() * 32768.0f;
+                        inFifo.pop_front();
                     }
-                    inFifo.erase(inFifo.begin(), inFifo.begin() + kRnnoiseFrameSize);
 
                     rnnoise_process_frame(state, frameOut.data(), frameIn.data());
 
@@ -159,7 +164,10 @@ namespace ducks::native::builtin
             double &inPhase = resampleInPhase_[idx];
             double &outPhase = resampleOutPhase_[idx];
 
-            inScratch.insert(inScratch.end(), samples, samples + numSamples);
+            for (int i = 0; i < numSamples; ++i)
+            {
+                inScratch.push_back(samples[i]);
+            }
 
             const double ratioTo48k = sr / 48000.0;
             const double ratioFrom48k = 48000.0 / sr;
@@ -176,9 +184,9 @@ namespace ducks::native::builtin
                 {
                     for (int k = 0; k < kRnnoiseFrameSize; ++k)
                     {
-                        frameIn[static_cast<std::size_t>(k)] = inFifo[static_cast<std::size_t>(k)] * 32768.0f;
+                        frameIn[static_cast<std::size_t>(k)] = inFifo.front() * 32768.0f;
+                        inFifo.pop_front();
                     }
-                    inFifo.erase(inFifo.begin(), inFifo.begin() + kRnnoiseFrameSize);
 
                     rnnoise_process_frame(state, frameOut.data(), frameIn.data());
 
@@ -197,20 +205,20 @@ namespace ducks::native::builtin
                     }
 
                     const auto outConsumed = static_cast<std::size_t>(outPhase);
-                    if (outConsumed > 0 && outConsumed <= outScratch.size())
+                    for (std::size_t c = 0; c < outConsumed && !outScratch.empty(); ++c)
                     {
-                        outScratch.erase(outScratch.begin(), outScratch.begin() + static_cast<std::ptrdiff_t>(outConsumed));
-                        outPhase -= static_cast<double>(outConsumed);
+                        outScratch.pop_front();
                     }
+                    outPhase -= static_cast<double>(outConsumed);
                 }
             }
 
             const auto inConsumed = static_cast<std::size_t>(inPhase);
-            if (inConsumed > 0 && inConsumed <= inScratch.size())
+            for (std::size_t c = 0; c < inConsumed && !inScratch.empty(); ++c)
             {
-                inScratch.erase(inScratch.begin(), inScratch.begin() + static_cast<std::ptrdiff_t>(inConsumed));
-                inPhase -= static_cast<double>(inConsumed);
+                inScratch.pop_front();
             }
+            inPhase -= static_cast<double>(inConsumed);
         }
 
         for (int i = 0; i < numSamples; ++i)
@@ -219,11 +227,12 @@ namespace ducks::native::builtin
             dryLine[static_cast<std::size_t>(aiDryWritePos_[idx])] = samples[i];
             aiDryWritePos_[idx] = (aiDryWritePos_[idx] + 1) % dryLen;
 
-            float wetSample = 0.0f;
+            float wetSample = lastAiWetSample_[idx];
             if (!outFifo.empty())
             {
                 wetSample = outFifo.front();
-                outFifo.erase(outFifo.begin());
+                outFifo.pop_front();
+                lastAiWetSample_[idx] = wetSample;
             }
             samples[i] = dry * drySample + wet * wetSample;
         }
@@ -342,13 +351,16 @@ namespace ducks::native::builtin
                              static_cast<std::size_t>(kSpectralHopSize) * sizeof(float));
                 std::fill(outAccum.begin() + kSpectralHopSize, outAccum.end(), 0.0f);
 
-                inFifo.erase(inFifo.begin(), inFifo.begin() + kSpectralHopSize);
+                for (int k = 0; k < kSpectralHopSize && !inFifo.empty(); ++k)
+                {
+                    inFifo.pop_front();
+                }
             }
 
             if (!outFifo.empty())
             {
                 samples[i] = outFifo.front();
-                outFifo.erase(outFifo.begin());
+                outFifo.pop_front();
             }
             else
             {

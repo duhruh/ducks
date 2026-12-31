@@ -223,11 +223,17 @@ namespace ducks::native
         const auto type = !request->input().type().empty() ? request->input().type() : request->output().type();
         const auto input = request->input().name();
         const auto output = request->output().name();
-        if (type.empty())
+        const double sampleRate = request->input().samplerate() > 0
+                                      ? static_cast<double>(request->input().samplerate())
+                                      : static_cast<double>(request->output().samplerate());
+        const int bufferSize = request->input().buffersize() > 0
+                                   ? request->input().buffersize()
+                                   : request->output().buffersize();
+        if (type.empty() && sampleRate <= 0.0 && bufferSize <= 0)
         {
             return grpc::Status(grpc::INVALID_ARGUMENT, "Audio device type must not be empty");
         }
-        const auto error = engine_->setAudioDevice(type, input, output);
+        const auto error = engine_->setAudioDevice(type, input, output, sampleRate, bufferSize);
         if (!error.empty())
         {
             response->mutable_error()->set_reason(error);
@@ -397,24 +403,29 @@ namespace ducks::native
 
     grpc::Status NativeServiceImpl::SpectrumAnalyser(
         grpc::ServerContext *context,
-        [[maybe_unused]] const audio::proto::v1::audio::SpectrumAnalyserRequest *request,
+        const audio::proto::v1::audio::SpectrumAnalyserRequest *request,
         grpc::ServerWriter<audio::proto::v1::audio::SpectrumAnalyserResponse> *writer)
     {
         if (engine_ == nullptr)
         {
             return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
         }
+        if (request != nullptr)
+        {
+            engine_->setSpectrumTapSource(request->sourceid());
+        }
         auto slicer = engine_->getSlicer();
         if (slicer == nullptr)
         {
             return grpc::Status(grpc::FAILED_PRECONDITION, "No spectrum analyser is active");
         }
-        slicer->addStreamer(std::make_unique<GrpcSpectrumAnalyserStreamer>(writer));
+        const uint64_t token =
+            slicer->addStreamerWithToken(std::make_unique<GrpcSpectrumAnalyserStreamer>(writer));
         while (!context->IsCancelled())
         {
-            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
         }
-        slicer->removeAllStreamers();
+        slicer->removeStreamer(token);
         return grpc::Status::OK;
     }
 

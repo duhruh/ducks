@@ -154,9 +154,10 @@ describe("Mixer container", () => {
     fireEvent.mouseDown(fxSelect.querySelector('[role="combobox"]') as Element);
     fireEvent.click(await screen.findByText("Broadcast Voice (Preset)"));
     expect(store.getState().mixer.strips[0].graphId).toBe("Broadcast Voice");
+    // Built-in starter presets stay read-only templates and are not mutated into saved user chains.
     expect(
       store.getState().dashboard.graphs.some((g) => g.id === "Broadcast Voice")
-    ).toBe(true);
+    ).toBe(false);
 
     // Enable Mixer Live -> calls SetMixerState
     fireEvent.click(screen.getByLabelText("Enable Mixer"));

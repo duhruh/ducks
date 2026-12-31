@@ -64,7 +64,6 @@ const generatePorts = (
               isConnectable={isConnectable}
               position={handlePosition}
               isValidConnection={(conn) => data.isConnectionValid?.(conn) ?? true}
-              onConnect={(conn) => data.onConnect?.(conn)}
             >
               <PortDesign active={data.isNodePortConnected?.(nodeId, port.id) ?? false} />
             </PortType>

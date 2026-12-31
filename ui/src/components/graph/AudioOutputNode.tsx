@@ -30,7 +30,6 @@ const AudioOutputNode = ({ data, id, isConnectable, selected }: NodeProps<FlowGr
                 isConnectable={isConnectable}
                 position={Position.Left}
                 isValidConnection={(conn) => data.isConnectionValid?.(conn) ?? true}
-                onConnect={(conn) => data.onConnect?.(conn)}
                 data-testid="audio-output-input-0"
               >
                 <LeftPort
@@ -48,7 +47,6 @@ const AudioOutputNode = ({ data, id, isConnectable, selected }: NodeProps<FlowGr
                 isConnectable={isConnectable}
                 position={Position.Left}
                 isValidConnection={(conn) => data.isConnectionValid?.(conn) ?? true}
-                onConnect={(conn) => data.onConnect?.(conn)}
                 data-testid="audio-output-input-1"
               >
                 <RightPort

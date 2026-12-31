@@ -195,9 +195,29 @@ namespace ducks::native
 
     std::vector<DeviceType> NativeEngine::ListAudioDevices(std::string_view typeFilter)
     {
+        bool shouldRefresh = false;
+        if (!mixerEngine_.isEnabled())
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (currentlyRunningGraph_.empty())
+            {
+                const auto now = std::chrono::steady_clock::now();
+                if (lastDeviceRefresh_.time_since_epoch().count() == 0 ||
+                    now - lastDeviceRefresh_ >= std::chrono::milliseconds(1500))
+                {
+                    lastDeviceRefresh_ = now;
+                    shouldRefresh = true;
+                }
+            }
+        }
+
         std::vector<DeviceType> deviceTypes;
         std::string filterCopy(typeFilter);
-        runOnMessageThread([this, filterCopy = std::move(filterCopy), &deviceTypes]() {
+        runOnMessageThread([this, shouldRefresh, filterCopy = std::move(filterCopy), &deviceTypes]() {
+            if (shouldRefresh)
+            {
+                deviceController_.refreshDevices();
+            }
             deviceTypes = deviceController_.listAudioDevices(filterCopy);
         });
         return deviceTypes;
@@ -205,7 +225,9 @@ namespace ducks::native
 
     std::string NativeEngine::setAudioDevice(std::string_view type,
                                              std::string_view input,
-                                             std::string_view output)
+                                             std::string_view output,
+                                             double sampleRate,
+                                             int bufferSize)
     {
         std::string errorStr;
         std::string typeCopy(type);
@@ -215,14 +237,35 @@ namespace ducks::native
                             typeCopy = std::move(typeCopy),
                             inputCopy = std::move(inputCopy),
                             outputCopy = std::move(outputCopy),
+                            sampleRate,
+                            bufferSize,
                             &errorStr]() {
-            errorStr = deviceController_.setAudioDevice(typeCopy, inputCopy, outputCopy);
+            // If Studio Mixer is active and the caller is updating sample rate / buffer size
+            // (with matching/empty device), apply directly to the live Mixer master stream.
+            if (mixerEngine_.isEnabled() && (sampleRate > 0.0 || bufferSize > 0))
+            {
+                std::string mixerErr;
+                if (!mixerEngine_.setPreferredAudioSetup(sampleRate, bufferSize, &mixerErr))
+                {
+                    errorStr = std::move(mixerErr);
+                }
+                return;
+            }
+            if (sampleRate > 0.0 || bufferSize > 0)
+            {
+                (void)mixerEngine_.setPreferredAudioSetup(sampleRate, bufferSize, nullptr);
+            }
+            errorStr = deviceController_.setAudioDevice(typeCopy, inputCopy, outputCopy, sampleRate, bufferSize);
         });
         return errorStr;
     }
 
     std::optional<CurrentDeviceInfo> NativeEngine::CurrentAudioDeviceInfo() const
     {
+        if (auto mixerInfo = mixerEngine_.activeMasterDeviceInfo(); mixerInfo.has_value())
+        {
+            return mixerInfo;
+        }
         return deviceController_.currentAudioDeviceInfo();
     }
 
@@ -283,17 +326,74 @@ namespace ducks::native
         return GraphBuilder::buildWrapperGraph(id);
     }
 
+    namespace
+    {
+        bool connectionsEqual(
+            const audio::proto::v1::audio::AudioProcessorGraph::Connection &a,
+            const audio::proto::v1::audio::AudioProcessorGraph::Connection &b)
+        {
+            return a.from().nodeid() == b.from().nodeid() &&
+                   a.from().channel() == b.from().channel() &&
+                   a.from().ismidi() == b.from().ismidi() &&
+                   a.to().nodeid() == b.to().nodeid() &&
+                   a.to().channel() == b.to().channel() &&
+                   a.to().ismidi() == b.to().ismidi();
+        }
+
+        audio::proto::v1::audio::AudioProcessorGraph deduplicateGraphConnections(
+            const audio::proto::v1::audio::AudioProcessorGraph &graph)
+        {
+            audio::proto::v1::audio::AudioProcessorGraph clean;
+            clean.set_id(graph.id());
+            for (const auto &node : graph.nodes())
+            {
+                clean.add_nodes()->CopyFrom(node);
+            }
+            for (const auto &con : graph.connections())
+            {
+                bool duplicate = false;
+                for (const auto &existing : clean.connections())
+                {
+                    if (connectionsEqual(existing, con))
+                    {
+                        duplicate = true;
+                        break;
+                    }
+                }
+                if (!duplicate)
+                {
+                    clean.add_connections()->CopyFrom(con);
+                }
+            }
+            return clean;
+        }
+    } // namespace
+
     bool NativeEngine::CreateGraph(const audio::proto::v1::audio::AudioProcessorGraph &graph)
     {
         if (graph.id().empty())
         {
             return false;
         }
+        const auto cleanGraph = deduplicateGraphConnections(graph);
+        bool changed = true;
         {
             std::lock_guard<std::mutex> lock(mutex_);
-            graphMap_[graph.id()] = graph;
+            const auto it = graphMap_.find(cleanGraph.id());
+            if (it != graphMap_.end() &&
+                it->second.SerializeAsString() == cleanGraph.SerializeAsString())
+            {
+                changed = false;
+            }
+            else
+            {
+                graphMap_[cleanGraph.id()] = cleanGraph;
+            }
         }
-        mixerEngine_.rebuildGraphUsers(graph.id());
+        if (changed)
+        {
+            mixerEngine_.rebuildGraphUsers(cleanGraph.id());
+        }
         return true;
     }
 
@@ -386,13 +486,17 @@ namespace ducks::native
             }
 
             deviceController_.clearAudioCallback();
+            if (!mixerEngine_.isEnabled() && deviceController_.isSuspended())
+            {
+                deviceController_.resumeStreams();
+            }
 
             if (mainProcessor_ == nullptr)
             {
                 mainProcessor_ = std::make_shared<AudioGraph>();
             }
             const auto wrapper = GraphBuilder::buildWrapperGraph(idCopy);
-            GraphBuilder::populateGraph(*mainProcessor_, wrapper, graphMap_, makePluginNodeFactoryUnlocked());
+            GraphBuilder::populateGraph(*mainProcessor_, wrapper, graphMap_, makePluginNodeFactoryUnlocked(), mixerSlicer_);
 
             attachGraphAudioCallbackUnlocked();
             currentlyRunningGraph_ = idCopy;
@@ -510,6 +614,37 @@ namespace ducks::native
             {
                 updatedMain = node->getProcessor()->setParameterByName(param, value);
             }
+            // Keep stored proto graph parameters in sync so subsequent live cable/node
+            // edits (which rebuild Mixer strip graphs from graphMap_) preserve knob tweaks.
+            if (parts.size() == 2)
+            {
+                if (auto git = graphMap_.find(std::string(parts[0])); git != graphMap_.end())
+                {
+                    for (auto &protoNode : *git->second.mutable_nodes())
+                    {
+                        if (protoNode.id() == parts[1] && protoNode.has_instance())
+                        {
+                            bool foundParam = false;
+                            for (auto &p : *protoNode.mutable_instance()->mutable_parameters())
+                            {
+                                if (p.name() == param)
+                                {
+                                    p.set_value(value);
+                                    foundParam = true;
+                                    break;
+                                }
+                            }
+                            if (!foundParam)
+                            {
+                                auto *added = protoNode.mutable_instance()->add_parameters();
+                                added->set_name(std::string(param));
+                                added->set_value(value);
+                            }
+                            break;
+                        }
+                    }
+                }
+            }
         }
         if (parts.size() == 2)
         {
@@ -524,23 +659,12 @@ namespace ducks::native
 
     std::shared_ptr<SpectrumAnalyserSlicer> NativeEngine::getSlicer() const
     {
-        std::lock_guard<std::mutex> lock(mutex_);
-        if (mainProcessor_ != nullptr)
-        {
-            auto *node = mainProcessor_->getNodeForId(GraphBuilder::toNodeId(kSpectrumAnalyser));
-            if (node != nullptr)
-            {
-                if (auto *proc = dynamic_cast<SpectrumAnalyserProcessor *>(node->getProcessor()))
-                {
-                    return proc->getSlicer();
-                }
-            }
-        }
-        if (mixerEngine_.getState().enabled())
-        {
-            return mixerSlicer_;
-        }
-        return nullptr;
+        return mixerSlicer_;
+    }
+
+    void NativeEngine::setSpectrumTapSource(std::string_view sourceId)
+    {
+        mixerEngine_.setSpectrumTapSource(std::string(sourceId));
     }
 
     void NativeEngine::addMidiDevice(std::string_view device)
@@ -728,24 +852,31 @@ namespace ducks::native
 
             if (auto *graphProc = getGraphUnlocked(idCopy))
             {
-                auto processor = GraphBuilder::createProcessorForNode(
-                    node, graphMap_, makePluginNodeFactoryUnlocked());
-                if (processor == nullptr)
+                const auto kind = GraphBuilder::nodeKindForProtoType(node.type());
+                std::unique_ptr<AudioProcessor> processor;
+                if (kind == AudioGraph::NodeKind::Processor)
                 {
-                    if (errorOut != nullptr)
+                    processor = GraphBuilder::createProcessorForNode(
+                        node, graphMap_, makePluginNodeFactoryUnlocked(), mixerSlicer_);
+                    if (processor == nullptr)
                     {
-                        *errorOut = "Failed to instantiate processor for node: " + node.id();
+                        if (errorOut != nullptr)
+                        {
+                            *errorOut = "Failed to instantiate processor for node: " + node.id();
+                        }
+                        return;
                     }
-                    return;
                 }
-                graphProc->addNode(node.id(),
-                                   std::move(processor),
-                                   GraphBuilder::nodeKindForProtoType(node.type()));
+                graphProc->addNode(node.id(), std::move(processor), kind);
             }
 
             it->second.add_nodes()->CopyFrom(node);
             ok = true;
         });
+        if (ok)
+        {
+            mixerEngine_.rebuildGraphUsers(id);
+        }
         return ok;
     }
 
@@ -795,6 +926,10 @@ namespace ducks::native
             protoGraph.mutable_nodes()->RemoveLast();
             ok = true;
         });
+        if (ok)
+        {
+            mixerEngine_.rebuildGraphUsers(id);
+        }
         return ok;
     }
 
@@ -803,8 +938,9 @@ namespace ducks::native
                                      std::string *errorOut)
     {
         bool ok = false;
+        bool mutated = false;
         std::string idCopy(id);
-        runOnMessageThread([this, idCopy = std::move(idCopy), &con, errorOut, &ok]() {
+        runOnMessageThread([this, idCopy = std::move(idCopy), &con, errorOut, &ok, &mutated]() {
             std::lock_guard<std::mutex> lock(mutex_);
             auto it = graphMap_.find(idCopy);
             if (it == graphMap_.end())
@@ -814,6 +950,16 @@ namespace ducks::native
                     *errorOut = "Graph not found: " + idCopy;
                 }
                 return;
+            }
+
+            // Idempotent: ignore duplicate connections so repeated events never stack ghost edges.
+            for (const auto &existing : it->second.connections())
+            {
+                if (connectionsEqual(existing, con))
+                {
+                    ok = true;
+                    return;
+                }
             }
 
             if (auto *graphProc = getGraphUnlocked(idCopy))
@@ -834,7 +980,12 @@ namespace ducks::native
 
             it->second.add_connections()->CopyFrom(con);
             ok = true;
+            mutated = true;
         });
+        if (mutated)
+        {
+            mixerEngine_.rebuildGraphUsers(id);
+        }
         return ok;
     }
 
@@ -867,23 +1018,18 @@ namespace ducks::native
                 }
             }
 
-            int index = -1;
-            auto &protoGraph = it->second;
-            for (int i = 0; i < protoGraph.connections_size(); ++i)
+            auto *conns = it->second.mutable_connections();
+            int removed = 0;
+            for (int i = conns->size() - 1; i >= 0; --i)
             {
-                const auto &existing = protoGraph.connections(i);
-                if (existing.from().nodeid() == con.from().nodeid() &&
-                    existing.from().channel() == con.from().channel() &&
-                    existing.from().ismidi() == con.from().ismidi() &&
-                    existing.to().nodeid() == con.to().nodeid() &&
-                    existing.to().channel() == con.to().channel() &&
-                    existing.to().ismidi() == con.to().ismidi())
+                if (connectionsEqual(conns->Get(i), con))
                 {
-                    index = i;
-                    break;
+                    conns->SwapElements(i, conns->size() - 1);
+                    conns->RemoveLast();
+                    ++removed;
                 }
             }
-            if (index < 0)
+            if (removed == 0)
             {
                 if (errorOut != nullptr)
                 {
@@ -892,10 +1038,12 @@ namespace ducks::native
                 return;
             }
 
-            protoGraph.mutable_connections()->SwapElements(index, protoGraph.connections_size() - 1);
-            protoGraph.mutable_connections()->RemoveLast();
             ok = true;
         });
+        if (ok)
+        {
+            mixerEngine_.rebuildGraphUsers(id);
+        }
         return ok;
     }
 
@@ -920,6 +1068,36 @@ namespace ducks::native
 
     bool NativeEngine::SetMixerState(const audio::proto::v1::audio::MixerState &state, std::string *errorOut)
     {
+        // Lock-free fast path for fader drags, mute, solo, mono, fxBypass, and route updates:
+        // avoids hopping to the Win32 MessageLoop thread and never blocks the real-time audio callback.
+        if (state.enabled() && mixerEngine_.tryFastUpdate(state))
+        {
+            return true;
+        }
+
+        bool mixerUsesAsio = false;
+        for (const auto &strip : state.strips())
+        {
+            if (strip.sourcekind() == audio::proto::v1::audio::MIXER_SOURCE_DEVICE &&
+                isAsioDeviceType(strip.devicetype()) &&
+                !strip.devicename().empty())
+            {
+                mixerUsesAsio = true;
+                break;
+            }
+        }
+        if (!mixerUsesAsio)
+        {
+            for (const auto &bus : state.buses())
+            {
+                if (isAsioDeviceType(bus.devicetype()) && !bus.devicename().empty())
+                {
+                    mixerUsesAsio = true;
+                    break;
+                }
+            }
+        }
+
         if (state.enabled())
         {
             bool hasRunning = false;
@@ -934,8 +1112,67 @@ namespace ducks::native
         }
 
         bool ok = false;
-        runOnMessageThread([this, &state, errorOut, &ok]() {
-            ok = mixerEngine_.applyState(state, errorOut);
+        runOnMessageThread([this, &state, mixerUsesAsio, errorOut, &ok]() {
+            if (state.enabled())
+            {
+                const auto curDev = deviceController_.currentAudioDeviceInfo();
+                const bool controllerOnAsio = curDev.has_value() && isAsioDeviceType(curDev->type);
+                if (mixerUsesAsio || controllerOnAsio)
+                {
+                    // Yield the main AudioDeviceController stream so Studio Mixer can own
+                    // the exclusive ASIO hardware driver via SharedAsioDuplexEndpoint.
+                    deviceController_.suspendStreams();
+
+                    // If Mixer is requesting an ASIO driver that wasn't visible at startup
+                    // (e.g. another app like Voicemeeter just released its exclusive ASIO lock),
+                    // re-probe PortAudio before opening the shared ASIO master stream.
+                    if (mixerUsesAsio && mixerEngine_.sharedAsioEndpointCount() == 0)
+                    {
+                        const auto asioHost = findHostApiIndex(paASIO);
+                        bool missingAsioDevice = (asioHost < 0);
+                        if (!missingAsioDevice)
+                        {
+                            for (const auto &strip : state.strips())
+                            {
+                                if (strip.sourcekind() == audio::proto::v1::audio::MIXER_SOURCE_DEVICE &&
+                                    isAsioDeviceType(strip.devicetype()) &&
+                                    !strip.devicename().empty() &&
+                                    findDeviceByName(asioHost, strip.devicename(), false, false) == paNoDevice)
+                                {
+                                    missingAsioDevice = true;
+                                    break;
+                                }
+                            }
+                        }
+                        if (!missingAsioDevice)
+                        {
+                            for (const auto &bus : state.buses())
+                            {
+                                if (isAsioDeviceType(bus.devicetype()) &&
+                                    !bus.devicename().empty() &&
+                                    findDeviceByName(asioHost, bus.devicename(), false, false) == paNoDevice)
+                                {
+                                    missingAsioDevice = true;
+                                    break;
+                                }
+                            }
+                        }
+                        if (missingAsioDevice)
+                        {
+                            deviceController_.refreshDevices();
+                        }
+                    }
+                }
+                ok = mixerEngine_.applyState(state, errorOut);
+            }
+            else
+            {
+                ok = mixerEngine_.applyState(state, errorOut);
+                if (deviceController_.isSuspended())
+                {
+                    deviceController_.resumeStreams();
+                }
+            }
         });
         return ok;
     }

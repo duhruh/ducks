@@ -51,13 +51,24 @@ namespace ducks::native
         [[nodiscard]] std::vector<DeviceType> listAudioDevices(std::string_view typeFilter = {}) const;
         std::string setAudioDevice(std::string_view type,
                                    std::string_view input,
-                                   std::string_view output);
+                                   std::string_view output,
+                                   double requestedSampleRate = 0.0,
+                                   int requestedBufferSize = 0);
         [[nodiscard]] std::optional<CurrentDeviceInfo> currentAudioDeviceInfo() const;
         [[nodiscard]] std::pair<double, int> audioSetupOrDefault() const;
 
         void setAudioCallback(AudioCallback callback);
         void clearAudioCallback();
         void setDeviceChangedCallback(DeviceChangedCallback callback);
+
+        // Temporarily closes active PortAudio streams (preserving configured device info)
+        // so Studio Mixer can exclusively own a shared full-duplex ASIO driver.
+        void suspendStreams();
+        std::string resumeStreams();
+        [[nodiscard]] bool isSuspended() const noexcept;
+
+        // Re-probes PortAudio host APIs (WASAPI / ASIO) when no other endpoints hold a lease.
+        bool refreshDevices();
 
         void setupDefaultMidiDevices();
         void addMidiDevice(std::string_view deviceId);
@@ -94,14 +105,17 @@ namespace ducks::native
         std::string openDevicesLocked(const ResolvedDeviceType &resolved,
                                       PaHostApiIndex hostApiIdx,
                                       PaDeviceIndex inputDevice,
-                                      PaDeviceIndex outputDevice);
+                                      PaDeviceIndex outputDevice,
+                                      double requestedSampleRate = 0.0,
+                                      int requestedBufferSize = 0);
         bool openSingleStreamLocked(const ResolvedDeviceType &resolved,
                                     PaDeviceIndex inputDevice,
                                     int inputChannels,
                                     PaDeviceIndex outputDevice,
                                     int outputChannels,
                                     double sampleRate,
-                                    std::string *errorOut);
+                                    std::string *errorOut,
+                                    int requestedBufferSize = 0);
         bool openBridgeStreamsLocked(const ResolvedDeviceType &resolved,
                                      PaDeviceIndex inputDevice,
                                      int inputChannels,
@@ -159,6 +173,7 @@ namespace ducks::native
         std::vector<double> currentSampleRates_;
         std::vector<int> currentBufferSizes_;
         bool streamOpen_ = false;
+        bool suspended_ = false;
 
         mutable SpinLock callbackLock_;
         std::shared_ptr<const AudioCallback> audioCallback_;

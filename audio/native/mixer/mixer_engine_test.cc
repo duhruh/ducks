@@ -227,29 +227,35 @@ namespace ducks::native
         EXPECT_GT(meters.strips(0).peakleftdb(), -20.0f);
         EXPECT_GT(meters.buses(0).peakleftdb(), -20.0f);
 
-        // Solo exclusivity: solo strip 2 -> B1 should be silent
+        // Solo exclusivity: solo strip 2 -> B1 ramps smoothly to silence
         s2->set_solo(true);
         ASSERT_TRUE(engine.applyState(state));
-        ASSERT_TRUE(engine.pushTestInput("strip-1", ones.data(), ones.data(), N));
-        ASSERT_TRUE(engine.pushTestInput("strip-2", twos.data(), twos.data(), N));
-        engine.renderBlock(N);
-        engine.popTestBusOutput("A1", outA1L.data(), outA1R.data(), N);
-        engine.popTestBusOutput("B1", outB1L.data(), outB1R.data(), N);
-        EXPECT_NEAR(outA1L[10], 0.2f, 1e-4f);
-        EXPECT_NEAR(outB1L[10], 0.0f, 1e-4f);
+        for (int b = 0; b < 32; ++b)
+        {
+            ASSERT_TRUE(engine.pushTestInput("strip-1", ones.data(), ones.data(), N));
+            ASSERT_TRUE(engine.pushTestInput("strip-2", twos.data(), twos.data(), N));
+            engine.renderBlock(N);
+            engine.popTestBusOutput("A1", outA1L.data(), outA1R.data(), N);
+            engine.popTestBusOutput("B1", outB1L.data(), outB1R.data(), N);
+        }
+        EXPECT_NEAR(outA1L[N - 1], 0.2f, 1e-4f);
+        EXPECT_NEAR(outB1L[N - 1], 0.0f, 1e-4f);
 
-        // Mono sum on strip 1 (L=0.6, R=0.0 -> L=0.3, R=0.3)
+        // Mono sum on strip 1 (L=0.6, R=0.0 -> L=0.3, R=0.3 after gain ramp settles)
         s2->set_solo(false);
         s2->set_muted(true);
         s1->set_gaindb(0.0f);
         s1->set_mono(true);
         ASSERT_TRUE(engine.applyState(state));
         std::vector<float> lOnly(N, 0.6f);
-        ASSERT_TRUE(engine.pushTestInput("strip-1", lOnly.data(), zeros.data(), N));
-        engine.renderBlock(N);
-        engine.popTestBusOutput("B1", outB1L.data(), outB1R.data(), N);
-        EXPECT_NEAR(outB1L[10], 0.3f, 1e-4f);
-        EXPECT_NEAR(outB1R[10], 0.3f, 1e-4f);
+        for (int b = 0; b < 32; ++b)
+        {
+            ASSERT_TRUE(engine.pushTestInput("strip-1", lOnly.data(), zeros.data(), N));
+            engine.renderBlock(N);
+            engine.popTestBusOutput("B1", outB1L.data(), outB1R.data(), N);
+        }
+        EXPECT_NEAR(outB1L[N - 1], 0.3f, 1e-4f);
+        EXPECT_NEAR(outB1R[N - 1], 0.3f, 1e-4f);
     }
 
     TEST(MixerEngineTest, RunsAttachedFxGraphBypassAndLiveParamSync)
@@ -415,22 +421,37 @@ namespace ducks::native
         constexpr int N = MixerEngine::kMixerBlockSize;
         std::vector<float> a1In(N, 0.35f);
         std::vector<float> b1In(N, 0.15f);
+
+        // Default auto bus priority prefers B1 (Mic Out) over A1.
         ASSERT_TRUE(engine.pushTestInput("s1", a1In.data(), a1In.data(), N));
-        ASSERT_TRUE(engine.pushTestInput("s2", b1In.data(), b1In.data(), N));
-        engine.renderBlock(N);
-
-        ASSERT_EQ(capturedL.size(), static_cast<std::size_t>(N));
-        EXPECT_NEAR(capturedL[10], 0.35f, 1e-5f);
-        EXPECT_NEAR(capturedR[10], 0.35f, 1e-5f);
-
-        // Remove A1 -> callback should fall back to B1.
-        state.clear_buses();
-        state.add_buses()->set_id("B1");
-        ASSERT_TRUE(engine.applyState(state));
         ASSERT_TRUE(engine.pushTestInput("s2", b1In.data(), b1In.data(), N));
         engine.renderBlock(N);
         ASSERT_EQ(capturedL.size(), static_cast<std::size_t>(N));
         EXPECT_NEAR(capturedL[10], 0.15f, 1e-5f);
+
+        // Explicit bus:A1 tap selects A1.
+        engine.setSpectrumTapSource("bus:A1");
+        ASSERT_TRUE(engine.pushTestInput("s1", a1In.data(), a1In.data(), N));
+        ASSERT_TRUE(engine.pushTestInput("s2", b1In.data(), b1In.data(), N));
+        engine.renderBlock(N);
+        EXPECT_NEAR(capturedL[10], 0.35f, 1e-5f);
+
+        // Explicit strip:s1 tap captures s1 directly even if not routed to B1.
+        engine.setSpectrumTapSource("strip:s1");
+        ASSERT_TRUE(engine.pushTestInput("s1", a1In.data(), a1In.data(), N));
+        ASSERT_TRUE(engine.pushTestInput("s2", b1In.data(), b1In.data(), N));
+        engine.renderBlock(N);
+        EXPECT_NEAR(capturedL[10], 0.35f, 1e-5f);
+
+        // Reset to auto and remove B1 -> falls back cleanly to A1.
+        engine.setSpectrumTapSource("");
+        state.clear_buses();
+        state.add_buses()->set_id("A1");
+        ASSERT_TRUE(engine.applyState(state));
+        ASSERT_TRUE(engine.pushTestInput("s1", a1In.data(), a1In.data(), N));
+        engine.renderBlock(N);
+        ASSERT_EQ(capturedL.size(), static_cast<std::size_t>(N));
+        EXPECT_NEAR(capturedL[10], 0.35f, 1e-5f);
     }
 
     TEST(VirtualDriverBridgeTest, RoundTripStereoAndDetection)
@@ -473,5 +494,188 @@ namespace ducks::native
         EXPECT_TRUE(detection.driverInstalled);
         EXPECT_EQ(detection.sharedMemoryPrefix, ducks::kSharedMemoryPrefix);
         ASSERT_EQ(detection.detectedVirtualDevices.size(), 3u);
+    }
+
+    TEST(SharedAsioDuplexEndpointTest, FanOutInputsAndSumOutputsInSingleDuplexCallback)
+    {
+        SharedAsioDuplexEndpoint ep;
+        auto inRing1 = std::make_shared<ducks::StereoRingBuffer>();
+        auto inRing2 = std::make_shared<ducks::StereoRingBuffer>();
+        auto outRingA = std::make_shared<ducks::StereoRingBuffer>();
+        auto outRingB = std::make_shared<ducks::StereoRingBuffer>();
+
+        ep.setAttachments({inRing1, inRing2}, {outRingA, outRingB});
+
+        constexpr int N = 64;
+        std::vector<float> hwInL(N, 0.4f);
+        std::vector<float> hwInR(N, -0.25f);
+        const float *inPtrs[2] = {hwInL.data(), hwInR.data()};
+
+        std::vector<float> busAL(N, 0.3f);
+        std::vector<float> busAR(N, 0.1f);
+        std::vector<float> busBL(N, 0.2f);
+        std::vector<float> busBR(N, -0.05f);
+        outRingA->pushResampled(busAL.data(), busAR.data(), N, 48000.0, 48000.0);
+        outRingB->pushResampled(busBL.data(), busBR.data(), N, 48000.0, 48000.0);
+
+        std::vector<float> hwOutL(N, 0.0f);
+        std::vector<float> hwOutR(N, 0.0f);
+        float *outPtrs[2] = {hwOutL.data(), hwOutR.data()};
+
+        ep.processBlock(inPtrs, 2, outPtrs, 2, N);
+
+        // Both attached input strips received the full hardware ASIO input signal.
+        std::vector<float> cap1L(N), cap1R(N), cap2L(N), cap2R(N);
+        EXPECT_EQ(inRing1->pop(cap1L.data(), cap1R.data(), N), N);
+        EXPECT_EQ(inRing2->pop(cap2L.data(), cap2R.data(), N), N);
+        for (int i = 0; i < N; ++i)
+        {
+            EXPECT_NEAR(cap1L[static_cast<std::size_t>(i)], 0.4f, 1e-5f);
+            EXPECT_NEAR(cap1R[static_cast<std::size_t>(i)], -0.25f, 1e-5f);
+            EXPECT_NEAR(cap2L[static_cast<std::size_t>(i)], 0.4f, 1e-5f);
+            EXPECT_NEAR(cap2R[static_cast<std::size_t>(i)], -0.25f, 1e-5f);
+
+            // Output channels contain the summed output from both attached Mixer buses.
+            EXPECT_NEAR(hwOutL[static_cast<std::size_t>(i)], 0.5f, 1e-5f);
+            EXPECT_NEAR(hwOutR[static_cast<std::size_t>(i)], 0.05f, 1e-5f);
+        }
+
+        // Clearing attachments outputs silence cleanly.
+        ep.setAttachments({}, {});
+        ep.processBlock(inPtrs, 2, outPtrs, 2, N);
+        for (int i = 0; i < N; ++i)
+        {
+            EXPECT_FLOAT_EQ(hwOutL[static_cast<std::size_t>(i)], 0.0f);
+            EXPECT_FLOAT_EQ(hwOutR[static_cast<std::size_t>(i)], 0.0f);
+        }
+    }
+
+    TEST(MixerEngineTest, SharedAsioInputAndOutputRoutingWithInlineGraph)
+    {
+        MixerEngine engine;
+        engine.setOpenEndpoints(false);
+        engine.setGraphFactory([](std::string_view, double, int) {
+            return std::make_unique<TestGainGraphProcessor>(0.25f); // -12 dB (~0.2512x)
+        });
+
+        audio::proto::v1::audio::MixerState state;
+        state.set_enabled(true);
+
+        auto *busA1 = state.add_buses();
+        busA1->set_id("A1");
+        busA1->set_name("Monitor");
+        busA1->set_devicetype("ASIO");
+        busA1->set_devicename("Yamaha Steinberg USB ASIO");
+        busA1->set_gaindb(0.0f);
+
+        auto *micStrip = state.add_strips();
+        micStrip->set_id("mic1");
+        micStrip->set_name("Mic");
+        micStrip->set_sourcekind(audio::proto::v1::audio::MIXER_SOURCE_DEVICE);
+        micStrip->set_devicetype("ASIO");
+        micStrip->set_devicename("Yamaha Steinberg USB ASIO");
+        micStrip->set_graphid("voice-fx");
+        micStrip->set_gaindb(0.0f);
+        micStrip->add_routes("A1");
+
+        std::string err;
+        ASSERT_TRUE(engine.applyState(state, &err)) << err;
+        EXPECT_TRUE(engine.isEnabled());
+        EXPECT_EQ(engine.sharedAsioEndpointCount(), 0u); // openEndpoints=false in headless test
+
+        constexpr int N = MixerEngine::kMixerBlockSize;
+        std::vector<float> inL(N, 0.8f);
+        std::vector<float> inR(N, -0.4f);
+        ASSERT_TRUE(engine.pushTestInput("mic1", inL.data(), inR.data(), N));
+        engine.renderBlock(N);
+
+        std::vector<float> outL(N, 0.0f);
+        std::vector<float> outR(N, 0.0f);
+        EXPECT_EQ(engine.popTestBusOutput("A1", outL.data(), outR.data(), N), N);
+        const float expectedGain = dbToGain(-12.0f);
+        EXPECT_NEAR(outL[16], 0.8f * expectedGain, 1e-4f);
+        EXPECT_NEAR(outR[16], -0.4f * expectedGain, 1e-4f);
+    }
+
+    TEST(MixerEngineTest, GainFaderChangesRampSmoothlyWithoutStepJumps)
+    {
+        MixerEngine engine;
+        engine.setOpenEndpoints(false);
+
+        audio::proto::v1::audio::MixerState state;
+        state.set_enabled(true);
+        state.add_buses()->set_id("A1");
+
+        auto *strip = state.add_strips();
+        strip->set_id("mic1");
+        strip->set_gaindb(0.0f);
+        strip->add_routes("A1");
+
+        ASSERT_TRUE(engine.applyState(state));
+
+        constexpr int N = MixerEngine::kMixerBlockSize;
+        std::vector<float> dcIn(N, 0.8f);
+        std::vector<float> outL(N, 0.0f);
+        std::vector<float> outR(N, 0.0f);
+
+        // Prime at 0 dB (unity gain).
+        ASSERT_TRUE(engine.pushTestInput("mic1", dcIn.data(), dcIn.data(), N));
+        engine.renderBlock(N);
+        ASSERT_EQ(engine.popTestBusOutput("A1", outL.data(), outR.data(), N), N);
+        EXPECT_NEAR(outL[N - 1], 0.8f, 1e-4f);
+
+        // Drop fader abruptly to -20 dB (0.1x) -> fast path should smoothly ramp per-sample.
+        state.mutable_strips(0)->set_gaindb(-20.0f);
+        ASSERT_TRUE(engine.applyState(state));
+
+        ASSERT_TRUE(engine.pushTestInput("mic1", dcIn.data(), dcIn.data(), N));
+        engine.renderBlock(N);
+        ASSERT_EQ(engine.popTestBusOutput("A1", outL.data(), outR.data(), N), N);
+
+        // First sample should stay very close to 0.8 (no harsh step jump),
+        // and samples should decrease monotonically toward ~0.08.
+        EXPECT_GT(outL[0], 0.78f);
+        EXPECT_LT(outL[N - 1], 0.65f);
+        for (int i = 1; i < N; ++i)
+        {
+            const float diff = outL[static_cast<std::size_t>(i - 1)] - outL[static_cast<std::size_t>(i)];
+            EXPECT_GE(diff, 0.0f);
+            EXPECT_LT(diff, 0.01f); // Tiny per-sample delta => zero zipper noise
+        }
+    }
+
+    TEST(SharedAsioDuplexEndpointTest, SynchronousMasterClockCallbackDrivesLockstepRoundTrip)
+    {
+        SharedAsioDuplexEndpoint ep;
+        auto inRing = std::make_shared<ducks::StereoRingBuffer>();
+        auto outRing = std::make_shared<ducks::StereoRingBuffer>();
+
+        ep.setAttachments({inRing}, {outRing});
+        ep.setRenderClockCallback([&](int numFrames, double sr) {
+            std::vector<float> l(static_cast<std::size_t>(numFrames), 0.0f);
+            std::vector<float> r(static_cast<std::size_t>(numFrames), 0.0f);
+            EXPECT_EQ(inRing->pop(l.data(), r.data(), numFrames), numFrames);
+            for (int i = 0; i < numFrames; ++i)
+            {
+                l[static_cast<std::size_t>(i)] *= 0.5f;
+                r[static_cast<std::size_t>(i)] *= 0.5f;
+            }
+            outRing->pushResampled(l.data(), r.data(), numFrames, sr, sr);
+        });
+
+        constexpr int N = 128;
+        std::vector<float> hwInL(N, 0.6f);
+        std::vector<float> hwInR(N, -0.4f);
+        const float *inPtrs[2] = {hwInL.data(), hwInR.data()};
+        std::vector<float> hwOutL(N, 0.0f);
+        std::vector<float> hwOutR(N, 0.0f);
+        float *outPtrs[2] = {hwOutL.data(), hwOutR.data()};
+
+        ep.processBlock(inPtrs, 2, outPtrs, 2, N);
+        for (int i = 0; i < N; ++i)
+        {
+            EXPECT_NEAR(hwOutL[static_cast<std::size_t>(i)], 0.3f, 1e-5f);
+            EXPECT_NEAR(hwOutR[static_cast<std::size_t>(i)], -0.2f, 1e-5f);
+        }
     }
 } // namespace ducks::native

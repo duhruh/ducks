@@ -137,7 +137,8 @@ namespace ducks::native
     std::unique_ptr<AudioProcessor> GraphBuilder::createProcessorForNode(
         const ProtoGraph::Node &node,
         const AudioProcessorGraphMap &graphMap,
-        const PluginNodeFactory &pluginFactory)
+        const PluginNodeFactory &pluginFactory,
+        const std::shared_ptr<SpectrumAnalyserSlicer> &sharedSlicer)
     {
         switch (node.type())
         {
@@ -151,7 +152,7 @@ namespace ducks::native
         case ProtoGraph::Node::MicCheck:
             return std::make_unique<MicCheckProcessor>();
         case ProtoGraph::Node::Analyser:
-            return std::make_unique<SpectrumAnalyserProcessor>();
+            return std::make_unique<SpectrumAnalyserProcessor>(sharedSlicer);
         case ProtoGraph::Node::Plugin:
             if (!pluginFactory)
             {
@@ -162,7 +163,7 @@ namespace ducks::native
         case ProtoGraph::Node::Graph:
             if (const auto it = graphMap.find(node.id()); it != graphMap.end())
             {
-                return buildGraph(it->second, graphMap, pluginFactory);
+                return buildGraph(it->second, graphMap, pluginFactory, sharedSlicer);
             }
             spdlog::error("Nested graph not found: {0}", node.id());
             return nullptr;
@@ -175,7 +176,8 @@ namespace ducks::native
     void GraphBuilder::populateGraph(AudioGraph &target,
                                      const ProtoGraph &protoGraph,
                                      const AudioProcessorGraphMap &graphMap,
-                                     const PluginNodeFactory &pluginFactory)
+                                     const PluginNodeFactory &pluginFactory,
+                                     const std::shared_ptr<SpectrumAnalyserSlicer> &sharedSlicer)
     {
         spdlog::debug("Creating native AudioGraph {0}", protoGraph.id());
         target.clear();
@@ -188,7 +190,7 @@ namespace ducks::native
             std::unique_ptr<AudioProcessor> processor;
             if (kind == AudioGraph::NodeKind::Processor)
             {
-                processor = createProcessorForNode(node, graphMap, pluginFactory);
+                processor = createProcessorForNode(node, graphMap, pluginFactory, sharedSlicer);
                 if (processor == nullptr)
                 {
                     spdlog::error("Skipping node '{0}': failed to create processor", node.id());
@@ -223,10 +225,11 @@ namespace ducks::native
     std::unique_ptr<AudioGraph> GraphBuilder::buildGraph(
         const ProtoGraph &protoGraph,
         const AudioProcessorGraphMap &graphMap,
-        const PluginNodeFactory &pluginFactory)
+        const PluginNodeFactory &pluginFactory,
+        const std::shared_ptr<SpectrumAnalyserSlicer> &sharedSlicer)
     {
         auto graph = std::make_unique<AudioGraph>();
-        populateGraph(*graph, protoGraph, graphMap, pluginFactory);
+        populateGraph(*graph, protoGraph, graphMap, pluginFactory, sharedSlicer);
         return graph;
     }
 
