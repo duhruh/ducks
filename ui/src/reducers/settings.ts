@@ -34,7 +34,7 @@ const initialState: SettingsState = {
   ducks: {
     exe: "",
     configPath: "",
-    engineVariant: "juce",
+    engineVariant: "native",
     autoStartEngine: true,
     onboardingCompleted: false,
     launchAtStartup: false,

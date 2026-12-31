@@ -13,7 +13,7 @@ import {
   type ReactFlowInstance,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { useCallback, useEffect, useState, type DragEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { shallowEqual, useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import BuiltinNodeInspector from "../components/BuiltinNodeInspector";
@@ -66,11 +66,13 @@ import {
   listPlugins,
   setPluginFilter,
 } from "../reducers/plugins";
+import { updateMixerStrip } from "../reducers/mixer";
 import {
   selectAuth,
   selectDashboard,
   selectDucks,
   selectGraph,
+  selectMixer,
   selectPlugins,
   selectSettings,
   useAppDispatch,
@@ -172,11 +174,24 @@ const getMiniMapNodeColor = (node: FlowGraphNode): string => {
   }
 };
 
+const BUILTIN_DEFAULT_NAMES = new Set(
+  STARTER_PRESETS.flatMap((p) => [
+    p.graph.id.trim().toLowerCase(),
+    p.name.trim().toLowerCase(),
+  ])
+);
+
+function isBuiltInDefaultGraphId(idOrName: string): boolean {
+  const normalized = idOrName.trim().toLowerCase();
+  return normalized.length > 0 && BUILTIN_DEFAULT_NAMES.has(normalized);
+}
+
 const GraphEditor = () => {
   const auth = useSelector(selectAuth, shallowEqual);
   const ducks = useSelector(selectDucks, shallowEqual);
   const dashboard = useSelector(selectDashboard, shallowEqual);
   const graph = useSelector(selectGraph, shallowEqual);
+  const mixer = useSelector(selectMixer, shallowEqual);
   const plugins = useSelector(selectPlugins, shallowEqual);
   const settings = useSelector(selectSettings, shallowEqual);
   const dispatch = useAppDispatch();
@@ -188,6 +203,57 @@ const GraphEditor = () => {
     Record<string, { width: number; height: number }>
   >({});
   const [inspectedNodeId, setInspectedNodeId] = useState<string | null>(null);
+  const autoLoadedRef = useRef(false);
+  const inFlightConnectionsRef = useRef<Set<string>>(new Set());
+
+  const activeMixerStrips = useMemo(
+    () => (mixer.enabled ? mixer.strips.filter((s) => Boolean(s.graphId)) : []),
+    [mixer.enabled, mixer.strips]
+  );
+
+  const mixerStripsUsingEditGraph = useMemo(
+    () =>
+      activeMixerStrips.filter(
+        (s) => graph.editGraph.id !== "" && s.graphId === graph.editGraph.id
+      ),
+    [activeMixerStrips, graph.editGraph.id]
+  );
+
+  const isEditingBuiltInDefault = isBuiltInDefaultGraphId(graph.editGraph.id);
+
+  const loadGraphById = useCallback(
+    (graphId: string) => {
+      if (!graphId) return;
+      // Always load pristine template for built-in defaults so defaults can never be mutated.
+      const starter = STARTER_PRESETS.find((p) => p.graph.id === graphId);
+      const targetProto =
+        starter?.graph ?? dashboard.graphs.find((g) => g.id === graphId);
+      if (!targetProto) return;
+      dispatch(setEditGraph(protoToGraph(deepCopy(targetProto))));
+      dispatch(setOwnedGraphName(starter ? starter.name : targetProto.id));
+    },
+    [dashboard.graphs, dispatch]
+  );
+
+  // If the Patchbay opens empty while a Studio Mixer FX or standalone chain is active,
+  // auto-load the active chain so you can inspect and tweak it live right away.
+  useEffect(() => {
+    if (autoLoadedRef.current || graph.editGraph.nodes.length > 0) {
+      return;
+    }
+    const candidateId =
+      activeMixerStrips[0]?.graphId || dashboard.currentlyRunning || "";
+    if (!candidateId) {
+      return;
+    }
+    autoLoadedRef.current = true;
+    loadGraphById(candidateId);
+  }, [
+    activeMixerStrips,
+    dashboard.currentlyRunning,
+    graph.editGraph.nodes.length,
+    loadGraphById,
+  ]);
 
   useEffect(() => {
     setInspectedNodeId(null);
@@ -262,25 +328,78 @@ const GraphEditor = () => {
 
   const isCurrentGraphRunning = () =>
     graph.editGraph.id !== "" &&
-    graph.editGraph.id === dashboard.currentlyRunning &&
-    ducks.isRunning;
+    ducks.isRunning &&
+    (graph.editGraph.id === dashboard.currentlyRunning ||
+      mixerStripsUsingEditGraph.length > 0);
 
   const isGraphVisuallyLive = () =>
     graph.editGraph.id !== "" &&
-    graph.editGraph.id === dashboard.currentlyRunning &&
+    (graph.editGraph.id === dashboard.currentlyRunning ||
+      mixerStripsUsingEditGraph.length > 0) &&
     (ducks.isRunning || auth.isDemo);
 
   const running = isGraphVisuallyLive();
+  const liveLabel =
+    mixerStripsUsingEditGraph.length > 0
+      ? mixerStripsUsingEditGraph.map((s) => s.name).join(", ")
+      : undefined;
+
+  // Persist ownedGraph using the latest Redux state (never a stale render closure).
+  // Built-in defaults can be auditioned live, but changes never persist unless saved as a new name.
+  const persistLatestOwnedGraph = useCallback(() => {
+    const latest = store.getState().graph;
+    if (!latest.editGraph.id || isBuiltInDefaultGraphId(latest.editGraph.id)) {
+      return;
+    }
+    void dispatch(
+      updateOwnedGraph({
+        editGraph: latest.editGraph,
+        ownedGraph: latest.ownedGraph,
+      })
+    );
+  }, [dispatch]);
+
+  // Full graph sync for bulk non-incremental operations (Undo, Redo, inline Splice)
+  // that already updated Redux synchronously before calling this.
+  const syncLiveGraphFull = useCallback(() => {
+    if (!ducks.isRunning) {
+      return;
+    }
+    const latest = store.getState().graph.editGraph;
+    if (!latest.id) {
+      return;
+    }
+    const usedByMixer =
+      mixer.enabled &&
+      mixer.strips.some((s) => Boolean(s.graphId) && s.graphId === latest.id);
+    const usedStandalone =
+      !mixer.enabled && latest.id === dashboard.currentlyRunning;
+    if (!usedByMixer && !usedStandalone) {
+      return;
+    }
+    const proto = graphToProto(latest);
+    if (usedByMixer) {
+      void services.audio.CreateGraph({ graph: proto });
+    } else {
+      void services.audio
+        .CreateGraph({ graph: proto })
+        .then(() => services.audio.EnableGraph({ graph: { id: proto.id } }));
+    }
+  }, [dashboard.currentlyRunning, ducks.isRunning, mixer.enabled, mixer.strips]);
   const canUndo = (graph.history?.past?.length ?? 0) > 0;
   const canRedo = (graph.history?.future?.length ?? 0) > 0;
 
   const onUndo = useCallback(() => {
     dispatch(undoGraph());
-  }, [dispatch]);
+    syncLiveGraphFull();
+    persistLatestOwnedGraph();
+  }, [dispatch, persistLatestOwnedGraph, syncLiveGraphFull]);
 
   const onRedo = useCallback(() => {
     dispatch(redoGraph());
-  }, [dispatch]);
+    syncLiveGraphFull();
+    persistLatestOwnedGraph();
+  }, [dispatch, persistLatestOwnedGraph, syncLiveGraphFull]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -424,20 +543,48 @@ const GraphEditor = () => {
     })();
   };
 
-  const onUpdateOwnedGraph = () => {
-    void dispatch(
-      updateOwnedGraph({
-        editGraph: graph.editGraph,
-        ownedGraph: graph.ownedGraph,
-      })
-    );
-  };
-
   const onRunGraph = () => {
+    if (mixer.enabled && ducks.isRunning) {
+      const targetStrip =
+        mixerStripsUsingEditGraph[0] ??
+        mixer.strips.find((s) => s.sourceKind === "MIXER_SOURCE_DEVICE") ??
+        mixer.strips[0];
+      if (targetStrip && graph.editGraph.id) {
+        const proto = graphToProto(graph.editGraph);
+        void (async () => {
+          await services.audio.CreateGraph({ graph: proto });
+          dispatch(
+            updateMixerStrip({
+              id: targetStrip.id,
+              patch: { graphId: proto.id },
+            })
+          );
+          const nextStrips = mixer.strips.map((s) =>
+            s.id === targetStrip.id ? { ...s, graphId: proto.id } : s
+          );
+          await services.audio.SetMixerState({
+            state: {
+              enabled: mixer.enabled,
+              strips: nextStrips,
+              buses: mixer.buses,
+            },
+          });
+          dispatch(
+            addGraphMessage({
+              severity: "success",
+              text: `Applied "${proto.id}" live to ${targetStrip.name}`,
+            })
+          );
+        })();
+      }
+      return;
+    }
     if (!ducks.isRunning && !auth.isDemo && window.ducksApi?.process) {
       const proto = graphToProto(graph.editGraph);
       if (proto.id) {
-        dispatch(upsertSavedGraph(proto));
+        if (!isBuiltInDefaultGraphId(proto.id)) {
+          dispatch(upsertSavedGraph(proto));
+        }
         dispatch(setCurrentlyRunningGraph(proto.id));
       }
       services.processRunner.setExecConfig(
@@ -451,6 +598,25 @@ const GraphEditor = () => {
   };
 
   const onStopGraph = () => {
+    if (mixer.enabled && mixerStripsUsingEditGraph.length > 0) {
+      const clearedIds = new Set(mixerStripsUsingEditGraph.map((s) => s.id));
+      for (const s of mixerStripsUsingEditGraph) {
+        dispatch(updateMixerStrip({ id: s.id, patch: { graphId: "" } }));
+      }
+      if (ducks.isRunning) {
+        const nextStrips = mixer.strips.map((s) =>
+          clearedIds.has(s.id) ? { ...s, graphId: "" } : s
+        );
+        void services.audio.SetMixerState({
+          state: {
+            enabled: mixer.enabled,
+            strips: nextStrips,
+            buses: mixer.buses,
+          },
+        });
+      }
+      return;
+    }
     void dispatch(stopGraph());
   };
 
@@ -503,7 +669,74 @@ const GraphEditor = () => {
 
   const onNameChange = (name: string) => {
     dispatch(setOwnedGraphName(name));
-    onUpdateOwnedGraph();
+    persistLatestOwnedGraph();
+  };
+
+  const handleSaveAsCustomCopy = () => {
+    const requestedName = (graph.ownedGraph.name || "").trim();
+    if (!requestedName || isBuiltInDefaultGraphId(requestedName)) {
+      const suggested = `${graph.editGraph.id} (Custom)`;
+      dispatch(setOwnedGraphName(suggested));
+      dispatch(
+        addGraphMessage({
+          severity: "warning",
+          text: `Built-in defaults cannot be overwritten. Suggested name "${suggested}" — click Save As Copy again (or type your own name) to save.`,
+        })
+      );
+      return;
+    }
+
+    const originalDefaultId = graph.editGraph.id;
+    const customProto: AudioGraphProto = {
+      ...graphToProto(graph.editGraph),
+      id: requestedName,
+    };
+
+    dispatch(upsertSavedGraph(customProto));
+    dispatch(setEditGraph(protoToGraph(customProto)));
+    dispatch(setOwnedGraphName(requestedName));
+
+    void (async () => {
+      if (ducks.isRunning) {
+        // Restore the untouched built-in default on the engine before uploading the custom copy.
+        const pristineDefault = STARTER_PRESETS.find(
+          (p) => p.graph.id === originalDefaultId
+        )?.graph;
+        if (pristineDefault) {
+          await services.audio.CreateGraph({ graph: pristineDefault });
+        }
+        await services.audio.CreateGraph({ graph: customProto });
+
+        if (mixer.enabled && mixerStripsUsingEditGraph.length > 0) {
+          const stripIds = new Set(mixerStripsUsingEditGraph.map((s) => s.id));
+          for (const s of mixerStripsUsingEditGraph) {
+            dispatch(
+              updateMixerStrip({ id: s.id, patch: { graphId: requestedName } })
+            );
+          }
+          const nextStrips = mixer.strips.map((s) =>
+            stripIds.has(s.id) ? { ...s, graphId: requestedName } : s
+          );
+          await services.audio.SetMixerState({
+            state: {
+              enabled: mixer.enabled,
+              strips: nextStrips,
+              buses: mixer.buses,
+            },
+          });
+        }
+      }
+      dispatch(
+        addGraphMessage({
+          severity: "success",
+          text: `Saved custom chain "${requestedName}"${
+            mixerStripsUsingEditGraph.length > 0
+              ? ` and applied to ${mixerStripsUsingEditGraph.map((s) => s.name).join(", ")}`
+              : ""
+          }.`,
+        })
+      );
+    })();
   };
 
   const onSaveGraph = () => {
@@ -514,6 +747,11 @@ const GraphEditor = () => {
           text: "Graph needs id.",
         })
       );
+      return;
+    }
+
+    if (isEditingBuiltInDefault) {
+      handleSaveAsCustomCopy();
       return;
     }
 
@@ -539,13 +777,15 @@ const GraphEditor = () => {
 
   const addOrRemoveMidi = () => {
     const thunk = hasMidi() ? deleteMidiNodes : addMidiNodes;
-    void dispatch(
-      thunk({
-        editGraph: graph.editGraph,
-        updateAudioServer: isCurrentGraphRunning(),
-      })
-    );
-    onUpdateOwnedGraph();
+    void (async () => {
+      await dispatch(
+        thunk({
+          editGraph: store.getState().graph.editGraph,
+          updateAudioServer: isCurrentGraphRunning(),
+        })
+      );
+      persistLatestOwnedGraph();
+    })();
   };
 
   const onDeleteGraph = () => {
@@ -553,14 +793,16 @@ const GraphEditor = () => {
   };
 
   const onRemoveLine = (id: string) => {
-    void dispatch(
-      removeGraphConnection({
-        graph: graph.editGraph,
-        connectionId: id,
-        updateAudioServer: isCurrentGraphRunning(),
-      })
-    );
-    onUpdateOwnedGraph();
+    void (async () => {
+      await dispatch(
+        removeGraphConnection({
+          graph: store.getState().graph.editGraph,
+          connectionId: id,
+          updateAudioServer: isCurrentGraphRunning(),
+        })
+      );
+      persistLatestOwnedGraph();
+    })();
   };
 
   const onNodeLocked = (nodeId: string, data: GraphNodeData) => {
@@ -634,28 +876,50 @@ const GraphEditor = () => {
       data: {},
     };
 
-    void dispatch(
-      addGraphConnection({
-        editGraph: graph.editGraph,
-        connection: edge,
-        updateAudioServer: isCurrentGraphRunning(),
-      })
+    const latestEditGraph = store.getState().graph.editGraph;
+    const alreadyExists = latestEditGraph.connections.some(
+      (c) =>
+        c.id === edge.id ||
+        (c.source === edge.source &&
+          c.sourceHandle === edge.sourceHandle &&
+          c.target === edge.target &&
+          c.targetHandle === edge.targetHandle)
     );
-    onUpdateOwnedGraph();
+    if (alreadyExists || inFlightConnectionsRef.current.has(edge.id)) {
+      return;
+    }
+    inFlightConnectionsRef.current.add(edge.id);
+
+    void (async () => {
+      try {
+        await dispatch(
+          addGraphConnection({
+            editGraph: latestEditGraph,
+            connection: edge,
+            updateAudioServer: isCurrentGraphRunning(),
+          })
+        );
+        persistLatestOwnedGraph();
+      } finally {
+        inFlightConnectionsRef.current.delete(edge.id);
+      }
+    })();
   };
 
   const onDeleteNode = (node: { id: string }) => {
     if (inspectedNodeId === node.id) {
       setInspectedNodeId(null);
     }
-    void dispatch(
-      deleteGraphNode({
-        editGraph: graph.editGraph,
-        node,
-        updateAudioServer: isCurrentGraphRunning(),
-      })
-    );
-    onUpdateOwnedGraph();
+    void (async () => {
+      await dispatch(
+        deleteGraphNode({
+          editGraph: store.getState().graph.editGraph,
+          node,
+          updateAudioServer: isCurrentGraphRunning(),
+        })
+      );
+      persistLatestOwnedGraph();
+    })();
   };
 
   const onLaunchPluginEditor = (nodeId: string) => {
@@ -689,13 +953,13 @@ const GraphEditor = () => {
   };
 
   const onLoadStarterPreset = (preset: StarterPreset) => {
-    dispatch(upsertSavedGraph(preset.graph));
-    dispatch(setEditGraph(protoToGraph(preset.graph)));
+    // Load a pristine copy without mutating saved user chains; defaults require Save As Copy.
+    dispatch(setEditGraph(protoToGraph(deepCopy(preset.graph))));
     dispatch(setOwnedGraphName(preset.name));
     dispatch(
       addGraphMessage({
-        severity: "success",
-        text: `Loaded preset: ${preset.name}`,
+        severity: "info",
+        text: `Loaded built-in default "${preset.name}" — enter a new name and click Save As Copy to keep changes.`,
       })
     );
   };
@@ -875,22 +1139,11 @@ const GraphEditor = () => {
             })
           );
           if (liveAtDrop) {
-            const updatedProto = graphToProto(store.getState().graph.editGraph);
-            void services.audio
-              .CreateGraph({ graph: updatedProto })
-              .then(() =>
-                services.audio.EnableGraph({ graph: { id: updatedProto.id } })
-              );
+            syncLiveGraphFull();
           }
         }
       }
-      const latestGraph = store.getState().graph;
-      void dispatch(
-        updateOwnedGraph({
-          editGraph: latestGraph.editGraph,
-          ownedGraph: latestGraph.ownedGraph,
-        })
-      );
+      persistLatestOwnedGraph();
     })();
   };
 
@@ -944,6 +1197,8 @@ const GraphEditor = () => {
         onStopGraph={onStopGraph}
         onShareGraph={onShareGraph}
         isRunning={running}
+        liveLabel={liveLabel}
+        isBuiltInDefault={isEditingBuiltInDefault}
         onNameChange={onNameChange}
         saveGraph={onSaveGraph}
         hasMidi={hasMidi()}
@@ -957,6 +1212,106 @@ const GraphEditor = () => {
         onExportGraph={onExportGraph}
         onImportGraph={onImportGraph}
       />
+      {(activeMixerStrips.length > 0 || isEditingBuiltInDefault) && (
+        <Box sx={{ display: "flex", flexDirection: "column", gap: 0.75 }}>
+          {activeMixerStrips.length > 0 && (
+            <Box
+              data-testid="patchbay-mixer-strip-switcher"
+              sx={{
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                gap: 0.75,
+                px: 1.5,
+                py: 0.75,
+                borderRadius: "9px",
+                bgcolor: "#102544",
+                border: "1px solid rgba(147, 197, 253, 0.16)",
+              }}
+            >
+              <Typography
+                variant="caption"
+                sx={{
+                  color: "#94a3b8",
+                  fontWeight: 800,
+                  letterSpacing: "0.06em",
+                  fontSize: "0.66rem",
+                  mr: 0.5,
+                }}
+              >
+                LIVE MIXER INSERTS:
+              </Typography>
+              {activeMixerStrips.map((strip) => {
+                const isSelected = graph.editGraph.id === strip.graphId;
+                return (
+                  <Chip
+                    key={strip.id}
+                    clickable
+                    size="small"
+                    data-testid={`load-mixer-fx-${strip.id}`}
+                    label={`${strip.name} • ${strip.graphId}`}
+                    onClick={() => loadGraphById(strip.graphId)}
+                    sx={{
+                      height: 24,
+                      fontSize: "0.7rem",
+                      fontWeight: 700,
+                      bgcolor: isSelected
+                        ? "rgba(34, 197, 94, 0.18)"
+                        : "rgba(41, 121, 255, 0.14)",
+                      color: isSelected ? "#4ade80" : "#bfdbfe",
+                      border: isSelected
+                        ? "1px solid rgba(34, 197, 94, 0.45)"
+                        : "1px solid rgba(96, 165, 250, 0.28)",
+                      "&:hover": {
+                        borderColor: isSelected ? "#4ade80" : "#60a5fa",
+                      },
+                    }}
+                  />
+                );
+              })}
+            </Box>
+          )}
+
+          {isEditingBuiltInDefault && (
+            <Alert
+              severity="warning"
+              data-testid="builtin-default-banner"
+              action={
+                <Button
+                  color="inherit"
+                  size="small"
+                  variant="outlined"
+                  data-testid="save-as-copy-button"
+                  onClick={handleSaveAsCustomCopy}
+                  sx={{
+                    textTransform: "none",
+                    fontWeight: 800,
+                    fontSize: "0.72rem",
+                    borderColor: "rgba(255, 212, 59, 0.55)",
+                    color: "#ffd43b",
+                    "&:hover": {
+                      borderColor: "#ffd43b",
+                      bgcolor: "rgba(255, 212, 59, 0.12)",
+                    },
+                  }}
+                >
+                  Save As Copy
+                </Button>
+              }
+              sx={{
+                py: 0.35,
+                borderRadius: "9px",
+                bgcolor: "rgba(255, 212, 59, 0.1)",
+                color: "#fef3c7",
+                border: "1px solid rgba(255, 212, 59, 0.35)",
+                "& .MuiAlert-icon": { color: "#ffd43b" },
+              }}
+            >
+              <strong>Built-in Default (“{graph.editGraph.id}”):</strong> You can edit and audition changes live, but built-in defaults cannot be overwritten — enter a new name above and click <strong>Save As Copy</strong> to keep your version.
+            </Alert>
+          )}
+        </Box>
+      )}
       <ReactFlowProvider>
         <GraphContent>
           <GraphArea>

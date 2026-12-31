@@ -100,4 +100,25 @@ namespace ducks::native
             EXPECT_FALSE(dev.name.empty());
         }
     }
+
+    TEST(DeviceControllerTest, SuspendResumeAndRefreshLifecycle)
+    {
+        AudioDeviceController controller;
+        ASSERT_TRUE(controller.isInitialised());
+
+        EXPECT_FALSE(controller.isSuspended());
+        controller.suspendStreams();
+        EXPECT_TRUE(controller.isSuspended());
+
+        // Refreshing while controller is the sole PortAudio lease holder succeeds cleanly.
+        EXPECT_TRUE(controller.refreshDevices());
+        EXPECT_TRUE(controller.isInitialised());
+
+        // Resuming clears suspended flag cleanly (even on headless machines).
+        (void)controller.resumeStreams();
+        EXPECT_FALSE(controller.isSuspended());
+
+        controller.shutdown();
+        EXPECT_FALSE(controller.isInitialised());
+    }
 } // namespace ducks::native

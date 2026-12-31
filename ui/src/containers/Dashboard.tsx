@@ -51,11 +51,13 @@ import {
 } from "../reducers/dashboard";
 import { setMasterGain } from "../reducers/ducks";
 import { newGraph, setEditGraph, setOwnedGraphName } from "../reducers/graph";
+import { setSpectrumTapSource, updateMixerStrip } from "../reducers/mixer";
 import { services } from "../store";
 import {
   selectAuth,
   selectDashboard,
   selectDucks,
+  selectMixer,
   selectSettings,
   useAppDispatch,
 } from "../store/hooks";
@@ -96,6 +98,7 @@ const Dashboard = ({ onOpenSetupWizard }: DashboardProps = {}) => {
   const auth = useSelector(selectAuth, shallowEqual);
   const ducks = useSelector(selectDucks, shallowEqual);
   const dashboard = useSelector(selectDashboard, shallowEqual);
+  const mixer = useSelector(selectMixer, shallowEqual);
   const settings = useSelector(selectSettings, shallowEqual);
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
@@ -105,17 +108,106 @@ const Dashboard = ({ onOpenSetupWizard }: DashboardProps = {}) => {
   const [muted, setMuted] = useState<boolean>(false);
   const [lastGainBeforeMute, setLastGainBeforeMute] = useState<number>(75);
 
+  // Map every graphId currently attached to ANY Studio Mixer strip -> list of strip names using it.
+  const mixerGraphUsersMap = useMemo(() => {
+    const map = new Map<string, string[]>();
+    if (!mixer.enabled) return map;
+    for (const strip of mixer.strips) {
+      if (!strip.graphId) continue;
+      const list = map.get(strip.graphId) ?? [];
+      list.push(strip.name || strip.id);
+      map.set(strip.graphId, list);
+    }
+    return map;
+  }, [mixer.enabled, mixer.strips]);
+
+  const activeMixerFxStrips = useMemo(
+    () => (mixer.enabled ? mixer.strips.filter((s) => Boolean(s.graphId)) : []),
+    [mixer.enabled, mixer.strips]
+  );
+
+  // When Studio Mixer is active, Home mirrors the primary hardware/FX strip (e.g. Mic 1)
+  // for 1-click preset activation & Quick Voice Controls, while lighting up ALL strips' FX cards.
+  const primaryMixerStrip = useMemo(() => {
+    if (!mixer.enabled || mixer.strips.length === 0) return null;
+    return (
+      mixer.strips.find((s) => Boolean(s.graphId)) ??
+      mixer.strips.find((s) => s.sourceKind === "MIXER_SOURCE_DEVICE") ??
+      mixer.strips[0]
+    );
+  }, [mixer.enabled, mixer.strips]);
+
+  const effectiveRunningGraphId = mixer.enabled
+    ? primaryMixerStrip?.graphId ?? ""
+    : dashboard.currentlyRunning;
+
+  const spectrumTapOptions = useMemo(() => {
+    if (!mixer.enabled) return undefined;
+    const autoMic = mixer.strips.find(
+      (s) => s.sourceKind === "MIXER_SOURCE_DEVICE" && Boolean(s.deviceName)
+    );
+    const options: Array<{ value: string; label: string }> = [
+      {
+        value: "",
+        label: autoMic
+          ? `Auto (${autoMic.name} post-FX)`
+          : "Auto (Mic / B1 Out)",
+      },
+    ];
+    for (const strip of mixer.strips) {
+      const fxSuffix = strip.graphId ? ` • ${strip.graphId}` : "";
+      options.push({
+        value: `strip:${strip.id}`,
+        label: `Channel: ${strip.name}${fxSuffix}`,
+      });
+    }
+    for (const bus of mixer.buses) {
+      options.push({
+        value: `bus:${bus.id}`,
+        label: `Bus ${bus.id}: ${bus.name}`,
+      });
+    }
+    return options;
+  }, [mixer.enabled, mixer.strips, mixer.buses]);
+
+  const getGraphUsers = (graphId: string): string[] => {
+    if (!graphId) return [];
+    if (mixer.enabled) {
+      return mixerGraphUsersMap.get(graphId) ?? [];
+    }
+    return dashboard.currentlyRunning === graphId ? ["Standalone"] : [];
+  };
+
+  const isGraphIdActive = (graphId: string): boolean => {
+    if (!graphId) return false;
+    if (mixer.enabled) {
+      return mixerGraphUsersMap.has(graphId);
+    }
+    return dashboard.currentlyRunning === graphId;
+  };
+
+  const mixerDeviceSummary = useMemo(() => {
+    if (!mixer.enabled) return "";
+    const inDev = primaryMixerStrip?.deviceName;
+    const outDev = mixer.buses.find((b) => Boolean(b.deviceName))?.deviceName;
+    if (inDev) return inDev;
+    if (outDev) return outDev;
+    return "Studio Mixer";
+  }, [mixer.enabled, mixer.buses, primaryMixerStrip]);
+
   const canControlDecks =
     ducks.isRunning || auth.isDemo || Boolean(window.ducksApi?.process);
   const isGainEnabled =
-    (ducks.isRunning && dashboard.currentlyRunning !== "") || auth.isDemo;
+    (ducks.isRunning && (effectiveRunningGraphId !== "" || mixer.enabled)) ||
+    auth.isDemo;
 
   const activeGraph = useMemo(
     () =>
-      dashboard.graphs.find((g) => g.id === dashboard.currentlyRunning) ??
+      dashboard.graphs.find((g) => g.id === effectiveRunningGraphId) ??
+      STARTER_PRESETS.find((p) => p.graph.id === effectiveRunningGraphId)?.graph ??
       dashboard.graphs[0] ??
       null,
-    [dashboard.graphs, dashboard.currentlyRunning]
+    [dashboard.graphs, effectiveRunningGraphId]
   );
 
   const activeBuiltinNodes = useMemo(
@@ -211,7 +303,7 @@ const Dashboard = ({ onOpenSetupWizard }: DashboardProps = {}) => {
         value,
       })
     );
-    if (ducks.isRunning && dashboard.currentlyRunning === activeGraph.id) {
+    if (ducks.isRunning && effectiveRunningGraphId === activeGraph.id) {
       void services.audio.SetPluginParameter({
         nodeId: `${activeGraph.id}.${node.id}`,
         parameter: { name: paramName, value },
@@ -266,11 +358,39 @@ const Dashboard = ({ onOpenSetupWizard }: DashboardProps = {}) => {
     navigate("/graph");
   };
 
-  const isGraphRunning = (graph: AudioGraphProto) =>
-    graph.id === dashboard.currentlyRunning && graph.id !== "";
+  const isGraphRunning = (graph: AudioGraphProto) => isGraphIdActive(graph.id);
+
+  const applyMixerPrimaryStripGraph = async (graph: AudioGraphProto | null) => {
+    if (!primaryMixerStrip) return;
+    const nextGraphId = graph ? graph.id : "";
+    dispatch(
+      updateMixerStrip({
+        id: primaryMixerStrip.id,
+        patch: { graphId: nextGraphId },
+      })
+    );
+    if (!ducks.isRunning) return;
+    if (graph) {
+      await services.audio.CreateGraph({ graph });
+    }
+    const nextStrips = mixer.strips.map((s) =>
+      s.id === primaryMixerStrip.id ? { ...s, graphId: nextGraphId } : s
+    );
+    await services.audio.SetMixerState({
+      state: {
+        enabled: mixer.enabled,
+        strips: nextStrips,
+        buses: mixer.buses,
+      },
+    });
+  };
 
   const toggleRun = (graph: AudioGraphProto) => {
     if (!canControlDecks) {
+      return;
+    }
+    if (mixer.enabled && primaryMixerStrip) {
+      void applyMixerPrimaryStripGraph(isGraphRunning(graph) ? null : graph);
       return;
     }
     if (auth.isDemo && !ducks.isRunning) {
@@ -293,10 +413,15 @@ const Dashboard = ({ onOpenSetupWizard }: DashboardProps = {}) => {
 
   const editGraph = (graph: AudioGraphProto) => {
     dispatch(setEditGraph(protoToGraph(graph)));
+    dispatch(setOwnedGraphName(graph.id));
     navigate("/graph");
   };
 
   const activatePreset = (preset: StarterPreset) => {
+    if (mixer.enabled && primaryMixerStrip) {
+      void applyMixerPrimaryStripGraph(preset.graph);
+      return;
+    }
     dispatch(upsertSavedGraph(preset.graph));
     if (ducks.isRunning) {
       void dispatch(createAndEnable(preset.graph));
@@ -309,7 +434,6 @@ const Dashboard = ({ onOpenSetupWizard }: DashboardProps = {}) => {
   };
 
   const customizePreset = (preset: StarterPreset) => {
-    dispatch(upsertSavedGraph(preset.graph));
     dispatch(setEditGraph(protoToGraph(preset.graph)));
     dispatch(setOwnedGraphName(preset.name));
     navigate("/graph");
@@ -318,6 +442,29 @@ const Dashboard = ({ onOpenSetupWizard }: DashboardProps = {}) => {
   const commitGain = (numeric: number) => {
     if (!isGainEnabled) return;
     if (auth.isDemo && !ducks.isRunning) return;
+    if (mixer.enabled && primaryMixerStrip) {
+      const nextMuted = numeric <= 0;
+      const gainDb = nextMuted
+        ? -60
+        : Math.max(-60, Math.min(12, Math.round(20 * Math.log10(numeric / 100) * 10) / 10));
+      dispatch(
+        updateMixerStrip({
+          id: primaryMixerStrip.id,
+          patch: { gainDb, muted: nextMuted },
+        })
+      );
+      const nextStrips = mixer.strips.map((s) =>
+        s.id === primaryMixerStrip.id ? { ...s, gainDb, muted: nextMuted } : s
+      );
+      void services.audio.SetMixerState({
+        state: {
+          enabled: mixer.enabled,
+          strips: nextStrips,
+          buses: mixer.buses,
+        },
+      });
+      return;
+    }
     const floatVal = numeric === 0 ? 0 : numeric / 100;
     void dispatch(setMasterGain(floatVal));
   };
@@ -371,6 +518,11 @@ const Dashboard = ({ onOpenSetupWizard }: DashboardProps = {}) => {
         isDemo={auth.isDemo}
         currentAudioDevice={ducks.currentAudioDevice}
         debug={ducks.debug}
+        tapOptions={spectrumTapOptions}
+        tapSource={mixer.spectrumTapSource ?? ""}
+        onTapSourceChange={(sourceId) =>
+          dispatch(setSpectrumTapSource(sourceId))
+        }
       />
 
       {/* Live Status Strip */}
@@ -396,50 +548,110 @@ const Dashboard = ({ onOpenSetupWizard }: DashboardProps = {}) => {
             size="small"
             icon={<SpeakerRoundedIcon sx={{ fontSize: 15, color: "#60a5fa !important" }} />}
             label={
-              ducks.currentAudioDevice.inputDeviceName ||
-              ducks.currentAudioDevice.name ||
-              "Select Audio Device"
+              mixer.enabled
+                ? `Mixer: ${mixerDeviceSummary}`
+                : ducks.currentAudioDevice.inputDeviceName ||
+                  ducks.currentAudioDevice.name ||
+                  "Select Audio Device"
             }
-            onClick={() => navigate("/settings/audio")}
+            onClick={() => navigate(mixer.enabled ? "/mixer" : "/settings/audio")}
             sx={{
               bgcolor: "#0d203c",
               color: "#e2e8f0",
               border: "1px solid rgba(147, 197, 253, 0.22)",
               fontWeight: 600,
               fontSize: "0.74rem",
-              maxWidth: 280,
+              maxWidth: 320,
               "&:hover": { borderColor: "#60a5fa" },
             }}
           />
-          <Chip
-            size="small"
-            icon={
-              <GraphicEqRoundedIcon
+          {mixer.enabled ? (
+            activeMixerFxStrips.length > 0 ? (
+              activeMixerFxStrips.map((strip) => (
+                <Chip
+                  key={strip.id}
+                  clickable
+                  size="small"
+                  icon={
+                    <GraphicEqRoundedIcon
+                      sx={{
+                        fontSize: 15,
+                        color: `${DECK_COLORS.ledGreen} !important`,
+                      }}
+                    />
+                  }
+                  label={`${strip.name}: ${strip.graphId}`}
+                  onClick={() => {
+                    const g =
+                      dashboard.graphs.find((x) => x.id === strip.graphId) ??
+                      STARTER_PRESETS.find((p) => p.graph.id === strip.graphId)
+                        ?.graph;
+                    if (g) {
+                      editGraph(g);
+                    }
+                  }}
+                  sx={{
+                    bgcolor: "rgba(34, 197, 94, 0.12)",
+                    color: "#bbf7d0",
+                    border: "1px solid rgba(34, 197, 94, 0.35)",
+                    fontWeight: 700,
+                    fontSize: "0.74rem",
+                    "&:hover": { borderColor: DECK_COLORS.ledGreen },
+                  }}
+                />
+              ))
+            ) : (
+              <Chip
+                size="small"
+                icon={
+                  <GraphicEqRoundedIcon
+                    sx={{
+                      fontSize: 15,
+                      color: `${DECK_COLORS.ledGreen} !important`,
+                    }}
+                  />
+                }
+                label="Studio Mixer Active (No FX)"
                 sx={{
-                  fontSize: 15,
-                  color: dashboard.currentlyRunning
-                    ? `${DECK_COLORS.ledGreen} !important`
-                    : "#94a3b8 !important",
+                  bgcolor: "rgba(34, 197, 94, 0.12)",
+                  color: "#bbf7d0",
+                  border: "1px solid rgba(34, 197, 94, 0.35)",
+                  fontWeight: 700,
+                  fontSize: "0.74rem",
                 }}
               />
-            }
-            label={
-              dashboard.currentlyRunning
-                ? `Active: ${dashboard.currentlyRunning}`
-                : "No Active Chain"
-            }
-            sx={{
-              bgcolor: dashboard.currentlyRunning
-                ? "rgba(34, 197, 94, 0.12)"
-                : "#0d203c",
-              color: dashboard.currentlyRunning ? "#bbf7d0" : "#94a3b8",
-              border: dashboard.currentlyRunning
-                ? "1px solid rgba(34, 197, 94, 0.35)"
-                : "1px solid rgba(148, 163, 184, 0.18)",
-              fontWeight: 700,
-              fontSize: "0.74rem",
-            }}
-          />
+            )
+          ) : (
+            <Chip
+              size="small"
+              icon={
+                <GraphicEqRoundedIcon
+                  sx={{
+                    fontSize: 15,
+                    color: effectiveRunningGraphId
+                      ? `${DECK_COLORS.ledGreen} !important`
+                      : "#94a3b8 !important",
+                  }}
+                />
+              }
+              label={
+                effectiveRunningGraphId
+                  ? `Active: ${effectiveRunningGraphId}`
+                  : "No Active Chain"
+              }
+              sx={{
+                bgcolor: effectiveRunningGraphId
+                  ? "rgba(34, 197, 94, 0.12)"
+                  : "#0d203c",
+                color: effectiveRunningGraphId ? "#bbf7d0" : "#94a3b8",
+                border: effectiveRunningGraphId
+                  ? "1px solid rgba(34, 197, 94, 0.35)"
+                  : "1px solid rgba(148, 163, 184, 0.18)",
+                fontWeight: 700,
+                fontSize: "0.74rem",
+              }}
+            />
+          )}
         </Box>
 
         <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1 }}>
@@ -808,7 +1020,8 @@ const Dashboard = ({ onOpenSetupWizard }: DashboardProps = {}) => {
                 }}
               >
                 {STARTER_PRESETS.map((preset) => {
-                  const isActive = dashboard.currentlyRunning === preset.graph.id;
+                  const isActive = isGraphIdActive(preset.graph.id);
+                  const users = getGraphUsers(preset.graph.id);
                   return (
                     <Paper
                       key={preset.id}
@@ -826,20 +1039,36 @@ const Dashboard = ({ onOpenSetupWizard }: DashboardProps = {}) => {
                         "&:hover": { borderColor: preset.accentColor },
                       }}
                     >
-                      <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
-                        <Box
-                          sx={{
-                            width: 8,
-                            height: 8,
-                            borderRadius: "50%",
-                            bgcolor: preset.accentColor,
-                            boxShadow: isActive ? `0 0 8px ${preset.accentColor}` : "none",
-                            flexShrink: 0,
-                          }}
-                        />
-                        <Typography variant="subtitle2" sx={{ color: "#f8fafc", fontWeight: 700 }} noWrap>
-                          {preset.name}
-                        </Typography>
+                      <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 0.75 }}>
+                        <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, minWidth: 0 }}>
+                          <Box
+                            sx={{
+                              width: 8,
+                              height: 8,
+                              borderRadius: "50%",
+                              bgcolor: preset.accentColor,
+                              boxShadow: isActive ? `0 0 8px ${preset.accentColor}` : "none",
+                              flexShrink: 0,
+                            }}
+                          />
+                          <Typography variant="subtitle2" sx={{ color: "#f8fafc", fontWeight: 700 }} noWrap>
+                            {preset.name}
+                          </Typography>
+                        </Box>
+                        {isActive && users.length > 0 && (
+                          <Chip
+                            size="small"
+                            label={users.join(", ")}
+                            sx={{
+                              height: 19,
+                              fontSize: "0.62rem",
+                              fontWeight: 800,
+                              bgcolor: "rgba(34, 197, 94, 0.16)",
+                              color: "#4ade80",
+                              border: "1px solid rgba(34, 197, 94, 0.38)",
+                            }}
+                          />
+                        )}
                       </Box>
                       <Typography variant="caption" sx={{ color: "#cbd5e1", lineHeight: 1.35 }}>
                         {preset.tagline}
@@ -936,6 +1165,7 @@ const Dashboard = ({ onOpenSetupWizard }: DashboardProps = {}) => {
             >
               {filteredGraphs.map((graph, i) => {
                 const running = isGraphRunning(graph);
+                const users = getGraphUsers(graph.id);
                 const pluginNames = (graph.nodes ?? [])
                   .filter((n) => n.instance?.name)
                   .map((n) => n.instance!.name);
@@ -976,40 +1206,57 @@ const Dashboard = ({ onOpenSetupWizard }: DashboardProps = {}) => {
                       }}
                     >
                       <Box sx={{ minWidth: 0 }}>
-                        <Chip
-                          size="small"
-                          label={running ? "LIVE" : "READY"}
-                          icon={
-                            <Box
-                              sx={{
-                                width: "6px",
-                                height: "6px",
-                                borderRadius: "50%",
-                                ml: "8px !important",
-                                backgroundColor: running
-                                  ? DECK_COLORS.ledGreen
-                                  : "#64748b",
-                                boxShadow: running
-                                  ? "0 0 8px rgba(0, 230, 57, 0.9)"
-                                  : "none",
-                              }}
-                            />
-                          }
-                          sx={{
-                            height: "20px",
-                            mb: 0.75,
-                            fontSize: "0.62rem",
-                            fontWeight: 800,
-                            letterSpacing: "0.08em",
-                            backgroundColor: running
-                              ? "rgba(34, 197, 94, 0.14)"
-                              : "rgba(100, 116, 139, 0.14)",
-                            color: running ? DECK_COLORS.ledGreen : "#94a3b8",
-                            border: running
-                              ? "1px solid rgba(34, 197, 94, 0.35)"
-                              : "1px solid rgba(148, 163, 184, 0.18)",
-                          }}
-                        />
+                        <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 0.6, mb: 0.75 }}>
+                          <Chip
+                            size="small"
+                            label={running ? "LIVE" : "READY"}
+                            icon={
+                              <Box
+                                sx={{
+                                  width: "6px",
+                                  height: "6px",
+                                  borderRadius: "50%",
+                                  ml: "8px !important",
+                                  backgroundColor: running
+                                    ? DECK_COLORS.ledGreen
+                                    : "#64748b",
+                                  boxShadow: running
+                                    ? "0 0 8px rgba(0, 230, 57, 0.9)"
+                                    : "none",
+                                }}
+                              />
+                            }
+                            sx={{
+                              height: "20px",
+                              fontSize: "0.62rem",
+                              fontWeight: 800,
+                              letterSpacing: "0.08em",
+                              backgroundColor: running
+                                ? "rgba(34, 197, 94, 0.14)"
+                                : "rgba(100, 116, 139, 0.14)",
+                              color: running ? DECK_COLORS.ledGreen : "#94a3b8",
+                              border: running
+                                ? "1px solid rgba(34, 197, 94, 0.35)"
+                                : "1px solid rgba(148, 163, 184, 0.18)",
+                            }}
+                          />
+                          {running &&
+                            users.map((channelLabel) => (
+                              <Chip
+                                key={channelLabel}
+                                size="small"
+                                label={`On: ${channelLabel}`}
+                                sx={{
+                                  height: "20px",
+                                  fontSize: "0.62rem",
+                                  fontWeight: 700,
+                                  backgroundColor: "rgba(41, 121, 255, 0.18)",
+                                  color: "#93c5fd",
+                                  border: "1px solid rgba(96, 165, 250, 0.35)",
+                                }}
+                              />
+                            ))}
+                        </Box>
                         <Typography
                           variant="h6"
                           noWrap
@@ -1169,8 +1416,8 @@ const Dashboard = ({ onOpenSetupWizard }: DashboardProps = {}) => {
               }}
             >
               {STARTER_PRESETS.map((preset) => {
-                const isActive =
-                  dashboard.currentlyRunning === preset.graph.id;
+                const isActive = isGraphIdActive(preset.graph.id);
+                const users = getGraphUsers(preset.graph.id);
                 return (
                   <Paper
                     key={preset.id}
@@ -1190,20 +1437,36 @@ const Dashboard = ({ onOpenSetupWizard }: DashboardProps = {}) => {
                       },
                     }}
                   >
-                    <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
-                      <Box
-                        sx={{
-                          width: 8,
-                          height: 8,
-                          borderRadius: "50%",
-                          bgcolor: preset.accentColor,
-                          boxShadow: isActive ? `0 0 8px ${preset.accentColor}` : "none",
-                          flexShrink: 0,
-                        }}
-                      />
-                      <Typography variant="subtitle2" sx={{ color: "#f8fafc", fontWeight: 700 }} noWrap>
-                        {preset.name}
-                      </Typography>
+                    <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 0.75 }}>
+                      <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, minWidth: 0 }}>
+                        <Box
+                          sx={{
+                            width: 8,
+                            height: 8,
+                            borderRadius: "50%",
+                            bgcolor: preset.accentColor,
+                            boxShadow: isActive ? `0 0 8px ${preset.accentColor}` : "none",
+                            flexShrink: 0,
+                          }}
+                        />
+                        <Typography variant="subtitle2" sx={{ color: "#f8fafc", fontWeight: 700 }} noWrap>
+                          {preset.name}
+                        </Typography>
+                      </Box>
+                      {isActive && users.length > 0 && (
+                        <Chip
+                          size="small"
+                          label={users.join(", ")}
+                          sx={{
+                            height: 19,
+                            fontSize: "0.62rem",
+                            fontWeight: 800,
+                            bgcolor: "rgba(34, 197, 94, 0.16)",
+                            color: "#4ade80",
+                            border: "1px solid rgba(34, 197, 94, 0.38)",
+                          }}
+                        />
+                      )}
                     </Box>
                     <Typography variant="caption" sx={{ color: "#cbd5e1", lineHeight: 1.35 }}>
                       {preset.tagline}

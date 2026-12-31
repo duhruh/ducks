@@ -17,7 +17,7 @@ namespace ducks::native
     public:
         static constexpr const char *kName = "Spectrum Analyser";
 
-        SpectrumAnalyserProcessor();
+        explicit SpectrumAnalyserProcessor(std::shared_ptr<SpectrumAnalyserSlicer> externalSlicer = nullptr);
         ~SpectrumAnalyserProcessor() override;
 
         SpectrumAnalyserProcessor(const SpectrumAnalyserProcessor &) = delete;
@@ -39,6 +39,7 @@ namespace ducks::native
         void renderLoop();
 
         std::shared_ptr<SpectrumAnalyserSlicer> slicer_;
+        bool ownsSlicer_ = true;
         std::atomic<bool> stopRequested_{false};
         std::mutex sleepMutex_;
         std::condition_variable sleepCv_;

@@ -197,7 +197,7 @@ async function main() {
       VITE_DUCKS_URL: `${backendHost}:${audioPort}`,
       VITE_AUTH_URL: `http://${backendHost}:${backendHttpPort}`,
       VITE_GRAPH_URL: `http://${backendHost}:${backendHttpPort}`,
-      DUCKS_AUDIO_EXE: audioBin,
+      DUCKS_AUDIO_EXE: nativeAudioBin || audioBin,
       DUCKS_AUDIO_EXE_JUCE: audioBin,
       ...(nativeAudioBin ? { DUCKS_AUDIO_EXE_NATIVE: nativeAudioBin } : {}),
       DUCKS_AUDIO_CONFIG: audioConfig,

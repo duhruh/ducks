@@ -31,6 +31,7 @@ import {
 import { services } from "../store";
 import {
   selectDucks,
+  selectMixer,
   selectSettings,
   useAppDispatch,
 } from "../store/hooks";
@@ -144,6 +145,7 @@ const Settings = ({
 }: SettingsProps = {}) => {
   const settings = useSelector(selectSettings, shallowEqual);
   const ducks = useSelector(selectDucks, shallowEqual);
+  const mixer = useSelector(selectMixer, shallowEqual);
   const dispatch = useAppDispatch();
   const location = useLocation();
   const navigate = useNavigate();
@@ -193,11 +195,16 @@ const Settings = ({
     type: string;
     inputName?: string;
     outputName?: string;
+    sampleRate?: number;
+    bufferSize?: number;
   }) => {
     setDeviceError(null);
     const inputName = selection.inputName ?? "";
     const outputName = selection.outputName ?? "";
-    if (!selection.type || (!inputName && !outputName)) {
+    const hasClockOverride =
+      Boolean(selection.sampleRate && selection.sampleRate > 0) ||
+      Boolean(selection.bufferSize && selection.bufferSize > 0);
+    if (!hasClockOverride && (!selection.type || (!inputName && !outputName))) {
       dispatch(
         setAudioDevice({
           type: selection.type,
@@ -213,8 +220,18 @@ const Settings = ({
 
     try {
       await services.audio.SetAudioDevice({
-        input: { type: selection.type, name: inputName },
-        output: { type: selection.type, name: outputName },
+        input: {
+          type: selection.type,
+          name: inputName,
+          ...(selection.sampleRate ? { sampleRate: selection.sampleRate } : {}),
+          ...(selection.bufferSize ? { bufferSize: selection.bufferSize } : {}),
+        },
+        output: {
+          type: selection.type,
+          name: outputName,
+          ...(selection.sampleRate ? { sampleRate: selection.sampleRate } : {}),
+          ...(selection.bufferSize ? { bufferSize: selection.bufferSize } : {}),
+        },
       });
       const response = await services.audio.CurrentAudioDevice();
       if (response.device) {
@@ -335,6 +352,19 @@ const Settings = ({
                 deviceError={deviceError}
                 onStartEngine={services.processRunner.start}
                 onOpenSetupWizard={onOpenSetupWizard}
+                mixerManaged={{
+                  enabled: mixer.enabled,
+                  primaryInputDevice:
+                    mixer.strips.find(
+                      (s) =>
+                        s.sourceKind === "MIXER_SOURCE_DEVICE" &&
+                        Boolean(s.deviceName)
+                    )?.deviceName ?? "",
+                  primaryOutputDevice:
+                    mixer.buses.find((b) => Boolean(b.deviceName))
+                      ?.deviceName ?? "",
+                  onOpenMixer: () => navigate("/mixer"),
+                }}
               />
             }
           />

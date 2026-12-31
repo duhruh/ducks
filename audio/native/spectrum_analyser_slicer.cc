@@ -119,9 +119,12 @@ namespace ducks::native
 
         {
             std::lock_guard<std::mutex> lock(streamerMutex_);
-            if (streamer_ != nullptr)
+            for (auto &entry : streamers_)
             {
-                streamer_->streamAudio(snapshot.data());
+                if (entry.streamer != nullptr)
+                {
+                    entry.streamer->streamAudio(snapshot.data());
+                }
             }
         }
 
@@ -137,14 +140,34 @@ namespace ducks::native
 
     void SpectrumAnalyserSlicer::addStreamer(std::unique_ptr<ducks::GrpcAudioStreamer> s)
     {
+        (void)addStreamerWithToken(std::move(s));
+    }
+
+    uint64_t SpectrumAnalyserSlicer::addStreamerWithToken(std::unique_ptr<ducks::GrpcAudioStreamer> s)
+    {
         std::lock_guard<std::mutex> lock(streamerMutex_);
-        streamer_ = std::move(s);
+        const uint64_t token = nextStreamerToken_++;
+        if (s != nullptr)
+        {
+            streamers_.push_back(StreamerEntry{token, std::move(s)});
+        }
+        return token;
+    }
+
+    void SpectrumAnalyserSlicer::removeStreamer(uint64_t token)
+    {
+        std::lock_guard<std::mutex> lock(streamerMutex_);
+        streamers_.erase(
+            std::remove_if(streamers_.begin(), streamers_.end(), [token](const StreamerEntry &e) {
+                return e.token == token;
+            }),
+            streamers_.end());
     }
 
     void SpectrumAnalyserSlicer::removeAllStreamers()
     {
         std::lock_guard<std::mutex> lock(streamerMutex_);
-        streamer_.reset();
+        streamers_.clear();
     }
 
     std::array<float, SpectrumAnalyserSlicer::scopeSize> SpectrumAnalyserSlicer::getScopeData() const

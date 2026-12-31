@@ -636,13 +636,18 @@ const graphSlice = createSlice({
         state.history = createEmptyHistory();
       })
       .addCase(addGraphConnection.fulfilled, (state, action) => {
-        if (
-          !state.editGraph.connections.some(
-            (c) => c.id === action.payload.connection.id
-          )
-        ) {
+        const incoming = action.payload.connection;
+        const alreadyExists = state.editGraph.connections.some(
+          (c) =>
+            c.id === incoming.id ||
+            (c.source === incoming.source &&
+              c.sourceHandle === incoming.sourceHandle &&
+              c.target === incoming.target &&
+              c.targetHandle === incoming.targetHandle)
+        );
+        if (!alreadyExists) {
           pushHistorySnapshot(state);
-          state.editGraph.connections.push(action.payload.connection);
+          state.editGraph.connections.push(incoming);
         }
       })
       .addCase(enterDemoMode, (state) => {

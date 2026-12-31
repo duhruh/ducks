@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 
@@ -26,6 +27,9 @@ namespace ducks
             readPos_.store(0, std::memory_order_relaxed);
             writePos_.store(0, std::memory_order_relaxed);
             fracPos_ = 0.0;
+            prevInL_ = 0.0f;
+            prevInR_ = 0.0f;
+            hasPrevIn_ = false;
             lastPopL_ = 0.0f;
             lastPopR_ = 0.0f;
         }
@@ -95,10 +99,15 @@ namespace ducks
                     left_[idx] = left[i];
                     right_[idx] = right != nullptr ? right[i] : left[i];
                 }
+                prevInL_ = left[numFrames - 1];
+                prevInR_ = right != nullptr ? right[numFrames - 1] : prevInL_;
+                hasPrevIn_ = true;
                 writePos_.store(w + toWrite, std::memory_order_release);
                 return static_cast<int>(toWrite);
             }
 
+            // Continuous-phase linear interpolation using the previous block's last sample
+            // at index -1 so there is no step discontinuity across block boundaries.
             int written = 0;
             double pos = fracPos_;
             const double maxPos = static_cast<double>(numFrames);
@@ -112,14 +121,32 @@ namespace ducks
                     break;
                 }
 
-                const int i0 = static_cast<int>(pos);
-                const int i1 = std::min(i0 + 1, numFrames - 1);
-                const float frac = static_cast<float>(pos - static_cast<double>(i0));
+                // Sample at pos in [0, numFrames) maps smoothly from prevIn (-1) through [0..numFrames-1].
+                const double shifted = pos - 1.0;
+                int i0 = static_cast<int>(std::floor(shifted));
+                const float frac = static_cast<float>(shifted - static_cast<double>(i0));
+                int i1 = i0 + 1;
 
-                const float l0 = left[i0];
-                const float l1 = left[i1];
-                const float r0 = right != nullptr ? right[i0] : l0;
-                const float r1 = right != nullptr ? right[i1] : l1;
+                auto sampleL = [&](int idx) noexcept -> float {
+                    if (idx < 0)
+                    {
+                        return hasPrevIn_ ? prevInL_ : left[0];
+                    }
+                    return left[std::min(idx, numFrames - 1)];
+                };
+                auto sampleR = [&](int idx) noexcept -> float {
+                    if (idx < 0)
+                    {
+                        return hasPrevIn_ ? prevInR_ : (right != nullptr ? right[0] : left[0]);
+                    }
+                    const int clamped = std::min(idx, numFrames - 1);
+                    return right != nullptr ? right[clamped] : left[clamped];
+                };
+
+                const float l0 = sampleL(i0);
+                const float l1 = sampleL(i1);
+                const float r0 = sampleR(i0);
+                const float r1 = sampleR(i1);
 
                 const std::size_t idx = w & kMask;
                 left_[idx] = l0 + (l1 - l0) * frac;
@@ -135,6 +162,9 @@ namespace ducks
             {
                 fracPos_ = pos - maxPos;
             }
+            prevInL_ = left[numFrames - 1];
+            prevInR_ = right != nullptr ? right[numFrames - 1] : prevInL_;
+            hasPrevIn_ = true;
             writePos_.store(w, std::memory_order_release);
             return written;
         }
@@ -201,6 +231,9 @@ namespace ducks
 
         // Producer-owned
         double fracPos_ = 0.0;
+        float prevInL_ = 0.0f;
+        float prevInR_ = 0.0f;
+        bool hasPrevIn_ = false;
 
         // Consumer-owned
         float lastPopL_ = 0.0f;

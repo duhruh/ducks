@@ -30,7 +30,6 @@ const MidiOutputNode = ({ data, id, isConnectable, selected }: NodeProps<FlowGra
                 isConnectable={isConnectable}
                 position={Position.Left}
                 isValidConnection={(conn) => data.isConnectionValid?.(conn) ?? true}
-                onConnect={(conn) => data.onConnect?.(conn)}
                 data-testid="midi-output-input-0"
               >
                 <MidiPort active={data.isNodePortConnected?.(id, port.id) ?? false} />

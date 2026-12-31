@@ -42,8 +42,7 @@ import { protoToGraph } from "../components/graph/types";
 import MixerMeter from "../components/MixerMeter";
 import { useMidiLearn } from "../contexts/MidiContext";
 import { STARTER_PRESETS } from "../data/starterPresets";
-import { upsertSavedGraph } from "../reducers/dashboard";
-import { setAudioDevices } from "../reducers/ducks";
+import { setAudioDevice, setAudioDevices } from "../reducers/ducks";
 import { setEditGraph, setOwnedGraphName } from "../reducers/graph";
 import {
   removeMidiMapping,
@@ -482,6 +481,14 @@ const Mixer = () => {
     return Array.from(map.values());
   }, [dashboard.graphs]);
 
+  const uploadedGraphSignaturesRef = useRef<Map<string, string>>(new Map());
+
+  useEffect(() => {
+    if (!ducks.isRunning) {
+      uploadedGraphSignaturesRef.current.clear();
+    }
+  }, [ducks.isRunning]);
+
   const ensureGraphsUploaded = useCallback(
     async (strips: MixerStripConfig[]) => {
       if (!ducks.isRunning) return;
@@ -493,7 +500,12 @@ const Mixer = () => {
           dashboard.graphs.find((g) => g.id === id) ??
           STARTER_PRESETS.find((p) => p.graph.id === id)?.graph;
         if (graph) {
+          const sig = JSON.stringify(graph);
+          if (uploadedGraphSignaturesRef.current.get(id) === sig) {
+            continue;
+          }
           await services.audio.CreateGraph({ graph });
+          uploadedGraphSignaturesRef.current.set(id, sig);
         }
       }
     },
@@ -501,7 +513,7 @@ const Mixer = () => {
   );
 
   const pushMixerState = useCallback(
-    async (nextState: MixerState) => {
+    async (nextState: MixerState, refreshDeviceInfo = true) => {
       setMixerError(null);
       try {
         if (nextState.enabled && ducks.isRunning) {
@@ -510,12 +522,23 @@ const Mixer = () => {
         const res = await services.audio.SetMixerState({ state: nextState });
         if (res?.error?.reason) {
           setMixerError(res.error.reason);
+        } else if (refreshDeviceInfo) {
+          // Refresh CurrentAudioDevice so Settings -> Audio & Devices and SpectrumAnalyzer
+          // reflect the active Studio Mixer ASIO sample rate (e.g. 48000 Hz) & buffer size.
+          try {
+            const devRes = await services.audio.CurrentAudioDevice();
+            if (devRes?.device) {
+              dispatch(setAudioDevice(devRes.device));
+            }
+          } catch {
+            // Ignore when no audio device is active yet.
+          }
         }
       } catch (err) {
         setMixerError(`Failed to update mixer: ${String(err)}`);
       }
     },
-    [ducks.isRunning, ensureGraphsUploaded]
+    [dispatch, ducks.isRunning, ensureGraphsUploaded]
   );
 
   const schedulePushMixerState = useCallback(
@@ -529,7 +552,7 @@ const Mixer = () => {
           throttleTimerRef.current = null;
         }
         pendingStateRef.current = null;
-        void pushMixerState(nextState);
+        void pushMixerState(nextState, true);
         return;
       }
       pendingStateRef.current = nextState;
@@ -541,7 +564,7 @@ const Mixer = () => {
         const latest = pendingStateRef.current;
         pendingStateRef.current = null;
         if (latest) {
-          void pushMixerState(latest);
+          void pushMixerState(latest, false);
         }
       }, 35);
     },
@@ -731,21 +754,18 @@ const Mixer = () => {
   };
 
   const handleSelectFxChain = (strip: MixerStripConfig, graphId: string) => {
-    const preset = STARTER_PRESETS.find((p) => p.graph.id === graphId);
-    if (preset) {
-      dispatch(upsertSavedGraph(preset.graph));
-    }
+    // Built-in starter presets are uploaded directly to the audio engine without
+    // polluting or overwriting user-saved graphs in dashboard.graphs.
     handlePatchStrip(strip.id, { graphId }, true);
   };
 
   const handleEditStripGraph = (graphId: string) => {
+    const starter = STARTER_PRESETS.find((p) => p.graph.id === graphId);
     const graph =
-      dashboard.graphs.find((g) => g.id === graphId) ??
-      STARTER_PRESETS.find((p) => p.graph.id === graphId)?.graph;
+      starter?.graph ?? dashboard.graphs.find((g) => g.id === graphId);
     if (!graph) return;
-    dispatch(upsertSavedGraph(graph));
     dispatch(setEditGraph(protoToGraph(graph)));
-    dispatch(setOwnedGraphName(graph.id));
+    dispatch(setOwnedGraphName(starter ? starter.name : graph.id));
     navigate("/graph");
   };
 
