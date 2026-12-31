@@ -1,6 +1,6 @@
 # Ducks Native Audio Engine (`//audio/native`)
 
-A standalone C++20 real-time audio engine implementing the full Ducks gRPC audio service (`audio.proto.v1.audio.Audio`). It is the default backend in development (`bazel run //:dev`) and can be selected for packaging via `--//audio:engine=native`.
+A standalone C++20 real-time audio engine implementing the full Ducks gRPC audio service (`audio.proto.v1.audio.Audio`). It is the default backend for both development (`bazel run //:dev`) and production packaging (`--//audio:engine=native`).
 
 ---
 

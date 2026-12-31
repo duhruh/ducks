@@ -45,6 +45,7 @@ $env:BAZEL_VC = "C:\Program Files\Microsoft Visual Studio\18\Community\VC"
   - `backend` and `ui-checks` run on fast `ubuntu-latest` runners (the Go sharing backend is not shipped as a Windows release binary).
   - On routine PRs, `desktop` (`windows-latest`) tests and builds the C++ audio engine and native `uiohook` addon without running Electron/Velopack packaging.
   - On `main` pushes, `v*` tags, and `workflow_dispatch`, `desktop` also builds `//ui:build //ui:package`, verifies all bundled resources inside `bazel-bin/ui/dist/win-unpacked/resources/`, downloads the previous release for binary delta generation (`continue-on-error: true`), packs the Velopack `win` channel (`Ducks-win-Setup.exe`, full/delta `.nupkg`, `releases.win.json`), and (on `v*` tags) publishes everything atomically to GitHub Releases via `softprops/action-gh-release`.
+  - **Production Audio Engine Selection**: Packaging defaults to the **Native Ducks Engine** (`--//audio:engine=native` in `audio/BUILD`). To switch the production engine in GitHub Actions without a code change, set the repository variable `DUCKS_AUDIO_ENGINE` (`native` or `juce`) under **Settings → Secrets and variables → Actions → Variables**, or pick `audio_engine` when running `workflow_dispatch`.
 
 ---
 

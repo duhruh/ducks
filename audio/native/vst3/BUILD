@@ -111,14 +111,19 @@ copy_file(
     name = "test_gain_vst3",
     src = ":test_gain_dll",
     out = "test_gain.vst3",
+    is_executable = True,
 )
 
 cc_test(
     name = "vst3_host_test",
     srcs = ["vst3_host_test.cc"],
-    data = [":test_gain_vst3"],
+    data = [
+        ":test_gain_dll",
+        ":test_gain_vst3",
+    ],
     env = {
         "TEST_VST3_PATH": "$(rootpath :test_gain_vst3)",
+        "TEST_VST3_DLL_PATH": "$(rootpath :test_gain_dll)",
     },
     deps = [
         ":plugin_registry",

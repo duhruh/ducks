@@ -1,10 +1,19 @@
 #include <algorithm>
+#include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <optional>
 #include <string>
+#include <thread>
 #include <vector>
+
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
 
 #include <gtest/gtest.h>
 
@@ -18,23 +27,33 @@ namespace ducks::native
 {
     namespace
     {
-        [[nodiscard]] std::optional<std::filesystem::path> findTestPluginPath()
+        [[nodiscard]] bool pathExistsClean(const std::filesystem::path &p)
         {
             std::error_code ec;
-            if (const char *envPath = std::getenv("TEST_VST3_PATH");
-                envPath != nullptr && *envPath != '\0')
+            return !p.empty() && std::filesystem::exists(p, ec);
+        }
+
+        [[nodiscard]] std::optional<std::filesystem::path> findRunfileByRelPath(
+            const char *envVar,
+            std::string_view relPath)
+        {
+            if (envVar != nullptr)
             {
-                if (std::filesystem::exists(envPath, ec))
+                if (const char *envPath = std::getenv(envVar);
+                    envPath != nullptr && *envPath != '\0')
                 {
-                    return std::filesystem::absolute(envPath, ec);
+                    if (pathExistsClean(envPath))
+                    {
+                        std::error_code ec;
+                        return std::filesystem::absolute(envPath, ec);
+                    }
                 }
             }
 
-            constexpr const char *kRelPath = "audio/native/vst3/test_gain.vst3";
-
-            if (std::filesystem::exists(kRelPath, ec))
+            if (pathExistsClean(relPath))
             {
-                return std::filesystem::absolute(kRelPath, ec);
+                std::error_code ec;
+                return std::filesystem::absolute(relPath, ec);
             }
 
             auto checkBaseDir = [&](const char *envName) -> std::optional<std::filesystem::path> {
@@ -45,13 +64,13 @@ namespace ducks::native
                 }
                 const std::filesystem::path base(val);
                 const std::filesystem::path candidates[] = {
-                    base / "_main" / kRelPath,
-                    base / "ducks" / kRelPath,
-                    base / kRelPath,
+                    base / "_main" / relPath,
+                    base / "ducks" / relPath,
+                    base / relPath,
                 };
                 for (const auto &c : candidates)
                 {
-                    if (std::filesystem::exists(c, ec))
+                    if (pathExistsClean(c))
                     {
                         return c;
                     }
@@ -68,6 +87,31 @@ namespace ducks::native
                 return p;
             }
 
+#ifdef _WIN32
+            wchar_t exeBuf[MAX_PATH * 4]{};
+            const DWORD len = GetModuleFileNameW(nullptr, exeBuf, static_cast<DWORD>(std::size(exeBuf)));
+            if (len > 0 && len < std::size(exeBuf))
+            {
+                const std::filesystem::path exePath(exeBuf);
+                const std::filesystem::path exeDir = exePath.parent_path();
+                const std::filesystem::path runfilesDir = std::filesystem::path(exePath.wstring() + L".runfiles");
+                const std::filesystem::path fileName = std::filesystem::path(relPath).filename();
+                const std::filesystem::path exeCandidates[] = {
+                    exeDir / fileName,
+                    runfilesDir / "_main" / relPath,
+                    runfilesDir / "ducks" / relPath,
+                    runfilesDir / relPath,
+                };
+                for (const auto &c : exeCandidates)
+                {
+                    if (pathExistsClean(c))
+                    {
+                        return c;
+                    }
+                }
+            }
+#endif
+
             if (const char *manifest = std::getenv("RUNFILES_MANIFEST_FILE");
                 manifest != nullptr && *manifest != '\0')
             {
@@ -80,11 +124,10 @@ namespace ducks::native
                     {
                         continue;
                     }
-                    const std::string logical = line.substr(0, space);
-                    if (logical.size() >= std::string_view(kRelPath).size() &&
-                        logical.compare(logical.size() - std::string_view(kRelPath).size(),
-                                        std::string_view(kRelPath).size(),
-                                        kRelPath) == 0)
+                    std::string logical = line.substr(0, space);
+                    std::replace(logical.begin(), logical.end(), '\\', '/');
+                    if (logical.size() >= relPath.size() &&
+                        logical.compare(logical.size() - relPath.size(), relPath.size(), relPath) == 0)
                     {
                         std::string physical = line.substr(space + 1);
                         while (!physical.empty() &&
@@ -92,7 +135,7 @@ namespace ducks::native
                         {
                             physical.pop_back();
                         }
-                        if (std::filesystem::exists(physical, ec))
+                        if (pathExistsClean(physical))
                         {
                             return std::filesystem::path(physical);
                         }
@@ -100,6 +143,41 @@ namespace ducks::native
                 }
             }
 
+            return std::nullopt;
+        }
+
+        [[nodiscard]] std::optional<std::filesystem::path> findTestPluginPath()
+        {
+            constexpr std::string_view kVst3Rel = "audio/native/vst3/test_gain.vst3";
+            constexpr std::string_view kDllRel = "audio/native/vst3/test_gain_dll.dll";
+
+            // Retry briefly in case Windows Defender momentarily scans the freshly linked DLL/VST3.
+            for (int attempt = 0; attempt < 10; ++attempt)
+            {
+                if (auto vst3 = findRunfileByRelPath("TEST_VST3_PATH", kVst3Rel))
+                {
+                    return vst3;
+                }
+                if (auto dll = findRunfileByRelPath("TEST_VST3_DLL_PATH", kDllRel))
+                {
+                    std::error_code ec;
+                    const char *tmpEnv = std::getenv("TEST_TMPDIR");
+                    const std::filesystem::path tmpDir =
+                        (tmpEnv != nullptr && *tmpEnv != '\0')
+                            ? std::filesystem::path(tmpEnv)
+                            : std::filesystem::temp_directory_path(ec);
+                    const std::filesystem::path stagedDir = tmpDir / "ducks_test_vst3";
+                    std::filesystem::create_directories(stagedDir, ec);
+                    const std::filesystem::path staged = stagedDir / "test_gain.vst3";
+                    std::filesystem::copy_file(*dll, staged,
+                                               std::filesystem::copy_options::overwrite_existing, ec);
+                    if (!ec && pathExistsClean(staged))
+                    {
+                        return staged;
+                    }
+                }
+                std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            }
             return std::nullopt;
         }
 

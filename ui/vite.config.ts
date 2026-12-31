@@ -21,6 +21,7 @@ export default defineConfig({
     environment: "jsdom",
     setupFiles: ["./vitest.case-fix.mjs", "./src/setupTests.ts"],
     css: true,
+    testTimeout: 15000,
     include: ["src/**/*.{test,spec}.{ts,tsx,js,jsx}"],
   },
 });

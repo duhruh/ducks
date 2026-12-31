@@ -13,6 +13,14 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      audio_engine:
+        description: "Audio engine bundled into the Windows desktop package"
+        type: choice
+        default: native
+        options:
+          - native
+          - juce
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -299,6 +307,23 @@ jobs:
           dotnet tool install -g vpk
           echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
 
+      - name: Resolve production audio engine
+        shell: bash
+        env:
+          INPUT_ENGINE: ${{ inputs.audio_engine }}
+          VAR_ENGINE: ${{ vars.DUCKS_AUDIO_ENGINE }}
+        run: |
+          ENGINE="${INPUT_ENGINE:-${VAR_ENGINE:-native}}"
+          case "$ENGINE" in
+            native|juce) ;;
+            *)
+              echo "Invalid DUCKS_AUDIO_ENGINE='$ENGINE' (expected 'native' or 'juce')." >&2
+              exit 1
+              ;;
+          esac
+          echo "DUCKS_AUDIO_ENGINE=$ENGINE" >> "$GITHUB_ENV"
+          echo "Selected production audio engine: $ENGINE"
+
       - name: Test audio engine
         shell: bash
         run: bazel test --build_tests_only --test_output=errors //audio/...
@@ -306,12 +331,12 @@ jobs:
       - name: Build audio engine and native addon (PR check)
         if: github.event_name == 'pull_request'
         shell: bash
-        run: bazel build //audio/ducks:main //audio/native:main //third_party/javascript/uiohook:uiohook_js
+        run: bazel build --//audio:engine=${{ env.DUCKS_AUDIO_ENGINE }} //audio/ducks:main //audio/native:main //third_party/javascript/uiohook:uiohook_js
 
       - name: Build audio engine, native addon, and desktop bundle
         if: github.event_name != 'pull_request'
         shell: bash
-        run: bazel build //audio/ducks:main //audio/native:main //tools/ducks_vac_installer:ducks-vac-installer //third_party/javascript/uiohook:uiohook_js //ui:build //ui:package
+        run: bazel build --//audio:engine=${{ env.DUCKS_AUDIO_ENGINE }} //audio/ducks:main //audio/native:main //tools/ducks_vac_installer:ducks-vac-installer //third_party/javascript/uiohook:uiohook_js //ui:build //ui:package
 
       - name: Bundle Microsoft-signed virtual audio driver (if present)
         if: github.event_name != 'pull_request'
@@ -343,7 +368,7 @@ jobs:
           test -f bazel-bin/ui/dist/win-unpacked/resources/config/ducks.default.toml
           test -f bazel-bin/ui/dist/win-unpacked/resources/native/uiohook/uiohook.node
           test -f bazel-bin/ui/dist/win-unpacked/resources/proto/audio.proto
-          echo "All bundled desktop resources verified."
+          echo "All bundled desktop resources verified (audio engine: ${{ env.DUCKS_AUDIO_ENGINE }})."
 
       - name: Determine version
         id: version
