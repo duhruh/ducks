@@ -238,7 +238,7 @@ const MidiPanel = () => {
         control: last.control,
         target: effectiveQuickOption.target,
         minValue: -60,
-        maxValue: 0,
+        maxValue: 12,
         invert: false,
         enabled: true,
       })

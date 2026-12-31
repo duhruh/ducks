@@ -375,6 +375,56 @@ describe("SoundboardEngine", () => {
     }
   });
 
+  it("syncs authoritative live native clips and progress without premature timer expiry", () => {
+    vi.useFakeTimers();
+    try {
+      engine.setNativeSyncActive(true);
+      engine.markNativePlaying("long-clip");
+      expect(engine.getSnapshot().playingIds.has("long-clip")).toBe(true);
+      expect(engine.getSnapshot().progressById.get("long-clip")).toBe(0);
+
+      // An empty meter tick within the optimistic grace window keeps the newly triggered clip lit.
+      engine.syncNativePlayingClips([]);
+      expect(engine.getSnapshot().playingIds.has("long-clip")).toBe(true);
+
+      // Engine reports live playback progress.
+      engine.syncNativePlayingClips([{ clipId: "long-clip", progress: 0.25 }]);
+      expect(engine.getSnapshot().playingIds.has("long-clip")).toBe(true);
+      expect(engine.getSnapshot().progressById.get("long-clip")).toBeCloseTo(
+        0.25,
+        3
+      );
+
+      // Even well past the old 2500ms fallback timeout, the clip remains lit while the engine reports it.
+      vi.advanceTimersByTime(10000);
+      expect(engine.getSnapshot().playingIds.has("long-clip")).toBe(true);
+
+      engine.syncNativePlayingClips([
+        { clipId: "long-clip", progress: 0.75 },
+        { clipId: "other-clip", progress: 0.4 },
+      ]);
+      expect(engine.getSnapshot().playingIds.has("long-clip")).toBe(true);
+      expect(engine.getSnapshot().playingIds.has("other-clip")).toBe(true);
+      expect(engine.getSnapshot().progressById.get("long-clip")).toBeCloseTo(
+        0.75,
+        3
+      );
+      expect(engine.getSnapshot().progressById.get("other-clip")).toBeCloseTo(
+        0.4,
+        3
+      );
+
+      // Once the engine stops reporting them, both clear immediately.
+      engine.syncNativePlayingClips([]);
+      expect(engine.getSnapshot().playingIds.has("long-clip")).toBe(false);
+      expect(engine.getSnapshot().playingIds.has("other-clip")).toBe(false);
+      expect(engine.getSnapshot().progressById.size).toBe(0);
+    } finally {
+      engine.setNativeSyncActive(false);
+      vi.useRealTimers();
+    }
+  });
+
   it("passes blob URLs through toAudioUrl and wraps local paths in audio://", () => {
     expect(toAudioUrl("blob:http://localhost:5173/abc-123")).toBe(
       "blob:http://localhost:5173/abc-123"

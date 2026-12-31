@@ -357,6 +357,24 @@ namespace ducks::native
         engine.popTestBusOutput("A1", outA1L.data(), outA1R.data(), N);
         EXPECT_FLOAT_EQ(outA1L[10], 0.0f);
         EXPECT_FLOAT_EQ(outA1R[10], 0.0f);
+
+        // Two-block clip reports live active clip id + mid-clip progress via getMeters(),
+        // then clears once the clip finishes.
+        std::vector<float> longClipL(static_cast<std::size_t>(N * 2), 0.3f);
+        std::vector<float> longClipR(static_cast<std::size_t>(N * 2), 0.3f);
+        engine.playSoundboardTestBuffer("long-clip", longClipL.data(), longClipR.data(), N * 2, 1.0f);
+
+        engine.renderBlock(N);
+        engine.popTestBusOutput("A1", outA1L.data(), outA1R.data(), N);
+        const auto midMeters = engine.getMeters();
+        ASSERT_EQ(midMeters.activeclips_size(), 1);
+        EXPECT_EQ(midMeters.activeclips(0).clipid(), "long-clip");
+        EXPECT_NEAR(midMeters.activeclips(0).progress(), 0.5f, 1e-3f);
+
+        engine.renderBlock(N);
+        engine.popTestBusOutput("A1", outA1L.data(), outA1R.data(), N);
+        const auto doneMeters = engine.getMeters();
+        EXPECT_EQ(doneMeters.activeclips_size(), 0);
     }
 
     TEST(SoundboardPlayerTest, DecodesRealGeneratedWavFileAndResamples)

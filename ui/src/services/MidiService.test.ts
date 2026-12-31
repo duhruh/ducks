@@ -303,4 +303,82 @@ describe("MidiService lifecycle", () => {
       })
     ).toBe("Play/Pause");
   });
+
+  it("matches Windows WinMM numeric prefixes and re-opens / rescans MIDI ports cleanly", async () => {
+    expect(
+      doesEventMatchMapping(
+        {
+          deviceName: "2- nano. slider",
+          channel: 0,
+          kind: "cc",
+          control: 7,
+          rawValue: 127,
+          normalized: 1,
+        },
+        {
+          deviceName: "nano. slider",
+          channel: 0,
+          kind: "cc",
+          control: 7,
+          enabled: true,
+        }
+      )
+    ).toBe(true);
+
+    const open1 = vi.fn().mockResolvedValue(undefined);
+    const close1 = vi.fn().mockResolvedValue(undefined);
+    const input1: WebMidiInput = {
+      id: "in-1",
+      name: "nano. slider",
+      state: "connected",
+      connection: "closed",
+      onmidimessage: null,
+      open: open1,
+      close: close1,
+    };
+    const first = createMockAccess([input1]);
+
+    const open2 = vi.fn().mockResolvedValue(undefined);
+    const close2 = vi.fn().mockResolvedValue(undefined);
+    const input2: WebMidiInput = {
+      id: "in-2",
+      name: "nano. slider",
+      state: "connected",
+      connection: "closed",
+      onmidimessage: null,
+      open: open2,
+      close: close2,
+    };
+    const second = createMockAccess([input2]);
+
+    const requestMidiMock = vi
+      .fn()
+      .mockResolvedValueOnce(first.access)
+      .mockResolvedValueOnce(second.access);
+
+    Object.defineProperty(navigator, "requestMIDIAccess", {
+      value: requestMidiMock,
+      configurable: true,
+      writable: true,
+    });
+
+    const service = new MidiService();
+    try {
+      await service.initialize();
+      expect(open1).toHaveBeenCalledTimes(1);
+      expect(requestMidiMock).toHaveBeenCalledTimes(1);
+
+      // Rescan closes previous port handles and requests fresh MIDIAccess.
+      await service.rescan();
+      expect(close1).toHaveBeenCalledTimes(1);
+      expect(requestMidiMock).toHaveBeenCalledTimes(2);
+      expect(open2).toHaveBeenCalledTimes(1);
+
+      // beforeunload gracefully releases open MIDI ports for Windows WinMM.
+      window.dispatchEvent(new Event("beforeunload"));
+      expect(close2).toHaveBeenCalledTimes(1);
+    } finally {
+      service.dispose();
+    }
+  });
 });

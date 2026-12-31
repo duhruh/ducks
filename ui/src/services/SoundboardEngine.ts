@@ -110,6 +110,9 @@ export class SoundboardEngine {
   private audioCleanups = new Map<string, () => void>();
   private demoPlaybacks = new Map<string, ActiveDemoPlayback>();
   private nativePlayingTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private nativePlayingIds = new Set<string>();
+  private nativeOptimisticUntil = new Map<string, number>();
+  private nativeSyncActive = false;
   private audioCtx: AudioContext | null = null;
   private playingIds = new Set<string>();
   private progressById = new Map<string, number>();
@@ -639,6 +642,11 @@ export class SoundboardEngine {
         nativeChanged = true;
       }
     }
+    if (this.nativePlayingIds.size > 0 || this.nativeOptimisticUntil.size > 0) {
+      this.nativePlayingIds.clear();
+      this.nativeOptimisticUntil.clear();
+      nativeChanged = true;
+    }
     this.audioElements.forEach((el) => {
       el.pause();
       el.currentTime = 0;
@@ -655,28 +663,104 @@ export class SoundboardEngine {
     }
   };
 
+  setNativeSyncActive = (active: boolean): void => {
+    this.nativeSyncActive = active;
+    if (active) {
+      for (const activeUuid of Array.from(this.nativePlayingTimers.keys())) {
+        this.clearNativeTimer(activeUuid);
+      }
+    }
+  };
+
+  syncNativePlayingClips = (
+    clips: ReadonlyArray<{ clipId: string; progress: number }>
+  ): void => {
+    this.nativeSyncActive = true;
+    const now = Date.now();
+    const liveById = new Map<string, number>();
+    for (const clip of clips) {
+      if (!clip?.clipId) continue;
+      const clamped = Number.isFinite(clip.progress)
+        ? Math.max(0, Math.min(1, clip.progress))
+        : 0;
+      liveById.set(clip.clipId, clamped);
+    }
+
+    let changed = false;
+
+    for (const [clipId, progress] of liveById.entries()) {
+      this.clearNativeTimer(clipId);
+      this.nativeOptimisticUntil.delete(clipId);
+      const wasPlaying = this.playingIds.has(clipId);
+      const prevProgress = this.progressById.get(clipId);
+      this.nativePlayingIds.add(clipId);
+      this.playingIds.add(clipId);
+      if (
+        !wasPlaying ||
+        prevProgress === undefined ||
+        Math.abs(prevProgress - progress) >= 0.005
+      ) {
+        this.progressById.set(clipId, progress);
+        changed = true;
+      }
+    }
+
+    for (const trackedId of Array.from(this.nativePlayingIds)) {
+      if (liveById.has(trackedId)) {
+        continue;
+      }
+      const optimisticUntil = this.nativeOptimisticUntil.get(trackedId) ?? 0;
+      if (now < optimisticUntil) {
+        continue;
+      }
+      this.nativeOptimisticUntil.delete(trackedId);
+      this.clearNativeTimer(trackedId);
+      this.nativePlayingIds.delete(trackedId);
+      const hadPlaying = this.playingIds.delete(trackedId);
+      const hadProgress = this.progressById.delete(trackedId);
+      if (hadPlaying || hadProgress) {
+        changed = true;
+      }
+    }
+
+    if (changed) {
+      this.emit();
+    }
+  };
+
   markNativePlaying = (uuid: string, durationMs?: number): void => {
     this.clearNativeTimer(uuid);
+    this.nativePlayingIds.add(uuid);
+    this.nativeOptimisticUntil.set(uuid, Date.now() + 900);
+
+    const prevProgress = this.progressById.get(uuid);
+    this.playingIds.add(uuid);
+    this.progressById.set(
+      uuid,
+      prevProgress ?? (this.nativeSyncActive ? 0 : 1)
+    );
+    this.emit();
+
+    // When a live StreamMixerMeters sync is active and no explicit test duration was given,
+    // let the engine's authoritative activeClips list control progress & completion.
+    if (this.nativeSyncActive && durationMs === undefined) {
+      return;
+    }
 
     let resolvedDurationMs = durationMs;
     if (resolvedDurationMs === undefined) {
       const el = this.audioElements.get(uuid);
       if (el && el.duration && Number.isFinite(el.duration) && el.duration > 0) {
-        resolvedDurationMs = Math.max(
-          350,
-          Math.min(30000, Math.round(el.duration * 1000))
-        );
+        resolvedDurationMs = Math.max(350, Math.round(el.duration * 1000));
       } else {
         resolvedDurationMs = 2500;
       }
     }
 
-    this.playingIds.add(uuid);
-    this.progressById.set(uuid, 1);
-    this.emit();
-
     const timer = setTimeout(() => {
       this.nativePlayingTimers.delete(uuid);
+      this.nativeOptimisticUntil.delete(uuid);
+      this.nativePlayingIds.delete(uuid);
       const hadPlaying = this.playingIds.delete(uuid);
       const hadProgress = this.progressById.delete(uuid);
       if (hadPlaying || hadProgress) {
@@ -689,17 +773,25 @@ export class SoundboardEngine {
   clearNativePlaying = (uuid?: string): void => {
     if (uuid !== undefined) {
       const hadTimer = this.clearNativeTimer(uuid);
+      this.nativeOptimisticUntil.delete(uuid);
+      const hadNative = this.nativePlayingIds.delete(uuid);
       const hadPlaying = this.playingIds.delete(uuid);
       const hadProgress = this.progressById.delete(uuid);
-      if (hadTimer || hadPlaying || hadProgress) {
+      if (hadTimer || hadNative || hadPlaying || hadProgress) {
         this.emit();
       }
       return;
     }
 
     let changed = false;
-    for (const activeUuid of Array.from(this.nativePlayingTimers.keys())) {
+    const allNative = new Set([
+      ...this.nativePlayingTimers.keys(),
+      ...this.nativePlayingIds.values(),
+    ]);
+    for (const activeUuid of allNative) {
       this.clearNativeTimer(activeUuid);
+      this.nativeOptimisticUntil.delete(activeUuid);
+      this.nativePlayingIds.delete(activeUuid);
       if (this.playingIds.delete(activeUuid)) {
         changed = true;
       }
@@ -799,6 +891,9 @@ export class SoundboardEngine {
     for (const uuid of Array.from(this.nativePlayingTimers.keys())) {
       this.clearNativeTimer(uuid);
     }
+    this.nativePlayingIds.clear();
+    this.nativeOptimisticUntil.clear();
+    this.nativeSyncActive = false;
     for (const uuid of Array.from(this.demoPlaybacks.keys())) {
       this.stopDemoPlayback(uuid);
     }

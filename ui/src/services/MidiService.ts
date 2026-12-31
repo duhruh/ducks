@@ -16,7 +16,11 @@ export interface WebMidiInput {
   id: string;
   name?: string | null;
   state?: "connected" | "disconnected";
+  connection?: "open" | "closed" | "pending";
   onmidimessage: ((event: WebMidiMessageEvent) => void) | null;
+  onstatechange?: (() => void) | null;
+  open?: () => Promise<WebMidiInput | void>;
+  close?: () => Promise<WebMidiInput | void>;
 }
 
 export interface WebMidiAccess {
@@ -256,6 +260,15 @@ export function midiValueToDb(
   return Math.min(12, Math.max(-60, snapped));
 }
 
+export function normalizeMidiDeviceName(name: string | null | undefined): string {
+  if (!name) return "";
+  return name
+    .trim()
+    .replace(/^\d+-\s*/, "")
+    .replace(/\s+/g, " ")
+    .toLowerCase();
+}
+
 export function doesEventMatchMapping(
   event: MidiControlEvent,
   mapping: Pick<MidiMapping, "deviceName" | "channel" | "kind" | "control" | "enabled">
@@ -264,7 +277,12 @@ export function doesEventMatchMapping(
   if (event.kind !== mapping.kind) return false;
   if (mapping.channel >= 0 && event.channel !== mapping.channel) return false;
   if (event.control !== mapping.control) return false;
-  if (mapping.deviceName && event.deviceName !== mapping.deviceName) {
+  if (
+    mapping.deviceName &&
+    event.deviceName !== mapping.deviceName &&
+    normalizeMidiDeviceName(event.deviceName) !==
+      normalizeMidiDeviceName(mapping.deviceName)
+  ) {
     return false;
   }
   return true;
@@ -341,8 +359,11 @@ function getRequestMidiAccess():
     : null;
 }
 
+const RETRY_DELAYS_MS = [600, 1500, 3000];
+
 export class MidiService {
   private access: WebMidiAccess | null = null;
+  private boundInputs = new Map<string, WebMidiInput>();
   private initialized = false;
   private initializingPromise: Promise<MidiServiceStatus> | null = null;
   private permissionError: string | null = null;
@@ -356,6 +377,9 @@ export class MidiService {
   private learnCallback: MidiLearnCallback | null = null;
   private controlListeners = new Set<MidiControlListener>();
   private statusListeners = new Set<MidiStatusListener>();
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private retryAttempts = 0;
+  private lifecycleCleanup: (() => void) | null = null;
 
   isSupported(): boolean {
     return getRequestMidiAccess() !== null;
@@ -372,13 +396,118 @@ export class MidiService {
     };
   }
 
-  async initialize(): Promise<MidiServiceStatus> {
-    if (this.initialized && this.access) {
-      this.attachInputs();
-      return this.getStatus();
+  private clearRetryTimer(): void {
+    if (this.retryTimer !== null) {
+      clearTimeout(this.retryTimer);
+      this.retryTimer = null;
     }
+  }
+
+  private scheduleRetry(): void {
+    if (this.retryTimer !== null || this.retryAttempts >= RETRY_DELAYS_MS.length) {
+      return;
+    }
+    const delayMs = RETRY_DELAYS_MS[this.retryAttempts];
+    this.retryAttempts += 1;
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      if (this.inputs.length === 0 || this.hasClosedBoundInput()) {
+        void this.reopenAccess(false);
+      }
+    }, delayMs);
+  }
+
+  private hasClosedBoundInput(): boolean {
+    for (const input of this.boundInputs.values()) {
+      if (input.state !== "disconnected" && input.connection === "closed") {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private ensureLifecycleListeners(): void {
+    if (this.lifecycleCleanup || typeof window === "undefined") {
+      return;
+    }
+    const handleUnload = () => {
+      this.closeInputs();
+    };
+    const handleFocus = () => {
+      if (!this.initialized) {
+        return;
+      }
+      if (this.inputs.length === 0 || this.hasClosedBoundInput()) {
+        this.retryAttempts = 0;
+        void this.reopenAccess(false);
+      }
+    };
+    window.addEventListener("beforeunload", handleUnload);
+    window.addEventListener("pagehide", handleUnload);
+    window.addEventListener("focus", handleFocus);
+    this.lifecycleCleanup = () => {
+      window.removeEventListener("beforeunload", handleUnload);
+      window.removeEventListener("pagehide", handleUnload);
+      window.removeEventListener("focus", handleFocus);
+    };
+  }
+
+  dispose(): void {
+    this.closeInputs();
+    if (this.lifecycleCleanup) {
+      this.lifecycleCleanup();
+      this.lifecycleCleanup = null;
+    }
+    this.access = null;
+    this.initialized = false;
+    this.inputs = [];
+  }
+
+  closeInputs(): void {
+    this.clearRetryTimer();
+    if (this.access) {
+      this.access.onstatechange = null;
+    }
+    for (const input of this.boundInputs.values()) {
+      try {
+        input.onmidimessage = null;
+        if ("onstatechange" in input) {
+          input.onstatechange = null;
+        }
+        if (typeof input.close === "function") {
+          const result = input.close();
+          if (result && typeof result.catch === "function") {
+            void result.catch(() => {});
+          }
+        }
+      } catch {
+        // Ignore teardown errors on already-closed ports.
+      }
+    }
+    this.boundInputs.clear();
+  }
+
+  private async reopenAccess(resetRetries: boolean): Promise<MidiServiceStatus> {
+    if (resetRetries) {
+      this.retryAttempts = 0;
+    }
+    this.closeInputs();
+    this.access = null;
+    this.initialized = false;
+    return this.initialize();
+  }
+
+  async initialize(): Promise<MidiServiceStatus> {
+    this.ensureLifecycleListeners();
     if (this.initializingPromise) {
       return this.initializingPromise;
+    }
+    if (this.initialized && this.access) {
+      if (this.inputs.length === 0 || this.hasClosedBoundInput()) {
+        return this.reopenAccess(true);
+      }
+      this.attachInputs();
+      return this.getStatus();
     }
 
     const requestMidiAccess = getRequestMidiAccess();
@@ -416,30 +545,92 @@ export class MidiService {
   }
 
   async rescan(): Promise<MidiServiceStatus> {
-    if (!this.access) {
-      this.initialized = false;
-      return this.initialize();
-    }
-    this.attachInputs();
-    return this.getStatus();
+    return this.reopenAccess(true);
   }
 
   private attachInputs(): void {
     const nextInputs: Array<{ id: string; name: string }> = [];
+    const activeIds = new Set<string>();
+    let needsRetry = false;
+
+    let pendingOpens = 0;
     if (this.access?.inputs) {
       for (const [id, input] of this.access.inputs) {
         if (input.state === "disconnected") {
           input.onmidimessage = null;
+          if ("onstatechange" in input) {
+            input.onstatechange = null;
+          }
           continue;
         }
+        activeIds.add(id);
         const name = input.name?.trim() || `MIDI Input ${nextInputs.length + 1}`;
         nextInputs.push({ id, name });
+
+        // Retain a strong reference to each MIDIInput so V8 GC cannot sweep
+        // the wrapper and silently drop onmidimessage callbacks.
+        this.boundInputs.set(id, input);
         input.onmidimessage = (event: WebMidiMessageEvent) => {
           this.handleIncomingMessage(event.data, name);
         };
+        if ("onstatechange" in input) {
+          input.onstatechange = () => {
+            if (input.state === "connected" && input.connection === "closed") {
+              this.scheduleRetry();
+            }
+          };
+        }
+        if (typeof input.open === "function" && input.connection !== "open") {
+          pendingOpens += 1;
+          try {
+            const openResult = input.open();
+            if (openResult && typeof openResult.then === "function") {
+              void openResult.then(
+                () => {
+                  if (!this.hasClosedBoundInput()) {
+                    this.retryAttempts = 0;
+                    this.clearRetryTimer();
+                  }
+                },
+                () => {
+                  this.scheduleRetry();
+                }
+              );
+            }
+          } catch {
+            needsRetry = true;
+          }
+        }
       }
     }
+
+    for (const [oldId, oldInput] of Array.from(this.boundInputs.entries())) {
+      if (!activeIds.has(oldId)) {
+        try {
+          oldInput.onmidimessage = null;
+          if ("onstatechange" in oldInput) {
+            oldInput.onstatechange = null;
+          }
+          if (typeof oldInput.close === "function") {
+            const closeRes = oldInput.close();
+            if (closeRes && typeof closeRes.catch === "function") {
+              void closeRes.catch(() => {});
+            }
+          }
+        } catch {
+          // Ignore close errors for disconnected ports.
+        }
+        this.boundInputs.delete(oldId);
+      }
+    }
+
     this.inputs = nextInputs;
+    if (nextInputs.length === 0 || needsRetry) {
+      this.scheduleRetry();
+    } else if (pendingOpens === 0) {
+      this.retryAttempts = 0;
+      this.clearRetryTimer();
+    }
     this.emitStatus();
   }
 

@@ -77,7 +77,7 @@ const midiSlice = createSlice({
       let maxValue = existing.maxValue;
       if (isGain && !wasGain) {
         minValue = -60;
-        maxValue = 0;
+        maxValue = 12;
       } else if (!isGain && wasGain) {
         minValue = 0;
         maxValue = 1;

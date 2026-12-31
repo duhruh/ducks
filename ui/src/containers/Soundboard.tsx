@@ -135,6 +135,29 @@ const Soundboard = () => {
     void services.audio.StopSoundboardClips({ clipId: "" });
   }, []);
 
+  // Stream live active Soundboard clip status & progress from the native Mixer engine
+  // so pads stay accurately highlighted & animated even when triggered from another screen
+  // or while the window is unfocused.
+  useEffect(() => {
+    if (!routeViaMixer) {
+      soundboardEngine.setNativeSyncActive(false);
+      return;
+    }
+    soundboardEngine.setNativeSyncActive(true);
+    services.audio.registerMixerMeterCallbacks({
+      onData: (data) => {
+        soundboardEngine.syncNativePlayingClips(data.activeClips ?? []);
+      },
+      onError: () => {},
+      onEnd: () => {},
+    });
+    services.audio.StreamMixerMeters();
+    return () => {
+      services.audio.StreamMixerMetersStop();
+      soundboardEngine.setNativeSyncActive(false);
+    };
+  }, [routeViaMixer]);
+
   const updateDeviceList = useCallback(async () => {
     if (!navigator.mediaDevices?.enumerateDevices) {
       return;

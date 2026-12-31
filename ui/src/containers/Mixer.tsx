@@ -70,6 +70,7 @@ import {
   formatMidiInputFriendly,
   getMidiTargetKey,
 } from "../services/MidiService";
+import { soundboardEngine } from "../services/SoundboardEngine";
 import { services } from "../store";
 import {
   selectDashboard,
@@ -627,8 +628,10 @@ const Mixer = () => {
   useEffect(() => {
     if (!ducks.isRunning || !mixer.enabled) {
       services.audio.StreamMixerMetersStop();
+      soundboardEngine.setNativeSyncActive(false);
       return;
     }
+    soundboardEngine.setNativeSyncActive(true);
     services.audio.registerMixerMeterCallbacks({
       onData: (data) => {
         const nextStrips: Record<string, MeterLevel> = {};
@@ -640,6 +643,9 @@ const Mixer = () => {
           nextBuses[m.id] = m;
         }
         setMeters({ strips: nextStrips, buses: nextBuses });
+        if (data.activeClips !== undefined) {
+          soundboardEngine.syncNativePlayingClips(data.activeClips);
+        }
       },
       onError: () => {
         // Ignore stream cancellation noise on unmount/toggle.
@@ -648,6 +654,7 @@ const Mixer = () => {
     services.audio.StreamMixerMeters();
     return () => {
       services.audio.StreamMixerMetersStop();
+      soundboardEngine.setNativeSyncActive(false);
     };
   }, [ducks.isRunning, mixer.enabled]);
 
