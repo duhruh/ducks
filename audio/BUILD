@@ -7,7 +7,7 @@ exports_files(
 
 string_flag(
     name = "engine",
-    build_setting_default = "juce",
+    build_setting_default = "native",
     values = [
         "juce",
         "native",
