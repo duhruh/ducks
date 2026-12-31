@@ -25,6 +25,7 @@ import { isBuiltinDucksPlugin } from "../data/builtinPlugins";
 import { STARTER_PRESETS } from "../data/starterPresets";
 import {
   continueOffline,
+  logoutUser,
   setAuthUserToken,
   setEmailVerified,
 } from "../reducers/auth";
@@ -1328,6 +1329,11 @@ const Root = () => {
     const firebaseAuth = new FirebaseAuthService();
     return firebaseAuth.subscribeToTokenChanges((session) => {
       if (!session) {
+        if (auth.authProvider === "firebase" && auth.isLoggedIn) {
+          services.auth.setAccessToken("");
+          services.graph.setAccessToken("");
+          dispatch(logoutUser());
+        }
         return;
       }
       services.auth.setAccessToken(session.token);
@@ -1338,6 +1344,8 @@ const Root = () => {
   }, [
     isAuxiliaryWindow,
     cloudAccountsEnabled,
+    auth.authProvider,
+    auth.isLoggedIn,
     auth.isOffline,
     auth.isDemo,
     dispatch,

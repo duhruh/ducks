@@ -1,0 +1,177 @@
+"""Applies Ducks-themed HTML email templates to Google Cloud Identity Platform.
+
+Uses Python stdlib only so it runs identically on Windows ADC and Linux GitHub Actions OIDC
+without requiring `gcloud` or `curl` inside Terraform local-exec.
+
+Note: Google Identity Platform blocks programmatic template updates on the `DEFAULT`
+email sender (`400 EMAIL_TEMPLATE_UPDATE_NOT_ALLOWED`). When `method == "CUSTOM_SMTP"`,
+all 4 full HTML Ducks-themed templates are applied automatically; otherwise this script
+attempts `senderDisplayName` / `subject` and exits 0 cleanly with a clear notice so
+`terraform apply` stays green until a custom SMTP provider is configured.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+
+
+TEMPLATES = [
+    ("resetPasswordTemplate", "reset_password.html", "Reset your Ducks password"),
+    ("verifyEmailTemplate", "verify_email.html", "Verify your Ducks email address"),
+    ("changeEmailTemplate", "change_email.html", "Your Ducks email address was updated"),
+    (
+        "revertSecondFactorAdditionTemplate",
+        "revert_second_factor.html",
+        "Two-factor authentication added to your Ducks account",
+    ),
+]
+
+
+def _request_json(
+    url: str, token: str, project_id: str, method: str = "GET", payload: dict | None = None
+) -> dict:
+    data = json.dumps(payload).encode("utf-8") if payload is not None else None
+    req = urllib.request.Request(
+        url,
+        data=data,
+        method=method,
+        headers={
+            "Authorization": f"Bearer {token}",
+            "x-goog-user-project": project_id,
+            "Content-Type": "application/json",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        raw = resp.read().decode("utf-8", errors="replace")
+        return json.loads(raw) if raw else {}
+
+
+def _patch_config(project_id: str, token: str, update_mask: str, payload: dict) -> None:
+    query = urllib.parse.urlencode({"updateMask": update_mask})
+    url = f"https://identitytoolkit.googleapis.com/admin/v2/projects/{project_id}/config?{query}"
+    _request_json(url, token, project_id, method="PATCH", payload=payload)
+
+
+def _read_template(templates_dir: str, filename: str) -> str:
+    with open(os.path.join(templates_dir, filename), "r", encoding="utf-8") as fh:
+        return fh.read()
+
+
+def _is_update_not_allowed(err: urllib.error.HTTPError) -> tuple[bool, str]:
+    detail = err.read().decode("utf-8", errors="replace")
+    return (err.code == 400 and "EMAIL_TEMPLATE_UPDATE_NOT_ALLOWED" in detail), detail
+
+
+def main() -> int:
+    token = os.environ.get("GOOGLE_OAUTH_ACCESS_TOKEN", "").strip()
+    project_id = os.environ.get("PROJECT_ID", "").strip()
+    templates_dir = os.environ.get("TEMPLATES_DIR", "").strip()
+    sender_display_name = os.environ.get("SENDER_DISPLAY_NAME", "Ducks").strip() or "Ducks"
+
+    if not token or not project_id or not templates_dir:
+        print(
+            "GOOGLE_OAUTH_ACCESS_TOKEN, PROJECT_ID, and TEMPLATES_DIR are required.",
+            file=sys.stderr,
+        )
+        return 2
+
+    cfg_url = f"https://identitytoolkit.googleapis.com/admin/v2/projects/{project_id}/config"
+    cfg = _request_json(cfg_url, token, project_id, method="GET")
+    email_method = cfg.get("notification", {}).get("sendEmail", {}).get("method", "DEFAULT")
+    print(f"Identity Platform sendEmail.method = {email_method}")
+
+    applied_full: list[str] = []
+    applied_partial: list[str] = []
+    blocked_default: list[str] = []
+
+    if email_method == "CUSTOM_SMTP":
+        for key, filename, subject in TEMPLATES:
+            html_body = _read_template(templates_dir, filename)
+            payload = {
+                "notification": {
+                    "sendEmail": {
+                        key: {
+                            "senderLocalPart": "noreply",
+                            "senderDisplayName": sender_display_name,
+                            "subject": subject,
+                            "body": html_body,
+                            "bodyFormat": "HTML",
+                        }
+                    }
+                }
+            }
+            _patch_config(project_id, token, f"notification.sendEmail.{key}", payload)
+            applied_full.append(key)
+    else:
+        for key, _filename, subject in TEMPLATES:
+            # Try senderDisplayName + subject first.
+            try:
+                _patch_config(
+                    project_id,
+                    token,
+                    f"notification.sendEmail.{key}.senderDisplayName,notification.sendEmail.{key}.subject",
+                    {
+                        "notification": {
+                            "sendEmail": {
+                                key: {
+                                    "senderDisplayName": sender_display_name,
+                                    "subject": subject,
+                                }
+                            }
+                        }
+                    },
+                )
+                applied_partial.append(f"{key}(senderDisplayName+subject)")
+                continue
+            except urllib.error.HTTPError as err:
+                not_allowed, detail = _is_update_not_allowed(err)
+                if not not_allowed:
+                    print(f"Failed updating {key} ({err.code}): {detail}", file=sys.stderr)
+                    return 1
+
+            # Fall back to senderDisplayName only.
+            try:
+                _patch_config(
+                    project_id,
+                    token,
+                    f"notification.sendEmail.{key}.senderDisplayName",
+                    {
+                        "notification": {
+                            "sendEmail": {
+                                key: {
+                                    "senderDisplayName": sender_display_name,
+                                }
+                            }
+                        }
+                    },
+                )
+                applied_partial.append(f"{key}(senderDisplayName)")
+            except urllib.error.HTTPError as err:
+                not_allowed, detail = _is_update_not_allowed(err)
+                if not not_allowed:
+                    print(f"Failed updating {key} senderDisplayName ({err.code}): {detail}", file=sys.stderr)
+                    return 1
+                blocked_default.append(key)
+
+    if applied_full:
+        print(f"Applied full Ducks HTML templates: {', '.join(applied_full)}")
+    if applied_partial:
+        print(f"Applied partial template fields: {', '.join(applied_partial)}")
+    if blocked_default:
+        print(
+            "Skipped programmatic updates under DEFAULT sender (Google returned "
+            f"EMAIL_TEMPLATE_UPDATE_NOT_ALLOWED): {', '.join(blocked_default)}. "
+            "Configure CUSTOM_SMTP (e.g. Resend/Brevo) or edit Sender Name in Firebase Console "
+            "to activate the Ducks HTML templates in infra/templates/."
+        )
+
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

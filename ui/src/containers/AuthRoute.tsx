@@ -22,7 +22,7 @@ const AuthRoute = ({ redirectPath = "/login", children }: AuthRouteProps) => {
   const cloudAccountsEnabled = isCloudAccountsEnabled();
 
   useEffect(() => {
-    if (!cloudAccountsEnabled || !auth.token) {
+    if (!cloudAccountsEnabled || !auth.token || auth.authProvider === "firebase") {
       return;
     }
 
@@ -46,7 +46,8 @@ const AuthRoute = ({ redirectPath = "/login", children }: AuthRouteProps) => {
     }
 
     // Do not store plaintext passwords for silent re-login; log out cleanly
-    // when the token nears expiration so the user can re-authenticate.
+    // when a local JWT nears expiration so the user can re-authenticate.
+    // Firebase ID tokens expire hourly and auto-refresh via Firebase's refresh token.
     const leadTimeMs = Number.isFinite(settings.auth.refreshBeforeTokenExpire)
       ? Math.max(0, settings.auth.refreshBeforeTokenExpire)
       : 60_000;
@@ -57,7 +58,13 @@ const AuthRoute = ({ redirectPath = "/login", children }: AuthRouteProps) => {
     }, logoutInMs);
 
     return () => window.clearTimeout(timer);
-  }, [cloudAccountsEnabled, auth.token, settings.auth.refreshBeforeTokenExpire, dispatch]);
+  }, [
+    cloudAccountsEnabled,
+    auth.token,
+    auth.authProvider,
+    settings.auth.refreshBeforeTokenExpire,
+    dispatch,
+  ]);
 
   if (!cloudAccountsEnabled) {
     return children;
