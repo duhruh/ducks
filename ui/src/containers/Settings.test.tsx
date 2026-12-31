@@ -45,7 +45,7 @@ describe("Settings Updates & About (Developer Mode & Release Notes)", () => {
     vi.restoreAllMocks();
   });
 
-  it("hides Preview Update Splash and Developer Mode badge when developerMode is false, and shows them when true", async () => {
+  it("hides Developer tab and redirects /settings/developer and /settings/network when developerMode is false", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue({
       ok: true,
       status: 200,
@@ -65,6 +65,7 @@ describe("Settings Updates & About (Developer Mode & Release Notes)", () => {
       },
     });
 
+    expect(screen.queryByTestId("developer-settings")).not.toBeInTheDocument();
     expect(
       screen.queryByTestId("preview-splash-button")
     ).not.toBeInTheDocument();
@@ -86,26 +87,33 @@ describe("Settings Updates & About (Developer Mode & Release Notes)", () => {
     );
     unmount();
 
-    const { store } = renderSettings(
-      "/settings/updates",
-      {
-        updateStatus: {
-          phase: "idle",
-          currentVersion: "0.8.0",
-          message: "Up to date",
-        },
-      },
-      true
-    );
+    const devRedirect = renderSettings("/settings/developer", {}, false);
+    expect(
+      await screen.findByTestId("system-startup-card")
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId("developer-settings")).not.toBeInTheDocument();
+    devRedirect.unmount();
 
+    const netRedirect = renderSettings("/settings/network", {}, false);
+    expect(
+      await screen.findByTestId("system-startup-card")
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId("engine-config-card")).not.toBeInTheDocument();
+    netRedirect.unmount();
+
+    const { store } = renderSettings("/settings/developer", {}, true);
+
+    expect(screen.getByTestId("developer-settings")).toBeInTheDocument();
+    expect(screen.getByTestId("engine-config-card")).toBeInTheDocument();
     expect(screen.getByTestId("preview-splash-button")).toBeInTheDocument();
     expect(screen.getByTestId("developer-mode-badge")).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId("developer-mode-turn-off"));
     expect(store.getState().settings.ducks.developerMode).toBe(false);
     expect(
-      screen.queryByTestId("preview-splash-button")
-    ).not.toBeInTheDocument();
+      await screen.findByTestId("system-startup-card")
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId("developer-settings")).not.toBeInTheDocument();
   });
 
   it("falls back to /releases/latest on 404 and handles offline failures gracefully", async () => {
