@@ -176,7 +176,45 @@ describe("DuckSettings Engine Backend switcher", () => {
     expect(props.onRestart).not.toHaveBeenCalled();
   });
 
-  it("hides the engine backend switcher in packaged mode when engines map is absent", () => {
+  it("shows the engine backend switcher in packaged production builds when both engines are bundled", () => {
+    stubEngineDefaults({
+      exe: "C:/Program Files/Ducks/resources/bin/ducks-engine.exe",
+      configPath: "C:/Users/dev/AppData/Roaming/Ducks/ducks.toml",
+      isBundled: true,
+      engines: {
+        native: "C:/Program Files/Ducks/resources/bin/ducks-engine.exe",
+        juce: "C:/Program Files/Ducks/resources/bin/ducks-engine-legacy.exe",
+        activeDefault: "native",
+      },
+    });
+
+    const props = renderDuckSettings({
+      settings: {
+        ...baseSettings,
+        ducks: {
+          ...baseSettings.ducks,
+          engineVariant: "native",
+          exe: "C:/Program Files/Ducks/resources/bin/ducks-engine.exe",
+        },
+      },
+      ducks: { ...baseDucks, isStarted: true, isRunning: true },
+    });
+
+    const nativeBtn = screen.getByTestId("engine-variant-native");
+    const legacyBtn = screen.getByTestId("engine-variant-juce");
+    expect(nativeBtn).toHaveAttribute("aria-pressed", "true");
+    expect(legacyBtn).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.click(legacyBtn);
+
+    expect(props.onSelectEngineVariant).toHaveBeenCalledWith("juce");
+    expect(props.onSetExe).toHaveBeenCalledWith(
+      "C:/Program Files/Ducks/resources/bin/ducks-engine-legacy.exe"
+    );
+    expect(props.onRestart).toHaveBeenCalledTimes(1);
+  });
+
+  it("hides the engine backend switcher in packaged mode when only one engine is bundled", () => {
     stubEngineDefaults({
       exe: "C:/Program Files/Ducks/resources/bin/ducks-engine.exe",
       configPath: "C:/Users/dev/AppData/Roaming/Ducks/ducks.toml",

@@ -130,9 +130,16 @@ const DuckSettings = ({
   const consoleRef = useRef<HTMLDivElement | null>(null);
 
   const handleUseBundledDefaults = () => {
-    onSetExe("");
-    onSetConfigPath("");
-    updateProcessConfig("", "");
+    const defaultVariant = defaults?.engines?.activeDefault ?? "native";
+    const defaultExe = defaults?.engines?.[defaultVariant] ?? defaults?.exe ?? "";
+    const defaultConfig = defaults?.configPath ?? "";
+    onSelectEngineVariant?.(defaultVariant);
+    onSetExe(defaultExe);
+    onSetConfigPath(defaultConfig);
+    updateProcessConfig(defaultExe, defaultConfig);
+    if (ducks.isStarted) {
+      onRestart();
+    }
   };
 
   const activeEngineVariant: EngineVariant =
@@ -144,7 +151,7 @@ const DuckSettings = ({
         defaults?.engines?.juce &&
         settings.ducks.exe === defaults.engines.juce
       ? "juce"
-      : settings.ducks.engineVariant ?? defaults?.engines?.activeDefault ?? "juce";
+      : settings.ducks.engineVariant ?? defaults?.engines?.activeDefault ?? "native";
 
   const handleSelectEngineVariant = (variant: EngineVariant) => {
     const targetExe = defaults?.engines?.[variant];
@@ -462,7 +469,7 @@ const DuckSettings = ({
                 Engine Backend
               </Typography>
               <Typography variant="caption" sx={{ color: "#94a3b8" }}>
-                Switch between the Native Ducks Engine and the Legacy Engine in dev mode.
+                Choose which audio engine Ducks runs. Switching restarts the audio engine automatically.
               </Typography>
             </Box>
             <Box
@@ -477,32 +484,6 @@ const DuckSettings = ({
                 gap: 0.5,
               }}
             >
-              <Button
-                size="small"
-                data-testid="engine-variant-juce"
-                aria-pressed={activeEngineVariant === "juce"}
-                onClick={() => handleSelectEngineVariant("juce")}
-                sx={{
-                  px: 1.5,
-                  py: 0.5,
-                  borderRadius: "6px",
-                  textTransform: "none",
-                  fontWeight: 700,
-                  fontSize: "0.78rem",
-                  bgcolor:
-                    activeEngineVariant === "juce" ? "#2979ff" : "transparent",
-                  color: activeEngineVariant === "juce" ? "#f8fafc" : "#94a3b8",
-                  "&:hover": {
-                    bgcolor:
-                      activeEngineVariant === "juce"
-                        ? "#1d4ed8"
-                        : "rgba(148, 163, 184, 0.1)",
-                    color: "#f8fafc",
-                  },
-                }}
-              >
-                Legacy Engine
-              </Button>
               <Button
                 size="small"
                 data-testid="engine-variant-native"
@@ -529,6 +510,32 @@ const DuckSettings = ({
                 }}
               >
                 Native Ducks Engine
+              </Button>
+              <Button
+                size="small"
+                data-testid="engine-variant-juce"
+                aria-pressed={activeEngineVariant === "juce"}
+                onClick={() => handleSelectEngineVariant("juce")}
+                sx={{
+                  px: 1.5,
+                  py: 0.5,
+                  borderRadius: "6px",
+                  textTransform: "none",
+                  fontWeight: 700,
+                  fontSize: "0.78rem",
+                  bgcolor:
+                    activeEngineVariant === "juce" ? "#2979ff" : "transparent",
+                  color: activeEngineVariant === "juce" ? "#f8fafc" : "#94a3b8",
+                  "&:hover": {
+                    bgcolor:
+                      activeEngineVariant === "juce"
+                        ? "#1d4ed8"
+                        : "rgba(148, 163, 184, 0.1)",
+                    color: "#f8fafc",
+                  },
+                }}
+              >
+                Legacy Engine
               </Button>
             </Box>
           </Box>
