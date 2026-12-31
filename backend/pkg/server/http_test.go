@@ -14,18 +14,22 @@ func TestServeHealth(t *testing.T) {
 		t.Fatalf("serveHealth() error = %v", err)
 	}
 
-	req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
-	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, req)
+	for _, path := range []string{"/health", "/healthz"} {
+		t.Run(path, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, path, nil)
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("GET /healthz status = %d, want %d", rec.Code, http.StatusOK)
-	}
-	if ct := rec.Header().Get("Content-Type"); ct != "application/json" {
-		t.Errorf("Content-Type = %q, want application/json", ct)
-	}
-	if body := rec.Body.String(); body != `{"status":"ok"}` {
-		t.Errorf("body = %q, want %q", body, `{"status":"ok"}`)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("GET %s status = %d, want %d", path, rec.Code, http.StatusOK)
+			}
+			if ct := rec.Header().Get("Content-Type"); ct != "application/json" {
+				t.Errorf("Content-Type = %q, want application/json", ct)
+			}
+			if body := rec.Body.String(); body != `{"status":"ok"}` {
+				t.Errorf("body = %q, want %q", body, `{"status":"ok"}`)
+			}
+		})
 	}
 }
 

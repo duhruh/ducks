@@ -85,11 +85,15 @@ func RunHTTP(
 }
 
 func serveHealth(mux *runtime.ServeMux) error {
-	return mux.HandlePath("GET", "/healthz", func(w http.ResponseWriter, r *http.Request, pathParams map[string]string) {
+	handler := func(w http.ResponseWriter, r *http.Request, pathParams map[string]string) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(`{"status":"ok"}`))
-	})
+	}
+	if err := mux.HandlePath("GET", "/health", handler); err != nil {
+		return err
+	}
+	return mux.HandlePath("GET", "/healthz", handler)
 }
 
 func serveOpenAPI(mux *runtime.ServeMux, specDir string, logger log.FieldLogger) error {

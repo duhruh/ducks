@@ -577,7 +577,7 @@ jobs:
             --project="${GCP_PROJECT_ID}" \
             --quiet
 
-      - name: Smoke test /healthz
+      - name: Smoke test /health
         if: steps.gcp-check.outputs.configured == 'true'
         shell: bash
         run: |
@@ -585,14 +585,14 @@ jobs:
             --region="${GCP_REGION}" \
             --project="${GCP_PROJECT_ID}" \
             --format='value(status.url)')"
-          echo "Checking ${SERVICE_URL}/healthz"
-          curl -fsS "${SERVICE_URL}/healthz"
+          echo "Checking ${SERVICE_URL}/health"
+          curl -fsS "${SERVICE_URL}/health"
           echo ""
-          if curl -fsS --max-time 10 "https://${DUCKS_API_DOMAIN}/healthz"; then
+          if curl -fsS --max-time 10 "https://${DUCKS_API_DOMAIN}/health"; then
             echo ""
-            echo "Custom domain https://${DUCKS_API_DOMAIN}/healthz is healthy."
+            echo "Custom domain https://${DUCKS_API_DOMAIN}/health is healthy."
           else
-            echo "Custom domain https://${DUCKS_API_DOMAIN}/healthz not reachable yet (Cloud Run URL is healthy)."
+            echo "Custom domain https://${DUCKS_API_DOMAIN}/health not reachable yet (Cloud Run URL is healthy)."
           fi
 
   release:
