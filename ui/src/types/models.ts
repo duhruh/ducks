@@ -318,9 +318,15 @@ export interface MeterLevel {
   active: boolean;
 }
 
+export interface ActiveSoundboardClip {
+  clipId: string;
+  progress: number;
+}
+
 export interface MixerMetersResponse {
   strips: MeterLevel[];
   buses: MeterLevel[];
+  activeClips?: ActiveSoundboardClip[];
 }
 
 export interface NodeMeter {

@@ -230,18 +230,11 @@ namespace ducks
         {
             return;
         }
-        const auto inputDevice = juce::MidiInput::getDefaultDevice();
+        // Do not auto-open WinMM MIDI inputs at startup: on Windows, WinMM MIDI
+        // input handles are exclusive per process, so opening a hardware device
+        // here (e.g. Korg nano. slider) steals it from Electron's Web MIDI API.
+        // MIDI inputs are opened on demand via addMidiDevice() / toggleMidiDevice().
         const auto outputDevice = juce::MidiOutput::getDefaultDevice();
-        if (inputDevice.identifier.isNotEmpty())
-        {
-            deviceManager->setMidiInputDeviceEnabled(inputDevice.identifier, true);
-            deviceManager->addMidiInputDeviceCallback(inputDevice.identifier, callback);
-            if (std::find(enabledMidiInputIds.begin(), enabledMidiInputIds.end(), inputDevice.identifier) ==
-                enabledMidiInputIds.end())
-            {
-                enabledMidiInputIds.push_back(inputDevice.identifier);
-            }
-        }
         if (outputDevice.identifier.isNotEmpty())
         {
             deviceManager->setDefaultMidiOutputDevice(outputDevice.identifier);

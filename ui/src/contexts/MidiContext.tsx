@@ -260,7 +260,7 @@ export const MidiProvider = ({ children }: { children: ReactNode }) => {
             control: captured.control,
             target,
             minValue: isGain ? -60 : 0,
-            maxValue: isGain ? 0 : 1,
+            maxValue: isGain ? 12 : 1,
             invert: false,
             triggerMode:
               !isContinuous || captured.kind === "note" ? "toggle" : undefined,

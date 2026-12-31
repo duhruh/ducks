@@ -973,4 +973,29 @@ namespace ducks::native
         std::lock_guard<std::mutex> lock(mutex_);
         return !voices_.empty();
     }
+
+    std::vector<SoundboardPlayer::ActiveClipStatus> SoundboardPlayer::getActiveClips() const
+    {
+        std::vector<ActiveClipStatus> active;
+        std::lock_guard<std::mutex> lock(mutex_);
+        active.reserve(voices_.size());
+        for (const auto &voice : voices_)
+        {
+            if (voice.buffer == nullptr)
+            {
+                continue;
+            }
+            const int total = voice.buffer->getNumSamples();
+            if (total <= 0 || voice.position >= total)
+            {
+                continue;
+            }
+            const float progress = std::clamp(
+                static_cast<float>(voice.position) / static_cast<float>(total),
+                0.0f,
+                1.0f);
+            active.push_back(ActiveClipStatus{voice.clipId, progress});
+        }
+        return active;
+    }
 } // namespace ducks::native

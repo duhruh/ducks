@@ -45,6 +45,14 @@ namespace ducks::native
 
         [[nodiscard]] bool hasActiveClips() const;
 
+        struct ActiveClipStatus
+        {
+            std::string clipId;
+            float progress = 0.0f;
+        };
+
+        [[nodiscard]] std::vector<ActiveClipStatus> getActiveClips() const;
+
     private:
         struct ActiveVoice
         {

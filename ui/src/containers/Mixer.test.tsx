@@ -461,7 +461,7 @@ describe("Mixer container", () => {
         kind: "cc",
         control: 7,
         minValue: -60,
-        maxValue: 0,
+        maxValue: 12,
         enabled: true,
       });
     });
@@ -500,9 +500,9 @@ describe("Mixer container", () => {
     expect(screen.getByTestId("midi-mapping-maxdb-bus:A1:gain")).toBeInTheDocument();
     expect(screen.getByTestId("midi-mapping-invert-strip:strip-mic:mute")).toBeInTheDocument();
 
-    // Toggle max dB and reassign bus:A1:gain -> bus:A2:gain
+    // Toggle max dB (+12 dB default -> 0 dB unity cap) and reassign bus:A1:gain -> bus:A2:gain
     fireEvent.click(screen.getByTestId("midi-mapping-maxdb-bus:A1:gain"));
-    expect(store.getState().midi.mappings["bus:A1:gain"].maxValue).toBe(12);
+    expect(store.getState().midi.mappings["bus:A1:gain"].maxValue).toBe(0);
     const targetSelect = screen.getByTestId("midi-mapping-target-bus:A1:gain");
     fireEvent.mouseDown(targetSelect.querySelector('[role="combobox"]') as Element);
     fireEvent.click(await screen.findByText("Output: A2 Speakers"));

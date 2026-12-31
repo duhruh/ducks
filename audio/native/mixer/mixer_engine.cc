@@ -976,6 +976,12 @@ namespace ducks::native
             m->set_peakrightdb(bus->peakRightDb.load(std::memory_order_relaxed));
             m->set_active(bus->active.load(std::memory_order_relaxed));
         }
+        for (const auto &clip : soundboardPlayer_.getActiveClips())
+        {
+            auto *c = out.add_activeclips();
+            c->set_clipid(clip.clipId);
+            c->set_progress(clip.progress);
+        }
         return out;
     }
 

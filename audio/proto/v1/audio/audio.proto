@@ -666,10 +666,17 @@ message MeterLevel {
   bool active = 4;
 }
 
+// ActiveSoundboardClip reports live playback progress for a clip playing on the mixer soundboard.
+message ActiveSoundboardClip {
+  string clipId = 1;
+  float progress = 2;
+}
+
 // MixerMetersResponse
 message MixerMetersResponse {
   repeated MeterLevel strips = 1;
   repeated MeterLevel buses = 2;
+  repeated ActiveSoundboardClip activeClips = 3;
 }
 
 // GetNodeMetersRequest
