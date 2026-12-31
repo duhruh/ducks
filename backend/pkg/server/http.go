@@ -37,7 +37,12 @@ func RunHTTP(
 ) error {
 	mux := runtime.NewServeMux()
 
-	err := serveOpenAPI(mux, appConfig.Gateway.OpenAPISpecDir, logger)
+	err := serveHealth(mux)
+	if err != nil {
+		return err
+	}
+
+	err = serveOpenAPI(mux, appConfig.Gateway.OpenAPISpecDir, logger)
 	if err != nil {
 		return err
 	}
@@ -71,12 +76,20 @@ func RunHTTP(
 		"tls":     appConfig.Gateway.EnableTLS,
 	}).Info("Start REST server")
 
-	handler := withCORS(mux)
+	handler := withCORS(mux, appConfig.Gateway.AllowedOrigins)
 	if appConfig.Gateway.EnableTLS {
 		return http.ServeTLS(listener, handler, appConfig.Gateway.Certs.ServerCert, appConfig.Gateway.Certs.ServerKey)
 	}
 
 	return http.Serve(listener, handler)
+}
+
+func serveHealth(mux *runtime.ServeMux) error {
+	return mux.HandlePath("GET", "/healthz", func(w http.ResponseWriter, r *http.Request, pathParams map[string]string) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"status":"ok"}`))
+	})
 }
 
 func serveOpenAPI(mux *runtime.ServeMux, specDir string, logger log.FieldLogger) error {
@@ -96,8 +109,16 @@ func serveOpenAPI(mux *runtime.ServeMux, specDir string, logger log.FieldLogger)
 	return mux.HandlePath("GET", "/api/spec/*", generateGRPCHandlerFunc(http.StripPrefix("/api/spec/", fs)))
 }
 
-func withCORS(mux *runtime.ServeMux) http.Handler {
-	return cors.AllowAll().Handler(mux)
+func withCORS(mux *runtime.ServeMux, allowedOrigins []string) http.Handler {
+	if len(allowedOrigins) == 0 {
+		return cors.AllowAll().Handler(mux)
+	}
+	return cors.New(cors.Options{
+		AllowedOrigins:   allowedOrigins,
+		AllowedMethods:   []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
+		AllowedHeaders:   []string{"Authorization", "Content-Type"},
+		AllowCredentials: true,
+	}).Handler(mux)
 }
 
 func generateGRPCHandlerFunc(h http.Handler) runtime.HandlerFunc {

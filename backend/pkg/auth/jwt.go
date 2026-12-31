@@ -9,9 +9,13 @@ import (
 	"github.com/google/uuid"
 )
 
-type JWTManager interface {
-	Generate(user *models.User) (string, error)
+type TokenVerifier interface {
 	Verify(accessToken string) (*UserClaims, error)
+}
+
+type JWTManager interface {
+	TokenVerifier
+	Generate(user *models.User) (string, error)
 }
 
 type jwtManager struct {

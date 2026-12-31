@@ -28,9 +28,13 @@ go_library(
 
 go_test(
     name = "server_test",
-    srcs = ["grpc_test.go"],
+    srcs = [
+        "grpc_test.go",
+        "http_test.go",
+    ],
     embed = [":server"],
     deps = [
         "//backend/pkg/config:config",
+        "@com_github_grpc_ecosystem_grpc_gateway//runtime",
     ],
 )

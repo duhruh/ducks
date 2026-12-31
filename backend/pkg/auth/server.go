@@ -15,9 +15,13 @@ type authServer struct {
 	as.UnimplementedAuthServer
 	userRepository UserRepository
 	jwtManager     JWTManager
+	firebaseMode   bool
 }
 
 func (s *authServer) LoginUser(c context.Context, in *as.LoginUserRequest) (*as.LoginUserResponse, error) {
+	if s.firebaseMode {
+		return nil, status.Errorf(codes.Unimplemented, "password login is handled by Firebase Authentication")
+	}
 	user, err := s.userRepository.FindByEmail(in.GetUser().GetEmail(), false)
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "cannot find user: %v", err)
@@ -37,6 +41,43 @@ func (s *authServer) LoginUser(c context.Context, in *as.LoginUserRequest) (*as.
 }
 
 func (s *authServer) CreateUser(c context.Context, in *as.CreateUserRequest) (*as.CreateUserResponse, error) {
+	if s.firebaseMode {
+		id, err := UserUUIDFromContext(c)
+		if err != nil {
+			return nil, status.Errorf(codes.Unauthenticated, "cannot get authenticated user: %v", err)
+		}
+
+		existing, err := s.userRepository.Find(id)
+		if err == nil && existing != nil {
+			if username := in.GetUser().GetUsername(); username != "" {
+				existing.Username = username
+			}
+			if email := in.GetUser().GetEmail(); email != "" {
+				existing.Email = email
+			}
+			if err := s.userRepository.Save(existing); err != nil {
+				return nil, status.Errorf(codes.Internal, "cannot update user profile: %v", err)
+			}
+			userProto, err := existing.Proto()
+			if err != nil {
+				return nil, status.Errorf(codes.Internal, "cannot convert user: %v", err)
+			}
+			return &as.CreateUserResponse{User: userProto}, nil
+		}
+
+		user := models.NewUser(in.GetUser().GetUsername(), in.GetUser().GetEmail(), nil, models.UserRole)
+		user.UUID = id
+		if err := s.userRepository.Save(user); err != nil {
+			return nil, status.Errorf(codes.Internal, "cannot save user: %v", err)
+		}
+
+		userProto, err := user.Proto()
+		if err != nil {
+			return nil, status.Errorf(codes.Internal, "cannot convert user: %v", err)
+		}
+		return &as.CreateUserResponse{User: userProto}, nil
+	}
+
 	_, err := s.userRepository.FindByEmail(in.GetUser().GetEmail(), true)
 	if err == nil {
 		return nil, status.Errorf(codes.AlreadyExists, "email is already registered")
@@ -145,8 +186,13 @@ func (s *authServer) GetUser(c context.Context, in *as.GetUserRequest) (*as.GetU
 }
 
 func NewServer(userRepository UserRepository, jwtManager JWTManager) as.AuthServer {
+	return NewServerWithOptions(userRepository, jwtManager, false)
+}
+
+func NewServerWithOptions(userRepository UserRepository, jwtManager JWTManager, firebaseMode bool) as.AuthServer {
 	return &authServer{
 		userRepository: userRepository,
 		jwtManager:     jwtManager,
+		firebaseMode:   firebaseMode,
 	}
 }

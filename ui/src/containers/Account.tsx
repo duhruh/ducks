@@ -5,6 +5,7 @@ import PlaylistPlayRoundedIcon from "@mui/icons-material/PlaylistPlayRounded";
 import StarRoundedIcon from "@mui/icons-material/StarRounded";
 import SwitchAccountRoundedIcon from "@mui/icons-material/SwitchAccountRounded";
 import {
+  Alert,
   Avatar,
   Box,
   Button,
@@ -17,9 +18,15 @@ import {
   Typography,
 } from "@mui/material";
 import { jwtDecode } from "jwt-decode";
+import QRCode from "qrcode";
 import { useEffect, useMemo, useState } from "react";
 import { shallowEqual, useSelector } from "react-redux";
-import { enterDemoMode, logoutUser } from "../reducers/auth";
+import { isFirebaseAuthEnabled } from "../config/firebase";
+import { enterDemoMode, signOutUser } from "../reducers/auth";
+import FirebaseAuthService, {
+  type MfaHintSummary,
+  type TotpEnrollmentStart,
+} from "../services/FirebaseAuthService";
 import {
   selectAuth,
   selectDashboard,
@@ -29,9 +36,12 @@ import {
 } from "../store/hooks";
 import { DECK_COLORS } from "../theme";
 
+const firebaseAuthService = new FirebaseAuthService();
+
 interface AccountTokenClaims {
   email?: string;
   username?: string;
+  name?: string;
   exp?: number;
   iat?: number;
 }
@@ -111,12 +121,146 @@ const Account = () => {
     return () => window.clearInterval(interval);
   }, [claims.exp, claims.iat]);
 
+  const firebaseEnabled =
+    isFirebaseAuthEnabled() &&
+    auth.authProvider === "firebase" &&
+    !auth.isOffline &&
+    !auth.isDemo;
+
+  const [securityMessage, setSecurityMessage] = useState<{
+    severity: "success" | "error";
+    text: string;
+  } | null>(null);
+  const [mfaFactors, setMfaFactors] = useState<MfaHintSummary[]>([]);
+  const [totpSetup, setTotpSetup] = useState<TotpEnrollmentStart | null>(null);
+  const [totpQrDataUrl, setTotpQrDataUrl] = useState<string>("");
+  const [totpCode, setTotpCode] = useState<string>("");
+  const [securityBusy, setSecurityBusy] = useState(false);
+
+  useEffect(() => {
+    if (!firebaseEnabled) {
+      setMfaFactors([]);
+      return;
+    }
+    setMfaFactors(firebaseAuthService.getEnrolledMfaFactors());
+  }, [firebaseEnabled, auth.token]);
+
+  const handleResendVerification = async () => {
+    setSecurityBusy(true);
+    setSecurityMessage(null);
+    try {
+      await firebaseAuthService.resendVerificationEmail();
+      setSecurityMessage({
+        severity: "success",
+        text: "Verification email sent. Check your inbox.",
+      });
+    } catch (err) {
+      setSecurityMessage({
+        severity: "error",
+        text: err instanceof Error ? err.message : "Failed to send verification email",
+      });
+    } finally {
+      setSecurityBusy(false);
+    }
+  };
+
+  const handleSendPasswordReset = async () => {
+    const email = claims.email ?? auth.email;
+    if (!email) {
+      return;
+    }
+    setSecurityBusy(true);
+    setSecurityMessage(null);
+    try {
+      await firebaseAuthService.sendPasswordReset(email);
+      setSecurityMessage({
+        severity: "success",
+        text: `Password reset email sent to ${email}.`,
+      });
+    } catch (err) {
+      setSecurityMessage({
+        severity: "error",
+        text: err instanceof Error ? err.message : "Failed to send password reset email",
+      });
+    } finally {
+      setSecurityBusy(false);
+    }
+  };
+
+  const handleStartTotp = async () => {
+    setSecurityBusy(true);
+    setSecurityMessage(null);
+    try {
+      const setup = await firebaseAuthService.startTotpEnrollment();
+      const qrDataUrl = await QRCode.toDataURL(setup.qrCodeUrl, { width: 180, margin: 1 });
+      setTotpSetup(setup);
+      setTotpQrDataUrl(qrDataUrl);
+      setTotpCode("");
+    } catch (err) {
+      setSecurityMessage({
+        severity: "error",
+        text: err instanceof Error ? err.message : "Could not start 2FA enrollment",
+      });
+    } finally {
+      setSecurityBusy(false);
+    }
+  };
+
+  const handleFinishTotp = async () => {
+    if (!totpSetup || !totpCode.trim()) {
+      return;
+    }
+    setSecurityBusy(true);
+    setSecurityMessage(null);
+    try {
+      await firebaseAuthService.finishTotpEnrollment(totpSetup.secret, totpCode);
+      setTotpSetup(null);
+      setTotpQrDataUrl("");
+      setTotpCode("");
+      setMfaFactors(firebaseAuthService.getEnrolledMfaFactors());
+      setSecurityMessage({
+        severity: "success",
+        text: "Two-factor authentication (TOTP) enabled.",
+      });
+    } catch (err) {
+      setSecurityMessage({
+        severity: "error",
+        text: err instanceof Error ? err.message : "Invalid verification code",
+      });
+    } finally {
+      setSecurityBusy(false);
+    }
+  };
+
+  const handleUnenrollTotp = async (factorUid: string) => {
+    setSecurityBusy(true);
+    setSecurityMessage(null);
+    try {
+      await firebaseAuthService.unenrollTotp(factorUid);
+      setMfaFactors(firebaseAuthService.getEnrolledMfaFactors());
+      setSecurityMessage({
+        severity: "success",
+        text: "Two-factor authentication factor removed.",
+      });
+    } catch (err) {
+      setSecurityMessage({
+        severity: "error",
+        text: err instanceof Error ? err.message : "Could not disable 2FA",
+      });
+    } finally {
+      setSecurityBusy(false);
+    }
+  };
+
   const expiresFormatted = `${padDigit(timeLeft.hours)}h:${padDigit(
     timeLeft.minutes
   )}m:${padDigit(timeLeft.seconds)}s`;
 
   const displayName =
-    claims.username ?? auth.user.username ?? (auth.isOffline ? "Local User" : "Ducks User");
+    claims.username ??
+    claims.name ??
+    auth.user.username ??
+    (auth.isOffline ? "Local User" : "Ducks User");
   const displayEmail =
     claims.email ?? auth.email ?? (auth.isOffline ? "Local session (offline)" : "");
   const initials = getInitials(displayName, displayEmail);
@@ -244,7 +388,7 @@ const Account = () => {
               <Button
                 variant="outlined"
                 startIcon={<SwitchAccountRoundedIcon />}
-                onClick={() => dispatch(logoutUser())}
+                onClick={() => void dispatch(signOutUser())}
               >
                 Switch Account
               </Button>
@@ -253,7 +397,7 @@ const Account = () => {
               variant="outlined"
               color="error"
               startIcon={<LogoutRoundedIcon />}
-              onClick={() => dispatch(logoutUser())}
+              onClick={() => void dispatch(signOutUser())}
               sx={{
                 borderColor: "rgba(244, 63, 94, 0.4)",
                 "&:hover": {
@@ -354,7 +498,7 @@ const Account = () => {
               </Box>
               <Button
                 variant="outlined"
-                onClick={() => dispatch(logoutUser())}
+                onClick={() => void dispatch(signOutUser())}
               >
                 Sign In to Account
               </Button>
@@ -392,7 +536,7 @@ const Account = () => {
                 >
                   Explore Demo
                 </Button>
-                <Button variant="outlined" onClick={() => dispatch(logoutUser())}>
+                <Button variant="outlined" onClick={() => void dispatch(signOutUser())}>
                   Sign In
                 </Button>
               </Box>
@@ -417,10 +561,31 @@ const Account = () => {
                   label="Username"
                   size="small"
                   fullWidth
-                  value={claims.username ?? auth.user.username ?? ""}
+                  value={claims.username ?? claims.name ?? auth.user.username ?? ""}
                   disabled
                 />
               </Box>
+
+              {firebaseEnabled && (
+                <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, flexWrap: "wrap" }}>
+                  <Chip
+                    size="small"
+                    label={auth.emailVerified ? "Email Verified" : "Email Unverified"}
+                    color={auth.emailVerified ? "success" : "warning"}
+                    variant="outlined"
+                  />
+                  {!auth.emailVerified && (
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      disabled={securityBusy}
+                      onClick={() => void handleResendVerification()}
+                    >
+                      Resend Verification Email
+                    </Button>
+                  )}
+                </Box>
+              )}
 
               <Box>
                 <Box
@@ -456,6 +621,183 @@ const Account = () => {
           )}
         </CardContent>
       </Card>
+
+      {firebaseEnabled && (
+        <Card data-testid="account-security-card">
+          <CardContent sx={{ p: 3, display: "flex", flexDirection: "column", gap: 2 }}>
+            <Typography variant="h6" sx={{ color: "#f8fafc" }}>
+              Security &amp; Two-Factor Authentication
+            </Typography>
+
+            {securityMessage && (
+              <Alert severity={securityMessage.severity}>
+                {securityMessage.text}
+              </Alert>
+            )}
+
+            <Box
+              sx={{
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 2,
+                p: 2,
+                borderRadius: "12px",
+                backgroundColor: DECK_COLORS.panel,
+                border: `1px solid ${DECK_COLORS.border}`,
+              }}
+            >
+              <Box>
+                <Typography variant="subtitle2" sx={{ color: "#f8fafc" }}>
+                  Password Reset
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  Send a secure reset link to your registered email address.
+                </Typography>
+              </Box>
+              <Button
+                variant="outlined"
+                disabled={securityBusy}
+                onClick={() => void handleSendPasswordReset()}
+              >
+                Send Password Reset Email
+              </Button>
+            </Box>
+
+            <Box
+              sx={{
+                display: "flex",
+                flexDirection: "column",
+                gap: 2,
+                p: 2,
+                borderRadius: "12px",
+                backgroundColor: DECK_COLORS.panel,
+                border: `1px solid ${DECK_COLORS.border}`,
+              }}
+            >
+              <Box
+                sx={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 2,
+                }}
+              >
+                <Box>
+                  <Typography variant="subtitle2" sx={{ color: "#f8fafc" }}>
+                    Authenticator App (TOTP 2FA)
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    Protect your account with Google Authenticator, 1Password, or Authy.
+                  </Typography>
+                </Box>
+                {mfaFactors.length === 0 && !totpSetup && (
+                  <Button
+                    variant="contained"
+                    disabled={securityBusy}
+                    onClick={() => void handleStartTotp()}
+                  >
+                    Enable 2FA
+                  </Button>
+                )}
+              </Box>
+
+              {mfaFactors.map((factor) => (
+                <Box
+                  key={factor.uid}
+                  sx={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 2,
+                  }}
+                >
+                  <Chip
+                    size="small"
+                    color="success"
+                    variant="outlined"
+                    label={`${factor.displayName} (Enabled)`}
+                  />
+                  <Button
+                    size="small"
+                    color="error"
+                    variant="outlined"
+                    disabled={securityBusy}
+                    onClick={() => void handleUnenrollTotp(factor.uid)}
+                  >
+                    Remove
+                  </Button>
+                </Box>
+              ))}
+
+              {totpSetup && (
+                <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                  <Box sx={{ display: "flex", flexWrap: "wrap", gap: 2, alignItems: "center" }}>
+                    {totpQrDataUrl && (
+                      <Box
+                        component="img"
+                        src={totpQrDataUrl}
+                        alt="TOTP QR code"
+                        sx={{
+                          width: 160,
+                          height: 160,
+                          borderRadius: "8px",
+                          backgroundColor: "#ffffff",
+                          p: 1,
+                        }}
+                      />
+                    )}
+                    <Box sx={{ flex: 1, minWidth: "200px" }}>
+                      <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                        Scan this QR code with your authenticator app, or enter the secret key manually:
+                      </Typography>
+                      <Typography
+                        className="font-mono"
+                        sx={{
+                          fontSize: "0.8rem",
+                          color: DECK_COLORS.yellowLight,
+                          wordBreak: "break-all",
+                          mb: 1.5,
+                        }}
+                      >
+                        {totpSetup.secretKey}
+                      </Typography>
+                      <Box sx={{ display: "flex", gap: 1, alignItems: "center" }}>
+                        <TextField
+                          label="6-digit code"
+                          size="small"
+                          value={totpCode}
+                          onChange={(e) => setTotpCode(e.target.value)}
+                          inputProps={{ inputMode: "numeric", maxLength: 6 }}
+                        />
+                        <Button
+                          variant="contained"
+                          disabled={securityBusy || totpCode.trim().length < 6}
+                          onClick={() => void handleFinishTotp()}
+                        >
+                          Verify &amp; Enable
+                        </Button>
+                        <Button
+                          variant="text"
+                          onClick={() => {
+                            setTotpSetup(null);
+                            setTotpQrDataUrl("");
+                            setTotpCode("");
+                          }}
+                        >
+                          Cancel
+                        </Button>
+                      </Box>
+                    </Box>
+                  </Box>
+                </Box>
+              )}
+            </Box>
+          </CardContent>
+        </Card>
+      )}
     </Box>
   );
 };

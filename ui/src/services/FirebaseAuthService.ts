@@ -1,0 +1,271 @@
+import {
+  TotpMultiFactorGenerator,
+  createUserWithEmailAndPassword,
+  getMultiFactorResolver,
+  multiFactor,
+  onIdTokenChanged,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signOut as firebaseSignOut,
+  updateProfile,
+  type Auth,
+  type MultiFactorError,
+  type MultiFactorInfo,
+  type MultiFactorResolver,
+  type TotpSecret,
+  type User,
+} from "firebase/auth";
+import { getFirebaseAuth } from "../config/firebase";
+
+export interface FirebaseSessionResult {
+  token: string;
+  email: string;
+  username: string;
+  emailVerified: boolean;
+  uid: string;
+}
+
+export interface TotpEnrollmentStart {
+  secret: TotpSecret;
+  secretKey: string;
+  qrCodeUrl: string;
+}
+
+export interface MfaHintSummary {
+  uid: string;
+  displayName: string;
+  factorId: string;
+}
+
+export class MfaRequiredError extends Error {
+  readonly resolver: MultiFactorResolver;
+  readonly hints: MfaHintSummary[];
+
+  constructor(resolver: MultiFactorResolver) {
+    super("Two-factor authentication code required");
+    this.name = "MfaRequiredError";
+    this.resolver = resolver;
+    this.hints = resolver.hints.map((hint: MultiFactorInfo) => ({
+      uid: hint.uid,
+      displayName: hint.displayName || "Authenticator App",
+      factorId: hint.factorId,
+    }));
+  }
+}
+
+function requireAuth(injected?: Auth | null): Auth {
+  const auth = injected ?? getFirebaseAuth();
+  if (!auth) {
+    throw new Error("Firebase Authentication is not configured");
+  }
+  return auth;
+}
+
+function toSessionResult(user: User, token: string): FirebaseSessionResult {
+  const email = user.email ?? "";
+  const fallbackName = email.includes("@") ? email.split("@")[0] : "Ducks User";
+  return {
+    token,
+    email,
+    username: user.displayName || fallbackName,
+    emailVerified: Boolean(user.emailVerified),
+    uid: user.uid,
+  };
+}
+
+function isMultiFactorError(err: unknown): err is MultiFactorError {
+  return (
+    typeof err === "object" &&
+    err !== null &&
+    "code" in err &&
+    (err as { code?: unknown }).code === "auth/multi-factor-auth-required"
+  );
+}
+
+let pendingResolver: MultiFactorResolver | null = null;
+
+export function getPendingMfaResolver(): MultiFactorResolver | null {
+  return pendingResolver;
+}
+
+export function clearPendingMfaResolver(): void {
+  pendingResolver = null;
+}
+
+class FirebaseAuthService {
+  private readonly injectedAuth?: Auth | null;
+
+  constructor(auth?: Auth | null) {
+    this.injectedAuth = auth;
+  }
+
+  private getAuth(): Auth {
+    return requireAuth(this.injectedAuth);
+  }
+
+  signUp = async (
+    email: string,
+    username: string,
+    rawPassword: string
+  ): Promise<FirebaseSessionResult> => {
+    const auth = this.getAuth();
+    const cred = await createUserWithEmailAndPassword(auth, email, rawPassword);
+    if (username.trim()) {
+      await updateProfile(cred.user, { displayName: username.trim() });
+    }
+    try {
+      await sendEmailVerification(cred.user);
+    } catch {
+      // Verification email failures should not block account creation.
+    }
+    const token = await cred.user.getIdToken();
+    return toSessionResult(cred.user, token);
+  };
+
+  signIn = async (
+    email: string,
+    rawPassword: string
+  ): Promise<FirebaseSessionResult> => {
+    const auth = this.getAuth();
+    try {
+      const cred = await signInWithEmailAndPassword(auth, email, rawPassword);
+      pendingResolver = null;
+      const token = await cred.user.getIdToken();
+      return toSessionResult(cred.user, token);
+    } catch (err) {
+      if (isMultiFactorError(err)) {
+        const resolver = getMultiFactorResolver(auth, err);
+        pendingResolver = resolver;
+        throw new MfaRequiredError(resolver);
+      }
+      throw err;
+    }
+  };
+
+  resolveTotpSignIn = async (
+    code: string,
+    totpHintUid?: string,
+    resolverOverride?: MultiFactorResolver
+  ): Promise<FirebaseSessionResult> => {
+    const resolver = resolverOverride ?? pendingResolver;
+    if (!resolver) {
+      throw new Error("No pending two-factor authentication challenge");
+    }
+    const hint =
+      resolver.hints.find(
+        (h) =>
+          h.factorId === TotpMultiFactorGenerator.FACTOR_ID &&
+          (!totpHintUid || h.uid === totpHintUid)
+      ) ?? resolver.hints[0];
+    if (!hint) {
+      throw new Error("No authenticator factor found on this account");
+    }
+    const assertion = TotpMultiFactorGenerator.assertionForSignIn(
+      hint.uid,
+      code.trim()
+    );
+    const cred = await resolver.resolveSignIn(assertion);
+    pendingResolver = null;
+    const token = await cred.user.getIdToken();
+    return toSessionResult(cred.user, token);
+  };
+
+  sendPasswordReset = async (email: string): Promise<void> => {
+    const auth = this.getAuth();
+    await sendPasswordResetEmail(auth, email.trim());
+  };
+
+  resendVerificationEmail = async (): Promise<void> => {
+    const auth = this.getAuth();
+    if (!auth.currentUser) {
+      throw new Error("No signed-in user");
+    }
+    await sendEmailVerification(auth.currentUser);
+  };
+
+  startTotpEnrollment = async (): Promise<TotpEnrollmentStart> => {
+    const auth = this.getAuth();
+    const user = auth.currentUser;
+    if (!user) {
+      throw new Error("No signed-in user");
+    }
+    const session = await multiFactor(user).getSession();
+    const secret = await TotpMultiFactorGenerator.generateSecret(session);
+    const accountLabel = user.email || user.displayName || "Ducks User";
+    return {
+      secret,
+      secretKey: secret.secretKey,
+      qrCodeUrl: secret.generateQrCodeUrl(accountLabel, "Ducks"),
+    };
+  };
+
+  finishTotpEnrollment = async (
+    secret: TotpSecret,
+    code: string,
+    displayName = "Authenticator App"
+  ): Promise<void> => {
+    const auth = this.getAuth();
+    const user = auth.currentUser;
+    if (!user) {
+      throw new Error("No signed-in user");
+    }
+    const assertion = TotpMultiFactorGenerator.assertionForEnrollment(
+      secret,
+      code.trim()
+    );
+    await multiFactor(user).enroll(assertion, displayName);
+  };
+
+  unenrollTotp = async (factorUid: string): Promise<void> => {
+    const auth = this.getAuth();
+    const user = auth.currentUser;
+    if (!user) {
+      throw new Error("No signed-in user");
+    }
+    await multiFactor(user).unenroll(factorUid);
+  };
+
+  getEnrolledMfaFactors = (): MfaHintSummary[] => {
+    const auth = getFirebaseAuth();
+    const user = auth?.currentUser;
+    if (!user) {
+      return [];
+    }
+    return multiFactor(user).enrolledFactors.map((factor) => ({
+      uid: factor.uid,
+      displayName: factor.displayName || "Authenticator App",
+      factorId: factor.factorId,
+    }));
+  };
+
+  signOut = async (): Promise<void> => {
+    const auth = this.injectedAuth ?? getFirebaseAuth();
+    pendingResolver = null;
+    if (!auth) {
+      return;
+    }
+    await firebaseSignOut(auth);
+  };
+
+  subscribeToTokenChanges = (
+    callback: (session: FirebaseSessionResult | null) => void
+  ): (() => void) => {
+    const auth = this.injectedAuth ?? getFirebaseAuth();
+    if (!auth) {
+      return () => {};
+    }
+    return onIdTokenChanged(auth, (user) => {
+      if (!user) {
+        callback(null);
+        return;
+      }
+      void user.getIdToken().then(
+        (token) => callback(toSessionResult(user, token)),
+        () => callback(null)
+      );
+    });
+  };
+}
+
+export default FirebaseAuthService;

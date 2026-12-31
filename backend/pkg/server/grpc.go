@@ -15,10 +15,10 @@ import (
 	"google.golang.org/grpc/reflection"
 )
 
-func GenerateGRPCWaitGroup(appConfig *config.Config, logger log.FieldLogger, listener net.Listener, authServer as.AuthServer, graphServer graph.GraphServer, jwtManager auth.JWTManager) WaitGroupServerGenerator {
+func GenerateGRPCWaitGroup(appConfig *config.Config, logger log.FieldLogger, listener net.Listener, authServer as.AuthServer, graphServer graph.GraphServer, tokenVerifier auth.TokenVerifier) WaitGroupServerGenerator {
 	return func(wg *sync.WaitGroup) {
 		defer wg.Done()
-		err := RunGRPC(appConfig, logger, authServer, graphServer, jwtManager, listener)
+		err := RunGRPC(appConfig, logger, authServer, graphServer, tokenVerifier, listener)
 		if err != nil {
 			logger.Panicf("could not start GRPC server: %v\n", err)
 		}
@@ -51,10 +51,10 @@ func RunGRPC(
 	logger log.FieldLogger,
 	authServer as.AuthServer,
 	graphServer ps.GraphServer,
-	jwtManager auth.JWTManager,
+	tokenVerifier auth.TokenVerifier,
 	listener net.Listener,
 ) error {
-	interceptor := auth.NewAuthInterceptor(jwtManager, logger, accessibleRolesFromConfig(appConfig))
+	interceptor := auth.NewAuthInterceptor(tokenVerifier, logger, accessibleRolesFromConfig(appConfig))
 
 	serverOptions := []grpc.ServerOption{
 		grpc.ChainUnaryInterceptor(

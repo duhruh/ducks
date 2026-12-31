@@ -175,6 +175,24 @@ def _ducks_deps_impl(_ctx):
         ],
     )
 
+    http_archive(
+        name = "terraform_windows_amd64",
+        build_file = "@//:third_party/terraform/BUILD.win.external",
+        sha256 = "4e1dc85419dda723f2bb3afdf63a0d282a2de858588d56dd57d2e4e4c4c83f2b",
+        urls = [
+            "https://releases.hashicorp.com/terraform/1.11.4/terraform_1.11.4_windows_amd64.zip",
+        ],
+    )
+
+    http_archive(
+        name = "terraform_linux_amd64",
+        build_file = "@//:third_party/terraform/BUILD.linux.external",
+        sha256 = "1ce994251c00281d6845f0f268637ba50c0005657eb3cf096b92f753b42ef4dc",
+        urls = [
+            "https://releases.hashicorp.com/terraform/1.11.4/terraform_1.11.4_linux_amd64.zip",
+        ],
+    )
+
 ducks_deps = module_extension(
     implementation = _ducks_deps_impl,
 )

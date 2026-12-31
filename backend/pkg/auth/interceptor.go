@@ -13,14 +13,14 @@ import (
 )
 
 type AuthInterceptor struct {
-	jwtManager      JWTManager
+	tokenVerifier   TokenVerifier
 	accessibleRoles map[string][]string
 	logger          logrus.FieldLogger
 }
 
-func NewAuthInterceptor(jwtManager JWTManager, logger logrus.FieldLogger, accessibleRoles map[string][]string) *AuthInterceptor {
+func NewAuthInterceptor(tokenVerifier TokenVerifier, logger logrus.FieldLogger, accessibleRoles map[string][]string) *AuthInterceptor {
 	return &AuthInterceptor{
-		jwtManager:      jwtManager,
+		tokenVerifier:   tokenVerifier,
 		accessibleRoles: accessibleRoles,
 		logger:          logger,
 	}
@@ -88,7 +88,7 @@ func (i *AuthInterceptor) authorize(ctx context.Context, method string) (uuid.UU
 		token = strings.TrimSpace(token[7:])
 	}
 
-	claims, err := i.jwtManager.Verify(token)
+	claims, err := i.tokenVerifier.Verify(token)
 	if err != nil {
 		return uid, status.Errorf(codes.Unauthenticated, "invalid token: %v", err)
 	}
