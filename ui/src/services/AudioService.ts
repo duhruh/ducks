@@ -6,6 +6,7 @@ import type {
   AudioGraphProto,
   MicCheckAction,
   MicCheckResponse,
+  MidiEventResponse,
   MixerMetersResponse,
   MixerState,
   NodeMetersResponse,
@@ -43,6 +44,12 @@ class AudioService {
   };
 
   private mixerMetersStream: StreamEntry<MixerMetersResponse> = {
+    id: null,
+    cancel: null,
+    callbacks: {},
+  };
+
+  private midiEventsStream: StreamEntry<MidiEventResponse> = {
     id: null,
     cancel: null,
     callbacks: {},
@@ -193,6 +200,39 @@ class AudioService {
         request,
         id,
         this.mixerMetersStream.callbacks
+      );
+  };
+
+  registerMidiEventCallbacks = (
+    callbacks: DucksStreamCallbacks<MidiEventResponse>
+  ): void => {
+    this.midiEventsStream.callbacks = {
+      ...this.midiEventsStream.callbacks,
+      ...callbacks,
+    };
+  };
+
+  StreamMidiEventsStop = (): void => {
+    if (this.midiEventsStream.cancel) {
+      this.midiEventsStream.cancel();
+      this.midiEventsStream.cancel = null;
+    }
+    this.midiEventsStream.id = null;
+  };
+
+  StreamMidiEvents = (request: Record<string, unknown> = {}): void => {
+    if (!window.ducksApi) {
+      return;
+    }
+    this.StreamMidiEventsStop();
+    const id = generateId();
+    this.midiEventsStream.id = id;
+    this.midiEventsStream.cancel =
+      window.ducksApi.audio.startStream<MidiEventResponse>(
+        "StreamMidiEvents",
+        request,
+        id,
+        this.midiEventsStream.callbacks
       );
   };
 

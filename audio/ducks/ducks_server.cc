@@ -383,6 +383,15 @@ namespace ducks
         return grpc::Status::OK;
     }
 
+    grpc::Status DucksServiceImpl::StreamMidiEvents(
+        [[maybe_unused]] grpc::ServerContext *context,
+        [[maybe_unused]] const audio::proto::v1::audio::StreamMidiEventsRequest *request,
+        [[maybe_unused]] grpc::ServerWriter<audio::proto::v1::audio::MidiEventResponse> *writer)
+    {
+        return grpc::Status(grpc::StatusCode::UNIMPLEMENTED,
+                            "Native MIDI streaming is available in Native Ducks Engine");
+    }
+
     grpc::Status DucksServiceImpl::ListGraphs([[maybe_unused]] grpc::ServerContext *context,
                                               [[maybe_unused]] const audio::proto::v1::audio::ListGraphsRequest *request,
                                               audio::proto::v1::audio::ListGraphsResponse *response)

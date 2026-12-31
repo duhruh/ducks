@@ -661,6 +661,77 @@ namespace ducks::native
         return grpc::Status::OK;
     }
 
+    grpc::Status NativeServiceImpl::StreamMidiEvents(
+        grpc::ServerContext *context,
+        [[maybe_unused]] const audio::proto::v1::audio::StreamMidiEventsRequest *request,
+        grpc::ServerWriter<audio::proto::v1::audio::MidiEventResponse> *writer)
+    {
+        if (engine_ == nullptr)
+        {
+            return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
+        }
+
+        auto writeSnapshot = [&](const std::vector<MidiPortStatus> &statuses) -> bool {
+            audio::proto::v1::audio::MidiEventResponse snapshot;
+            snapshot.set_hasdevicessnapshot(true);
+            for (const auto &port : statuses)
+            {
+                auto *out = snapshot.add_devices();
+                out->set_id(port.id);
+                out->set_name(port.name);
+                out->set_opened(port.opened);
+                out->set_error(port.error);
+            }
+            return writer->Write(snapshot);
+        };
+
+        MidiMonitorSession monitor;
+        if (!writeSnapshot(monitor.portStatuses()))
+        {
+            return grpc::Status::OK;
+        }
+
+        std::vector<RawMidiPacket> batch;
+        batch.reserve(64);
+        auto lastRefresh = std::chrono::steady_clock::now();
+
+        while (!context->IsCancelled())
+        {
+            if (monitor.waitAndDrain(batch, std::chrono::milliseconds(120)))
+            {
+                for (const auto &pkt : batch)
+                {
+                    if (context->IsCancelled())
+                    {
+                        break;
+                    }
+                    audio::proto::v1::audio::MidiEventResponse msg;
+                    msg.set_devicename(pkt.deviceName);
+                    msg.set_data(reinterpret_cast<const char *>(pkt.data.data()),
+                                 static_cast<std::size_t>(pkt.size));
+                    if (!writer->Write(msg))
+                    {
+                        return grpc::Status::OK;
+                    }
+                }
+            }
+
+            const auto now = std::chrono::steady_clock::now();
+            if (now - lastRefresh >= std::chrono::seconds(2))
+            {
+                lastRefresh = now;
+                if (monitor.refreshPorts())
+                {
+                    if (!writeSnapshot(monitor.portStatuses()))
+                    {
+                        return grpc::Status::OK;
+                    }
+                }
+            }
+        }
+        return grpc::Status::OK;
+    }
+
     grpc::Status NativeServiceImpl::GetNodeMeters([[maybe_unused]] grpc::ServerContext *context,
                                                   const audio::proto::v1::audio::GetNodeMetersRequest *request,
                                                   audio::proto::v1::audio::NodeMetersResponse *response)

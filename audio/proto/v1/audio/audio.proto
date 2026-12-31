@@ -67,6 +67,9 @@ service Audio {
   // ToggleMidiDevice enables or disables a given midi device.
   rpc ToggleMidiDevice(ToggleMidiDeviceRequest)
       returns (ToggleMidiDeviceResponse) {}
+  // StreamMidiEvents streams native OS MIDI input device snapshots and raw packets.
+  rpc StreamMidiEvents(StreamMidiEventsRequest)
+      returns (stream MidiEventResponse) {}
 
   // ListAudioApps lists running audio-producing applications (Windows WASAPI sessions).
   rpc ListAudioApps(ListAudioAppsRequest) returns (ListAudioAppsResponse) {}
@@ -765,4 +768,23 @@ message GetVirtualDriverStatusResponse {
   bool driverInstalled = 1;
   repeated string detectedVirtualDevices = 2;
   string sharedMemoryPrefix = 3;
+}
+
+// StreamMidiEventsRequest
+message StreamMidiEventsRequest {}
+
+// MidiInputPortStatus reports a single OS MIDI input port's state.
+message MidiInputPortStatus {
+  string id = 1;
+  string name = 2;
+  bool opened = 3;
+  string error = 4;
+}
+
+// MidiEventResponse streams native OS MIDI device snapshots and raw messages.
+message MidiEventResponse {
+  repeated MidiInputPortStatus devices = 1;
+  bool hasDevicesSnapshot = 2;
+  string deviceName = 3;
+  bytes data = 4;
 }

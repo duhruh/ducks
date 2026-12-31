@@ -114,6 +114,7 @@ const Root = () => {
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus>(INITIAL_UPDATE_STATUS);
   const [updateDialogOpen, setUpdateDialogOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
+  const [audioClientReady, setAudioClientReady] = useState(false);
   const hasCheckedOnboardingRef = useRef(false);
 
   const isSplashRoute = location.pathname === "/splash";
@@ -172,6 +173,7 @@ const Root = () => {
       dispatch(toggleDucksIsStarted(true));
     });
     services.processRunner.onStop(() => {
+      setAudioClientReady(false);
       dispatch(toggleDucksIsRunning(false));
       dispatch(toggleDucksIsStarted(false));
     });
@@ -184,6 +186,7 @@ const Root = () => {
           const latestDashboard = dashboardRef.current;
 
           await services.audio.initialize(latestSettings.ducks.endpoints.audio);
+          setAudioClientReady(true);
           void dispatch(listPlugins());
           const current = latestDucks.currentAudioDevice;
           if (
@@ -649,6 +652,45 @@ const Root = () => {
     },
     [dispatch, playSoundboardItem, stopSoundboardItem]
   );
+
+  // Stream native OS MIDI inputs directly from the audio engine so hardware controllers
+  // (e.g. Korg nano. slider) work reliably in packaged Electron builds and alongside
+  // multi-client Windows 11 MidiSrv apps like VoiceMeeter.
+  useEffect(() => {
+    if (isAuxiliaryWindow || !ducks.isRunning || !audioClientReady || !window.ducksApi) {
+      services.audio.StreamMidiEventsStop();
+      midiService.setNativeBridge(null);
+      return;
+    }
+
+    const startNativeMidiStream = () => {
+      services.audio.registerMidiEventCallbacks({
+        onData: (data) => {
+          if (data?.hasDevicesSnapshot) {
+            midiService.applyNativeDevices(data.devices ?? []);
+          }
+          if (data?.data) {
+            midiService.handleNativePacket(data.deviceName ?? "", data.data);
+          }
+        },
+        onError: (err) => {
+          const msg = err?.message || err?.code || "MIDI stream unavailable";
+          dispatch(addDucksLog(`Native MIDI stream error: ${msg}`));
+          midiService.setNativeBridge(null);
+          void midiService.initialize();
+        },
+      });
+      services.audio.StreamMidiEvents();
+    };
+
+    midiService.setNativeBridge(startNativeMidiStream);
+    startNativeMidiStream();
+
+    return () => {
+      services.audio.StreamMidiEventsStop();
+      midiService.setNativeBridge(null);
+    };
+  }, [audioClientReady, dispatch, ducks.isRunning, isAuxiliaryWindow]);
 
   // Keep saved hardware MIDI mappings live across Mixer, Soundboard, Patchbay, and tray.
   const midiMappingCount = Object.keys(midi?.mappings ?? {}).length;
@@ -1317,6 +1359,7 @@ const Root = () => {
         if (cancelled) {
           return;
         }
+        setAudioClientReady(true);
         dispatch(toggleDucksIsStarted(true));
         dispatch(toggleDucksIsRunning(true));
         if (res?.device) {

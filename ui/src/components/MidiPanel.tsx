@@ -809,27 +809,45 @@ const MidiPanel = () => {
               Controls &amp; Hotkeys
             </Typography>
             {midiStatus.inputs.length > 0 ? (
-              midiStatus.inputs.map((inp) => (
-                <Chip
-                  key={inp.id}
-                  size="small"
-                  label={inp.name}
-                  sx={{
-                    height: 20,
-                    fontSize: "0.62rem",
-                    fontWeight: 700,
-                    color: midiEnabled ? DECK_COLORS.ledGreen : "#94a3b8",
-                    bgcolor: midiEnabled
-                      ? "rgba(34, 197, 94, 0.14)"
-                      : "rgba(100, 116, 139, 0.14)",
-                    border: `1px solid ${
-                      midiEnabled
-                        ? "rgba(34, 197, 94, 0.35)"
-                        : "rgba(148, 163, 184, 0.25)"
-                    }`,
-                  }}
-                />
-              ))
+              midiStatus.inputs.map((inp) => {
+                const isFailed = inp.opened === false;
+                const chip = (
+                  <Chip
+                    key={inp.id}
+                    size="small"
+                    label={isFailed ? `${inp.name} · Unavailable` : inp.name}
+                    sx={{
+                      height: 20,
+                      fontSize: "0.62rem",
+                      fontWeight: 700,
+                      color: isFailed
+                        ? DECK_COLORS.yellowLight
+                        : midiEnabled
+                        ? DECK_COLORS.ledGreen
+                        : "#94a3b8",
+                      bgcolor: isFailed
+                        ? "rgba(245, 158, 11, 0.16)"
+                        : midiEnabled
+                        ? "rgba(34, 197, 94, 0.14)"
+                        : "rgba(100, 116, 139, 0.14)",
+                      border: `1px solid ${
+                        isFailed
+                          ? "rgba(255, 212, 59, 0.48)"
+                          : midiEnabled
+                          ? "rgba(34, 197, 94, 0.35)"
+                          : "rgba(148, 163, 184, 0.25)"
+                      }`,
+                    }}
+                  />
+                );
+                return isFailed && inp.error ? (
+                  <Tooltip key={inp.id} title={inp.error}>
+                    {chip}
+                  </Tooltip>
+                ) : (
+                  chip
+                );
+              })
             ) : (
               <Tooltip title="Keyboard hotkeys work without any extra hardware. Plug in a USB-MIDI controller (e.g. nano. slider or MPK Mini) for faders, knobs, and pads.">
                 <Chip
