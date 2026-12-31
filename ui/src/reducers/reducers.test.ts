@@ -12,7 +12,17 @@ import { createAndEnable, deleteSavedGraph } from "./dashboard";
 import { toggleFavoriteUuid } from "./search";
 import { dismissGraphMessage, addGraphMessage, updateOwnedGraph } from "./graph";
 import { updatePlugin } from "./plugins";
-import { addDucksLog, clearDucksLogs, setDeveloperMode } from "./settings";
+import {
+  addDucksLog,
+  clearDucksLogs,
+  resetBackendEndpoints,
+  resolveAuthEndpoint,
+  resolveGraphEndpoint,
+  setAuthEndpoint,
+  setDeveloperMode,
+  setGraphEndpoint,
+} from "./settings";
+import { migratePersistedState } from "../store";
 import {
   addSoundboardSound,
   deleteSoundboardSound,
@@ -316,5 +326,73 @@ describe("Redux Toolkit reducers", () => {
     expect(store.getState().soundboard.keyMap[demoSoundKey]).toBeUndefined();
     expect(store.getState().soundboard.devices.some((d) => d.deviceId === "demo-vb-cable")).toBe(false);
     expect(store.getState().soundboard.playbackDevice).toBe("default");
+  });
+
+  it("resolves blank backend endpoints to build defaults and migrates legacy localhost URLs", () => {
+    vi.stubEnv("VITE_AUTH_URL", "https://api.ducks.duhruh.dev");
+    vi.stubEnv("VITE_GRAPH_URL", "https://api.ducks.duhruh.dev");
+
+    expect(resolveAuthEndpoint("")).toBe("https://api.ducks.duhruh.dev");
+    expect(resolveGraphEndpoint("   ")).toBe("https://api.ducks.duhruh.dev");
+    expect(resolveAuthEndpoint("https://custom.example.com")).toBe(
+      "https://custom.example.com"
+    );
+
+    const store = configureStore({ reducer: rootReducer });
+    expect(store.getState().settings.ducks.endpoints.auth).toBe("");
+    expect(store.getState().settings.ducks.endpoints.graph).toBe("");
+
+    store.dispatch(setAuthEndpoint("https://custom-auth.example.com"));
+    store.dispatch(setGraphEndpoint("https://custom-graph.example.com"));
+    expect(store.getState().settings.ducks.endpoints.auth).toBe(
+      "https://custom-auth.example.com"
+    );
+    store.dispatch(resetBackendEndpoints());
+    expect(store.getState().settings.ducks.endpoints.auth).toBe("");
+    expect(store.getState().settings.ducks.endpoints.graph).toBe("");
+
+    const migrated = migratePersistedState({
+      _persist: { version: 1, rehydrated: true },
+      settings: {
+        ducks: {
+          endpoints: {
+            audio: "127.0.0.1:50051",
+            auth: "http://127.0.0.1:8081",
+            graph: "https://selfhosted.example.com",
+          },
+        },
+      },
+    } as never) as unknown as {
+      settings: { ducks: { endpoints: { audio: string; auth: string; graph: string } } };
+    };
+
+    expect(migrated.settings.ducks.endpoints).toEqual({
+      audio: "127.0.0.1:50051",
+      auth: "",
+      graph: "https://selfhosted.example.com",
+    });
+
+    const migratedProdDefault = migratePersistedState({
+      _persist: { version: 1, rehydrated: true },
+      settings: {
+        ducks: {
+          endpoints: {
+            audio: "127.0.0.1:50051",
+            auth: "https://api.ducks.duhruh.dev",
+            graph: "http://127.0.0.1:8081",
+          },
+        },
+      },
+    } as never) as unknown as {
+      settings: { ducks: { endpoints: { audio: string; auth: string; graph: string } } };
+    };
+
+    expect(migratedProdDefault.settings.ducks.endpoints).toEqual({
+      audio: "127.0.0.1:50051",
+      auth: "",
+      graph: "",
+    });
+
+    vi.unstubAllEnvs();
   });
 });
