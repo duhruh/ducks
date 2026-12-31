@@ -462,7 +462,7 @@ const DuckSettings = ({
                 Engine Backend
               </Typography>
               <Typography variant="caption" sx={{ color: "#94a3b8" }}>
-                Switch between the legacy JUCE engine and the native JUCE-free C++ engine in dev mode.
+                Switch between the Native Ducks Engine and the Legacy Engine in dev mode.
               </Typography>
             </Box>
             <Box
@@ -501,7 +501,7 @@ const DuckSettings = ({
                   },
                 }}
               >
-                JUCE (Legacy)
+                Legacy Engine
               </Button>
               <Button
                 size="small"
@@ -528,7 +528,7 @@ const DuckSettings = ({
                   },
                 }}
               >
-                Native (JUCE-Free)
+                Native Ducks Engine
               </Button>
             </Box>
           </Box>
