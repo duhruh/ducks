@@ -134,4 +134,27 @@ namespace ducks::native
         controller.shutdown();
         EXPECT_FALSE(controller.isInitialised());
     }
+
+    TEST(DeviceControllerTest, MidiMonitorSessionProbesAndShutsDownCleanly)
+    {
+        MidiMonitorSession monitor;
+        const auto statuses = monitor.portStatuses();
+        for (const auto &port : statuses)
+        {
+            EXPECT_FALSE(port.id.empty());
+            EXPECT_FALSE(port.name.empty());
+            if (!port.opened)
+            {
+                EXPECT_FALSE(port.error.empty());
+            }
+        }
+
+        // Calling refreshPorts immediately should be safe and non-crashing.
+        (void)monitor.refreshPorts();
+
+        std::vector<RawMidiPacket> packets;
+        (void)monitor.waitAndDrain(packets, std::chrono::milliseconds(10));
+        monitor.stop();
+        EXPECT_TRUE(monitor.portStatuses().empty());
+    }
 } // namespace ducks::native

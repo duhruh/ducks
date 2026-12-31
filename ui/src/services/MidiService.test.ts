@@ -381,4 +381,45 @@ describe("MidiService lifecycle", () => {
       service.dispose();
     }
   });
+
+  it("streams native OS MIDI devices, errors, and raw packets via native bridge", async () => {
+    const service = new MidiService();
+    const rescanSpy = vi.fn();
+    const controlSpy = vi.fn();
+    service.subscribeControl(controlSpy);
+
+    try {
+      service.setNativeBridge(rescanSpy);
+      expect(service.getStatus().backend).toBe("native");
+
+      // Device snapshot with one open controller and one busy controller
+      service.applyNativeDevices([
+        { id: "0:nano. slider", name: "nano. slider", opened: true },
+        {
+          id: "1:MPK Mini",
+          name: "MPK Mini",
+          opened: false,
+          error: "In use by another app (MMSYSERR_ALLOCATED)",
+        },
+      ]);
+      const status = service.getStatus();
+      expect(status.connected).toBe(true);
+      expect(status.inputs).toHaveLength(2);
+      expect(status.permissionError).toContain("MMSYSERR_ALLOCATED");
+
+      // Handles Uint8Array, plain number[], and serialized Buffer { data: number[] }
+      service.handleNativePacket("nano. slider", new Uint8Array([0xb0, 7, 127]));
+      service.handleNativePacket("nano. slider", [0xb0, 7, 64]);
+      service.handleNativePacket("nano. slider", { data: [0xb0, 7, 0] });
+      expect(controlSpy).toHaveBeenCalledTimes(3);
+      expect(controlSpy.mock.calls[0][0].normalized).toBe(1);
+      expect(controlSpy.mock.calls[2][0].normalized).toBe(0);
+
+      // Rescan delegates directly to native stream reconnect
+      await service.rescan();
+      expect(rescanSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      service.dispose();
+    }
+  });
 });

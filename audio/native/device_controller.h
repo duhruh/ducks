@@ -2,7 +2,10 @@
 
 #include <array>
 #include <atomic>
+#include <chrono>
+#include <condition_variable>
 #include <cstddef>
+#include <deque>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -22,6 +25,42 @@ namespace ducks
 
 namespace ducks::native
 {
+    struct MidiPortStatus
+    {
+        std::string id;
+        std::string name;
+        bool opened = false;
+        std::string error;
+    };
+
+    struct RawMidiPacket
+    {
+        std::string deviceName;
+        std::array<uint8_t, 3> data{};
+        int size = 0;
+    };
+
+    // RAII session that monitors all available OS MIDI input ports (WinMM on Windows)
+    // and queues incoming short messages for streaming to the UI via gRPC.
+    class MidiMonitorSession final
+    {
+    public:
+        MidiMonitorSession();
+        ~MidiMonitorSession();
+
+        MidiMonitorSession(const MidiMonitorSession &) = delete;
+        MidiMonitorSession &operator=(const MidiMonitorSession &) = delete;
+
+        bool refreshPorts();
+        [[nodiscard]] std::vector<MidiPortStatus> portStatuses() const;
+        bool waitAndDrain(std::vector<RawMidiPacket> &out, std::chrono::milliseconds timeout);
+        void stop();
+
+    private:
+        struct Impl;
+        std::unique_ptr<Impl> impl_;
+    };
+
     class AudioDeviceController final
     {
     public:

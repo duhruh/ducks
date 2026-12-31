@@ -329,6 +329,20 @@ export interface MixerMetersResponse {
   activeClips?: ActiveSoundboardClip[];
 }
 
+export interface MidiInputPortStatus {
+  id: string;
+  name: string;
+  opened: boolean;
+  error?: string;
+}
+
+export interface MidiEventResponse {
+  devices?: MidiInputPortStatus[];
+  hasDevicesSnapshot?: boolean;
+  deviceName?: string;
+  data?: Uint8Array | ArrayBuffer | number[] | { data?: number[] };
+}
+
 export interface NodeMeter {
   nodeId: string;
   pluginName: string;

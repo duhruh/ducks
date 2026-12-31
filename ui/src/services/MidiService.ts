@@ -1,6 +1,7 @@
 import type {
   KeyBinding,
   MidiBinding,
+  MidiInputPortStatus,
   MidiMapping,
   MidiMessageKind,
   MidiTarget,
@@ -53,8 +54,9 @@ export interface MidiServiceStatus {
   initialized: boolean;
   connected: boolean;
   permissionError: string | null;
-  inputs: Array<{ id: string; name: string }>;
+  inputs: Array<{ id: string; name: string; opened?: boolean; error?: string }>;
   lastEvent: MidiControlEvent | null;
+  backend?: "native" | "web" | "none";
 }
 
 type MidiControlListener = (event: MidiControlEvent) => void;
@@ -364,10 +366,16 @@ const RETRY_DELAYS_MS = [600, 1500, 3000];
 export class MidiService {
   private access: WebMidiAccess | null = null;
   private boundInputs = new Map<string, WebMidiInput>();
+  private nativeBridgeRescan: (() => void) | null = null;
   private initialized = false;
   private initializingPromise: Promise<MidiServiceStatus> | null = null;
   private permissionError: string | null = null;
-  private inputs: Array<{ id: string; name: string }> = [];
+  private inputs: Array<{
+    id: string;
+    name: string;
+    opened?: boolean;
+    error?: string;
+  }> = [];
   private lastEvent: MidiControlEvent | null = null;
   private lastRawValues = new Map<string, number>();
   private lastNormalizedValues = new Map<string, number>();
@@ -382,18 +390,88 @@ export class MidiService {
   private lifecycleCleanup: (() => void) | null = null;
 
   isSupported(): boolean {
-    return getRequestMidiAccess() !== null;
+    return this.nativeBridgeRescan !== null || getRequestMidiAccess() !== null;
   }
 
   getStatus(): MidiServiceStatus {
+    const hasOpenInput = this.inputs.some((inp) => inp.opened !== false);
     return {
       supported: this.isSupported(),
       initialized: this.initialized,
-      connected: this.inputs.length > 0,
+      connected: hasOpenInput,
       permissionError: this.permissionError,
-      inputs: [...this.inputs],
+      inputs: this.inputs.map((inp) => ({ ...inp })),
       lastEvent: this.lastEvent ? { ...this.lastEvent } : null,
+      backend:
+        this.nativeBridgeRescan !== null
+          ? "native"
+          : this.access !== null
+          ? "web"
+          : "none",
     };
+  }
+
+  /**
+   * Connects or disconnects the native audio-engine MIDI stream bridge.
+   * When active, Ducks reads Windows WinMM MIDI inputs directly through the
+   * engine instead of Chromium Web MIDI (which can fail on file:// or Win11 MidiSrv).
+   */
+  setNativeBridge(rescanHandler: (() => void) | null): void {
+    const wasActive = this.nativeBridgeRescan !== null;
+    this.nativeBridgeRescan = rescanHandler;
+    if (rescanHandler) {
+      // Release any Web MIDI ports so only the native engine holds OS handles.
+      this.closeInputs();
+      this.access = null;
+      this.initialized = true;
+      this.permissionError = null;
+      this.emitStatus();
+    } else if (wasActive) {
+      this.inputs = [];
+      this.initialized = false;
+      this.permissionError = null;
+      this.emitStatus();
+    }
+  }
+
+  applyNativeDevices(devices: ReadonlyArray<MidiInputPortStatus>): void {
+    this.initialized = true;
+    this.inputs = devices.map((d, idx) => ({
+      id: d.id || `native-${idx}`,
+      name: d.name?.trim() || `MIDI Input ${idx + 1}`,
+      opened: d.opened !== false,
+      error: d.error || undefined,
+    }));
+    const failed = this.inputs.filter((d) => d.opened === false && d.error);
+    this.permissionError =
+      failed.length > 0
+        ? failed.map((d) => `${d.name}: ${d.error}`).join(" · ")
+        : null;
+    this.emitStatus();
+  }
+
+  handleNativePacket(
+    deviceName: string,
+    rawData: unknown
+  ): MidiControlEvent | null {
+    let bytes: Uint8Array | null = null;
+    if (rawData instanceof Uint8Array) {
+      bytes = rawData;
+    } else if (rawData instanceof ArrayBuffer) {
+      bytes = new Uint8Array(rawData);
+    } else if (Array.isArray(rawData)) {
+      bytes = Uint8Array.from(rawData as number[]);
+    } else if (
+      rawData &&
+      typeof rawData === "object" &&
+      Array.isArray((rawData as { data?: unknown }).data)
+    ) {
+      bytes = Uint8Array.from((rawData as { data: number[] }).data);
+    }
+    if (!bytes || bytes.length < 3) {
+      return null;
+    }
+    return this.handleIncomingMessage(bytes, deviceName.trim() || "MIDI Input");
   }
 
   private clearRetryTimer(): void {
@@ -458,6 +536,7 @@ export class MidiService {
       this.lifecycleCleanup();
       this.lifecycleCleanup = null;
     }
+    this.nativeBridgeRescan = null;
     this.access = null;
     this.initialized = false;
     this.inputs = [];
@@ -498,6 +577,9 @@ export class MidiService {
   }
 
   async initialize(): Promise<MidiServiceStatus> {
+    if (this.nativeBridgeRescan !== null) {
+      return this.getStatus();
+    }
     this.ensureLifecycleListeners();
     if (this.initializingPromise) {
       return this.initializingPromise;
@@ -545,6 +627,10 @@ export class MidiService {
   }
 
   async rescan(): Promise<MidiServiceStatus> {
+    if (this.nativeBridgeRescan !== null) {
+      this.nativeBridgeRescan();
+      return this.getStatus();
+    }
     return this.reopenAccess(true);
   }
 

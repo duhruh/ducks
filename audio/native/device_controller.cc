@@ -1354,4 +1354,334 @@ namespace ducks::native
         initialised_.store(false, std::memory_order_release);
         paLease_.release();
     }
+
+    namespace
+    {
+#ifdef _WIN32
+        std::string formatWinMmMidiError(MMRESULT res)
+        {
+            switch (res)
+            {
+            case MMSYSERR_NOERROR:
+                return {};
+            case MMSYSERR_ALLOCATED:
+                return "In use by another app (MMSYSERR_ALLOCATED)";
+            case MMSYSERR_BADDEVICEID:
+                return "MIDI device disconnected (MMSYSERR_BADDEVICEID)";
+            case MMSYSERR_INVALFLAG:
+                return "Invalid MIDI driver flag (MMSYSERR_INVALFLAG)";
+            case MMSYSERR_INVALPARAM:
+                return "Invalid MIDI device parameter (MMSYSERR_INVALPARAM)";
+            case MMSYSERR_NOMEM:
+                return "Out of memory opening MIDI port (MMSYSERR_NOMEM)";
+            case MMSYSERR_NODRIVER:
+                return "No MIDI driver installed (MMSYSERR_NODRIVER)";
+            default:
+                return "WinMM error " + std::to_string(static_cast<unsigned>(res));
+            }
+        }
+#endif
+    } // namespace
+
+    struct MidiMonitorSession::Impl
+    {
+        static constexpr std::size_t kMaxQueuedPackets = 1024;
+
+        struct MonitoredPort
+        {
+            std::string id;
+            std::string name;
+            Impl *owner = nullptr;
+            bool opened = false;
+            std::string error;
+#ifdef _WIN32
+            HMIDIIN handle = nullptr;
+#endif
+            ~MonitoredPort()
+            {
+#ifdef _WIN32
+                if (handle != nullptr)
+                {
+                    midiInStop(handle);
+                    midiInReset(handle);
+                    midiInClose(handle);
+                    handle = nullptr;
+                }
+#endif
+            }
+        };
+
+#ifdef _WIN32
+        static void CALLBACK midiInCallback(HMIDIIN,
+                                            UINT wMsg,
+                                            DWORD_PTR dwInstance,
+                                            DWORD_PTR dwParam1,
+                                            DWORD_PTR)
+        {
+            if (wMsg != MIM_DATA)
+            {
+                return;
+            }
+            auto *port = reinterpret_cast<MonitoredPort *>(dwInstance);
+            if (port == nullptr || port->owner == nullptr)
+            {
+                return;
+            }
+            const uint8_t status = static_cast<uint8_t>(dwParam1 & 0xFFu);
+            const int msgSize = shortMidiMessageSize(status);
+            if (msgSize <= 0)
+            {
+                return;
+            }
+
+            RawMidiPacket pkt;
+            pkt.deviceName = port->name;
+            pkt.size = msgSize;
+            pkt.data[0] = status;
+            pkt.data[1] = static_cast<uint8_t>((dwParam1 >> 8) & 0xFFu);
+            pkt.data[2] = static_cast<uint8_t>((dwParam1 >> 16) & 0xFFu);
+
+            {
+                std::lock_guard<std::mutex> lock(port->owner->queueMutex);
+                if (port->owner->stopped)
+                {
+                    return;
+                }
+                if (port->owner->queue.size() >= kMaxQueuedPackets)
+                {
+                    port->owner->queue.pop_front();
+                }
+                port->owner->queue.push_back(std::move(pkt));
+            }
+            port->owner->queueCv.notify_one();
+        }
+#endif
+
+        mutable std::mutex portsMutex;
+        std::vector<std::unique_ptr<MonitoredPort>> ports;
+        std::vector<MidiPortStatus> lastStatuses;
+
+        std::mutex queueMutex;
+        std::condition_variable queueCv;
+        std::deque<RawMidiPacket> queue;
+        bool stopped = false;
+
+        bool refreshPorts()
+        {
+            std::vector<std::unique_ptr<MonitoredPort>> retired;
+            std::vector<MidiPortStatus> nextStatuses;
+            bool changed = false;
+
+            {
+                std::lock_guard<std::mutex> lock(portsMutex);
+#ifdef _WIN32
+                const UINT count = midiInGetNumDevs();
+                struct Discovered
+                {
+                    UINT index;
+                    std::string id;
+                    std::string name;
+                };
+                std::vector<Discovered> discovered;
+                discovered.reserve(count);
+                for (UINT i = 0; i < count; ++i)
+                {
+                    MIDIINCAPSW caps{};
+                    if (midiInGetDevCapsW(i, &caps, sizeof(caps)) == MMSYSERR_NOERROR)
+                    {
+                        std::string name = wideToUtf8(caps.szPname);
+                        if (name.empty())
+                        {
+                            name = "MIDI Input " + std::to_string(i);
+                        }
+                        std::string id = std::to_string(i) + ":" + name;
+                        discovered.push_back(Discovered{i, std::move(id), std::move(name)});
+                    }
+                }
+
+                // Close ports that disappeared or failed previously so we can cleanly re-probe them.
+                std::vector<std::unique_ptr<MonitoredPort>> kept;
+                for (auto &existing : ports)
+                {
+                    bool stillPresent = false;
+                    for (const auto &d : discovered)
+                    {
+                        if (existing != nullptr && existing->id == d.id && existing->opened)
+                        {
+                            stillPresent = true;
+                            break;
+                        }
+                    }
+                    if (stillPresent)
+                    {
+                        kept.push_back(std::move(existing));
+                    }
+                    else if (existing != nullptr)
+                    {
+                        retired.push_back(std::move(existing));
+                    }
+                }
+                ports = std::move(kept);
+
+                // Open any newly discovered or previously unopened ports.
+                for (const auto &d : discovered)
+                {
+                    bool alreadyOpen = false;
+                    for (const auto &p : ports)
+                    {
+                        if (p != nullptr && p->id == d.id && p->opened)
+                        {
+                            alreadyOpen = true;
+                            break;
+                        }
+                    }
+                    if (alreadyOpen)
+                    {
+                        continue;
+                    }
+
+                    auto port = std::make_unique<MonitoredPort>();
+                    port->id = d.id;
+                    port->name = d.name;
+                    port->owner = this;
+
+                    const MMRESULT openRes = midiInOpen(&port->handle,
+                                                        d.index,
+                                                        reinterpret_cast<DWORD_PTR>(&Impl::midiInCallback),
+                                                        reinterpret_cast<DWORD_PTR>(port.get()),
+                                                        CALLBACK_FUNCTION);
+                    if (openRes != MMSYSERR_NOERROR || port->handle == nullptr)
+                    {
+                        port->opened = false;
+                        port->error = formatWinMmMidiError(openRes);
+                        spdlog::warn("MidiMonitorSession: midiInOpen failed for '{}': {}",
+                                     port->name,
+                                     port->error);
+                    }
+                    else
+                    {
+                        const MMRESULT startRes = midiInStart(port->handle);
+                        if (startRes != MMSYSERR_NOERROR)
+                        {
+                            port->opened = false;
+                            port->error = formatWinMmMidiError(startRes);
+                            spdlog::warn("MidiMonitorSession: midiInStart failed for '{}': {}",
+                                         port->name,
+                                         port->error);
+                            midiInReset(port->handle);
+                            midiInClose(port->handle);
+                            port->handle = nullptr;
+                        }
+                        else
+                        {
+                            port->opened = true;
+                            spdlog::info("MidiMonitorSession: monitoring WinMM MIDI input '{}'",
+                                         port->name);
+                        }
+                    }
+                    ports.push_back(std::move(port));
+                }
+
+                nextStatuses.reserve(ports.size());
+                for (const auto &p : ports)
+                {
+                    if (p != nullptr)
+                    {
+                        nextStatuses.push_back(MidiPortStatus{p->id, p->name, p->opened, p->error});
+                    }
+                }
+#endif
+                if (nextStatuses.size() != lastStatuses.size())
+                {
+                    changed = true;
+                }
+                else
+                {
+                    for (std::size_t i = 0; i < nextStatuses.size(); ++i)
+                    {
+                        if (nextStatuses[i].id != lastStatuses[i].id ||
+                            nextStatuses[i].name != lastStatuses[i].name ||
+                            nextStatuses[i].opened != lastStatuses[i].opened ||
+                            nextStatuses[i].error != lastStatuses[i].error)
+                        {
+                            changed = true;
+                            break;
+                        }
+                    }
+                }
+                lastStatuses = std::move(nextStatuses);
+            }
+
+            // Destroy retired ports outside portsMutex.
+            retired.clear();
+            return changed;
+        }
+    };
+
+    MidiMonitorSession::MidiMonitorSession()
+        : impl_(std::make_unique<Impl>())
+    {
+        impl_->refreshPorts();
+    }
+
+    MidiMonitorSession::~MidiMonitorSession()
+    {
+        stop();
+    }
+
+    bool MidiMonitorSession::refreshPorts()
+    {
+        return impl_ != nullptr ? impl_->refreshPorts() : false;
+    }
+
+    std::vector<MidiPortStatus> MidiMonitorSession::portStatuses() const
+    {
+        if (impl_ == nullptr)
+        {
+            return {};
+        }
+        std::lock_guard<std::mutex> lock(impl_->portsMutex);
+        return impl_->lastStatuses;
+    }
+
+    bool MidiMonitorSession::waitAndDrain(std::vector<RawMidiPacket> &out,
+                                          std::chrono::milliseconds timeout)
+    {
+        out.clear();
+        if (impl_ == nullptr)
+        {
+            return false;
+        }
+        std::unique_lock<std::mutex> lock(impl_->queueMutex);
+        impl_->queueCv.wait_for(lock, timeout, [&]() {
+            return impl_->stopped || !impl_->queue.empty();
+        });
+        while (!impl_->queue.empty())
+        {
+            out.push_back(std::move(impl_->queue.front()));
+            impl_->queue.pop_front();
+        }
+        return !out.empty();
+    }
+
+    void MidiMonitorSession::stop()
+    {
+        if (impl_ == nullptr)
+        {
+            return;
+        }
+        {
+            std::lock_guard<std::mutex> lock(impl_->queueMutex);
+            impl_->stopped = true;
+        }
+        impl_->queueCv.notify_all();
+
+        std::vector<std::unique_ptr<Impl::MonitoredPort>> toClose;
+        {
+            std::lock_guard<std::mutex> lock(impl_->portsMutex);
+            toClose = std::move(impl_->ports);
+            impl_->lastStatuses.clear();
+        }
+        toClose.clear();
+    }
 } // namespace ducks::native
