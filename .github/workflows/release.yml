@@ -21,6 +21,10 @@ on:
         options:
           - native
           - juce
+      deploy_backend:
+        description: "Push OCI image and deploy backend to Cloud Run"
+        type: boolean
+        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -226,9 +230,9 @@ jobs:
         shell: bash
         run: bazel test --build_tests_only --test_output=errors //backend/...
 
-      - name: Build backend
+      - name: Build backend binary and OCI image
         shell: bash
-        run: bazel build //backend/cmd:main
+        run: bazel build //backend/cmd:main //backend/cmd:main_linux //backend:image
 
       - name: Save Bazel repository cache
         if: always() && steps.restore-rc.outputs.cache-hit != 'true'
@@ -339,7 +343,21 @@ jobs:
       - name: Build audio engine, native addon, and desktop bundle
         if: github.event_name != 'pull_request'
         shell: bash
-        run: bazel build --//audio:engine=${{ env.DUCKS_AUDIO_ENGINE }} //audio/ducks:main //audio/native:main //tools/ducks_vac_installer:ducks-vac-installer //third_party/javascript/uiohook:uiohook_js //ui:build //ui:package
+        env:
+          VITE_ENABLE_CLOUD_ACCOUNTS: ${{ vars.VITE_ENABLE_CLOUD_ACCOUNTS }}
+          VITE_AUTH_URL: ${{ vars.VITE_AUTH_URL }}
+          VITE_GRAPH_URL: ${{ vars.VITE_GRAPH_URL }}
+          VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
+          VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID }}
+        run: |
+          ACTION_ENV_ARGS=()
+          for var in VITE_ENABLE_CLOUD_ACCOUNTS VITE_AUTH_URL VITE_GRAPH_URL VITE_FIREBASE_API_KEY VITE_FIREBASE_AUTH_DOMAIN VITE_FIREBASE_PROJECT_ID; do
+            if [[ -n "${!var}" ]]; then
+              ACTION_ENV_ARGS+=(--action_env="${var}=${!var}")
+            fi
+          done
+          bazel build "${ACTION_ENV_ARGS[@]}" --//audio:engine=${{ env.DUCKS_AUDIO_ENGINE }} //audio/ducks:main //audio/native:main //tools/ducks_vac_installer:ducks-vac-installer //third_party/javascript/uiohook:uiohook_js //ui:build //ui:package
 
       - name: Bundle Microsoft-signed virtual audio driver (if present)
         if: github.event_name != 'pull_request'
@@ -446,9 +464,140 @@ jobs:
           path: ${{ env.BAZEL_ROOT }}/dc
           key: ${{ steps.restore-dc.outputs.cache-primary-key }}
 
+  deploy-backend:
+    name: Deploy Backend to Cloud Run
+    needs: [backend]
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.deploy_backend == true)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      GCP_REGION: ${{ vars.GCP_REGION || 'us-central1' }}
+      GCP_WIF_PROVIDER: ${{ vars.GCP_WIF_PROVIDER }}
+      GCP_DEPLOY_SA: ${{ vars.GCP_DEPLOY_SA }}
+      ARTIFACT_REGISTRY_REPO: ${{ vars.ARTIFACT_REGISTRY_REPO || 'ducks' }}
+      CLOUD_RUN_SERVICE: ${{ vars.CLOUD_RUN_SERVICE || 'ducks-backend' }}
+      DUCKS_API_DOMAIN: ${{ vars.DUCKS_API_DOMAIN || 'api.ducks.duhruh.dev' }}
+    steps:
+      - name: Check whether GCP deployment variables are configured
+        id: gcp-check
+        shell: bash
+        run: |
+          if [[ -z "$GCP_WIF_PROVIDER" || -z "$GCP_DEPLOY_SA" || -z "$GCP_PROJECT_ID" ]]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "GCP deployment variables are not configured yet — skipping Cloud Run deploy."
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check out repository
+        if: steps.gcp-check.outputs.configured == 'true'
+        uses: actions/checkout@v4
+
+      - name: Set up Bazelisk
+        if: steps.gcp-check.outputs.configured == 'true'
+        uses: bazelbuild/setup-bazelisk@v3
+
+      - name: Configure Bazel cache
+        if: steps.gcp-check.outputs.configured == 'true'
+        shell: bash
+        run: |
+          mkdir -p "$HOME/.cache/bazel-rc" "$HOME/.cache/bazel-dc"
+          cat > "$HOME/.bazelrc" <<EOF
+          common --repository_cache=$HOME/.cache/bazel-rc
+          common --disk_cache=$HOME/.cache/bazel-dc
+          build --remote_download_outputs=all
+          EOF
+
+      - name: Restore Bazel repository cache
+        if: steps.gcp-check.outputs.configured == 'true'
+        id: restore-rc
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cache/bazel-rc
+            ~/.cache/bazelisk
+          key: bazel-rc-v3-backend-Linux-${{ hashFiles('MODULE.bazel', 'MODULE.bazel.lock', 'go.mod', 'go.sum', '.bazelversion', '.bazelrc') }}
+          restore-keys: |
+            bazel-rc-v3-backend-Linux-
+
+      - name: Restore Bazel disk cache
+        if: steps.gcp-check.outputs.configured == 'true'
+        id: restore-dc
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/bazel-dc
+          key: bazel-dc-v3-backend-Linux-${{ github.sha }}
+          restore-keys: |
+            bazel-dc-v3-backend-Linux-
+
+      - name: Authenticate to Google Cloud (OIDC)
+        if: steps.gcp-check.outputs.configured == 'true'
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ env.GCP_WIF_PROVIDER }}
+          service_account: ${{ env.GCP_DEPLOY_SA }}
+
+      - name: Set up gcloud CLI
+        if: steps.gcp-check.outputs.configured == 'true'
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Configure Docker auth for Artifact Registry
+        if: steps.gcp-check.outputs.configured == 'true'
+        shell: bash
+        run: gcloud auth configure-docker "${GCP_REGION}-docker.pkg.dev" --quiet
+
+      - name: Push OCI image via Bazel and deploy Cloud Run revision
+        if: steps.gcp-check.outputs.configured == 'true'
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            VERSION="${GITHUB_REF#refs/tags/v}"
+          else
+            VERSION="$(node -p "require('./ui/package.json').version")"
+          fi
+          IMAGE_REPO="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT_ID}/${ARTIFACT_REGISTRY_REPO}/backend"
+          bazel run //backend:push -- \
+            --repository="${IMAGE_REPO}" \
+            --tag="v${VERSION}" \
+            --tag="${GITHUB_SHA}"
+
+          DIGEST="$(gcloud artifacts docker images describe "${IMAGE_REPO}:${GITHUB_SHA}" \
+            --format='value(image_summary.digest)')"
+          if [[ -z "$DIGEST" ]]; then
+            echo "Failed to resolve pushed image digest for ${IMAGE_REPO}:${GITHUB_SHA}" >&2
+            exit 1
+          fi
+
+          gcloud run deploy "${CLOUD_RUN_SERVICE}" \
+            --image="${IMAGE_REPO}@${DIGEST}" \
+            --region="${GCP_REGION}" \
+            --project="${GCP_PROJECT_ID}" \
+            --quiet
+
+      - name: Smoke test /healthz
+        if: steps.gcp-check.outputs.configured == 'true'
+        shell: bash
+        run: |
+          SERVICE_URL="$(gcloud run services describe "${CLOUD_RUN_SERVICE}" \
+            --region="${GCP_REGION}" \
+            --project="${GCP_PROJECT_ID}" \
+            --format='value(status.url)')"
+          echo "Checking ${SERVICE_URL}/healthz"
+          curl -fsS "${SERVICE_URL}/healthz"
+          echo ""
+          if curl -fsS --max-time 10 "https://${DUCKS_API_DOMAIN}/healthz"; then
+            echo ""
+            echo "Custom domain https://${DUCKS_API_DOMAIN}/healthz is healthy."
+          else
+            echo "Custom domain https://${DUCKS_API_DOMAIN}/healthz not reachable yet (Cloud Run URL is healthy)."
+          fi
+
   release:
     name: Create GitHub Release
-    needs: [backend, ui-checks, desktop]
+    needs: [backend, deploy-backend, ui-checks, desktop]
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/v')
     steps:

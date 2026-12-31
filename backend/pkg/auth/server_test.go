@@ -468,3 +468,59 @@ func Test_authServer_GetUser(t *testing.T) {
 		})
 	}
 }
+
+func Test_authServer_FirebaseMode(t *testing.T) {
+	uid := uuid.New()
+	repo := &FakeUserRepo{
+		usersByUuid:  map[uuid.UUID]*models.User{},
+		usersByEmail: map[string]*models.User{},
+	}
+	srv := NewServerWithOptions(repo, nil, true)
+
+	t.Run("LoginUser returns Unimplemented", func(t *testing.T) {
+		if _, err := srv.LoginUser(context.Background(), &as.LoginUserRequest{}); err == nil {
+			t.Fatal("expected Unimplemented error for LoginUser in firebase mode")
+		}
+	})
+
+	t.Run("CreateUser requires authenticated context", func(t *testing.T) {
+		if _, err := srv.CreateUser(context.Background(), &as.CreateUserRequest{
+			User: &as.User{Email: "fb@example.com", Username: "fb"},
+		}); err == nil {
+			t.Fatal("expected Unauthenticated error when context has no user UUID")
+		}
+	})
+
+	t.Run("CreateUser creates profile for authenticated firebase user", func(t *testing.T) {
+		resp, err := srv.CreateUser(WithUserUUID(context.Background(), uid), &as.CreateUserRequest{
+			User: &as.User{Email: "fb@example.com", Username: "FB Duck"},
+		})
+		if err != nil {
+			t.Fatalf("CreateUser() error = %v", err)
+		}
+		if resp.GetUser().GetUuid() != uid.String() {
+			t.Errorf("Uuid = %q, want %q", resp.GetUser().GetUuid(), uid.String())
+		}
+		if resp.GetUser().GetUsername() != "FB Duck" {
+			t.Errorf("Username = %q, want FB Duck", resp.GetUser().GetUsername())
+		}
+	})
+
+	t.Run("CreateUser updates existing profile idempotently", func(t *testing.T) {
+		repo.usersByUuid[uid] = &models.User{
+			UUID:     uid,
+			Email:    "old@example.com",
+			Username: "Old",
+			Role:     models.UserRole,
+		}
+		resp, err := srv.CreateUser(WithUserUUID(context.Background(), uid), &as.CreateUserRequest{
+			User: &as.User{Email: "new@example.com", Username: "New Name"},
+		})
+		if err != nil {
+			t.Fatalf("CreateUser() error = %v", err)
+		}
+		if resp.GetUser().GetEmail() != "new@example.com" || resp.GetUser().GetUsername() != "New Name" {
+			t.Errorf("unexpected updated profile: %+v", resp.GetUser())
+		}
+	})
+}

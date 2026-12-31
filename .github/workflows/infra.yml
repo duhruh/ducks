@@ -1,0 +1,164 @@
+name: Ducks Infrastructure
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "infra/**"
+      - "bazel/terraform.bzl"
+      - "bazel/terraform_runner.py"
+      - "bazel/extensions.bzl"
+      - "third_party/terraform/**"
+      - "MODULE.bazel"
+      - ".github/workflows/infra.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "infra/**"
+      - "bazel/terraform.bzl"
+      - "bazel/terraform_runner.py"
+      - "bazel/extensions.bzl"
+      - "third_party/terraform/**"
+      - "MODULE.bazel"
+      - ".github/workflows/infra.yml"
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "Terraform action to execute when GCP OIDC vars are configured"
+        type: choice
+        default: plan
+        options:
+          - plan
+          - apply
+
+permissions:
+  contents: read
+  id-token: write
+  pull-requests: write
+
+concurrency:
+  group: ducks-infra-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  terraform:
+    name: Terraform Validate & Plan/Apply
+    runs-on: ubuntu-24.04
+    env:
+      GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      GCP_REGION: ${{ vars.GCP_REGION || 'us-central1' }}
+      GCP_TF_STATE_BUCKET: ${{ vars.GCP_TF_STATE_BUCKET }}
+      GCP_WIF_PROVIDER: ${{ vars.GCP_WIF_PROVIDER }}
+      GCP_TERRAFORM_SA: ${{ vars.GCP_TERRAFORM_SA }}
+      DUCKS_API_DOMAIN: ${{ vars.DUCKS_API_DOMAIN || 'api.ducks.duhruh.dev' }}
+      ENABLE_DOMAIN_MAPPING: ${{ vars.ENABLE_DOMAIN_MAPPING || 'false' }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Bazelisk
+        uses: bazelbuild/setup-bazelisk@v3
+
+      - name: Configure Bazel cache
+        shell: bash
+        run: |
+          mkdir -p "$HOME/.cache/bazel-rc" "$HOME/.cache/bazel-dc"
+          cat > "$HOME/.bazelrc" <<EOF
+          common --repository_cache=$HOME/.cache/bazel-rc
+          common --disk_cache=$HOME/.cache/bazel-dc
+          build --remote_download_outputs=all
+          EOF
+
+      - name: Restore Bazel repository cache
+        id: restore-rc
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cache/bazel-rc
+            ~/.cache/bazelisk
+          key: bazel-rc-v3-infra-Linux-${{ hashFiles('MODULE.bazel', 'MODULE.bazel.lock', 'bazel/extensions.bzl', 'bazel/terraform.bzl', '.bazelversion', '.bazelrc') }}
+          restore-keys: |
+            bazel-rc-v3-infra-Linux-
+
+      - name: Check Terraform formatting (Bazel)
+        shell: bash
+        run: bazel test --test_output=errors //infra/...
+
+      - name: Validate Terraform configuration offline (Bazel)
+        shell: bash
+        run: bazel run //infra:validate
+
+      - name: Check whether GCP OIDC variables are configured
+        id: gcp-check
+        shell: bash
+        run: |
+          if [[ -z "$GCP_WIF_PROVIDER" || -z "$GCP_TERRAFORM_SA" || -z "$GCP_PROJECT_ID" || -z "$GCP_TF_STATE_BUCKET" ]]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "GCP OIDC/Terraform repository variables are not configured yet — skipping remote plan/apply."
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Authenticate to Google Cloud (OIDC)
+        if: steps.gcp-check.outputs.configured == 'true'
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ env.GCP_WIF_PROVIDER }}
+          service_account: ${{ env.GCP_TERRAFORM_SA }}
+
+      - name: Run Terraform Plan (PR or manual plan)
+        if: steps.gcp-check.outputs.configured == 'true' && (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.action == 'plan'))
+        id: plan
+        shell: bash
+        run: |
+          set -o pipefail
+          bazel run //infra:plan -- \
+            -backend-config="bucket=${GCP_TF_STATE_BUCKET}" \
+            -backend-config="prefix=ducks/prod" \
+            -reconfigure \
+            -no-color \
+            -var="project_id=${GCP_PROJECT_ID}" \
+            -var="region=${GCP_REGION}" \
+            -var="domain=${DUCKS_API_DOMAIN}" \
+            -var="enable_domain_mapping=${ENABLE_DOMAIN_MAPPING}" | tee /tmp/tf-plan.txt
+
+      - name: Comment Terraform Plan on PR
+        if: steps.gcp-check.outputs.configured == 'true' && github.event_name == 'pull_request' && always()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            if (!fs.existsSync('/tmp/tf-plan.txt')) return;
+            const raw = fs.readFileSync('/tmp/tf-plan.txt', 'utf8');
+            const body = `### Terraform Plan (\`ducks/prod\`)\n\n\`\`\`\n${raw.slice(-60000)}\n\`\`\``;
+            await github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body,
+            });
+
+      - name: Run Terraform Apply (push to main or manual apply)
+        if: steps.gcp-check.outputs.configured == 'true' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.action == 'apply'))
+        shell: bash
+        run: |
+          bazel run //infra:apply -- \
+            -backend-config="bucket=${GCP_TF_STATE_BUCKET}" \
+            -backend-config="prefix=ducks/prod" \
+            -reconfigure \
+            -auto-approve \
+            -var="project_id=${GCP_PROJECT_ID}" \
+            -var="region=${GCP_REGION}" \
+            -var="domain=${DUCKS_API_DOMAIN}" \
+            -var="enable_domain_mapping=${ENABLE_DOMAIN_MAPPING}"
+
+      - name: Save Bazel repository cache
+        if: always() && steps.restore-rc.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cache/bazel-rc
+            ~/.cache/bazelisk
+          key: ${{ steps.restore-rc.outputs.cache-primary-key }}

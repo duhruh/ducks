@@ -16,13 +16,19 @@ import {
   SOUND_STOP_ALL,
 } from "../components/soundboard/utils";
 import { isCloudAccountsEnabled } from "../config/features";
+import { isFirebaseAuthEnabled } from "../config/firebase";
 import {
   isControlLearnListening,
   MidiProvider,
 } from "../contexts/MidiContext";
 import { isBuiltinDucksPlugin } from "../data/builtinPlugins";
 import { STARTER_PRESETS } from "../data/starterPresets";
-import { continueOffline } from "../reducers/auth";
+import {
+  continueOffline,
+  setAuthUserToken,
+  setEmailVerified,
+} from "../reducers/auth";
+import FirebaseAuthService from "../services/FirebaseAuthService";
 import {
   createAndEnable,
   fetchGraphs,
@@ -1305,6 +1311,35 @@ const Root = () => {
     auth.isOffline,
     auth.isDemo,
     auth.token,
+    dispatch,
+  ]);
+
+  // Keep Firebase ID tokens fresh in Redux and REST services automatically.
+  useEffect(() => {
+    if (
+      isAuxiliaryWindow ||
+      !cloudAccountsEnabled ||
+      !isFirebaseAuthEnabled() ||
+      auth.isOffline ||
+      auth.isDemo
+    ) {
+      return;
+    }
+    const firebaseAuth = new FirebaseAuthService();
+    return firebaseAuth.subscribeToTokenChanges((session) => {
+      if (!session) {
+        return;
+      }
+      services.auth.setAccessToken(session.token);
+      services.graph.setAccessToken(session.token);
+      dispatch(setAuthUserToken(session.token));
+      dispatch(setEmailVerified(session.emailVerified));
+    });
+  }, [
+    isAuxiliaryWindow,
+    cloudAccountsEnabled,
+    auth.isOffline,
+    auth.isDemo,
     dispatch,
   ]);
 

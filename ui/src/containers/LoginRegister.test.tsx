@@ -139,4 +139,27 @@ describe("LoginRegister", () => {
     expect(store.getState().search.graphs.length).toBeGreaterThanOrEqual(6);
     expect(loginSpy).not.toHaveBeenCalled();
   });
+
+  it("shows MFA code verification form when mfaRequired is set", async () => {
+    renderLogin({
+      auth: {
+        email: "mfa@example.com",
+        token: "",
+        user: {},
+        isLoggedIn: false,
+        isOffline: false,
+        isDemo: false,
+        isUpdating: false,
+        error: null,
+        mfaRequired: true,
+        mfaHints: [{ uid: "hint-1", displayName: "Authenticator", factorId: "totp" }],
+      },
+    });
+
+    expect(screen.getByTestId("login-register-text")).toHaveTextContent(
+      "Two-Factor Verification"
+    );
+    expect(screen.getByTestId("mfa-code-textbox")).toBeInTheDocument();
+    expect(screen.getByTestId("mfa-cancel-button")).toBeInTheDocument();
+  });
 });
