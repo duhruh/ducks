@@ -1,6 +1,6 @@
 # Ducks Native Audio Engine (`//audio/native`)
 
-A 100% JUCE-free, C++20 real-time audio engine implementing the full Ducks gRPC audio service (`audio.proto.v1.audio.Audio`). Designed as a drop-in replacement for the legacy JUCE engine (`//audio/ducks`), it runs side-by-side in development (`bazel run //:dev`) and can be selected for packaging via `--//audio:engine=native`.
+A standalone C++20 real-time audio engine implementing the full Ducks gRPC audio service (`audio.proto.v1.audio.Audio`). It is the default backend in development (`bazel run //:dev`) and can be selected for packaging via `--//audio:engine=native`.
 
 ---
 
@@ -88,10 +88,10 @@ All built-in processors inherit from `BuiltinDspNode` (providing real-time input
 ### Bazel Build Flags
 Defined in [`audio/BUILD`](../BUILD):
 
-| Flag | Default | Values | Purpose |
-| --- | --- | --- | --- |
-| `--//audio:engine` | `juce` | `juce`, `native` | Selects which audio backend binary is packaged |
-| `--//audio:enable_asio` | `true` | `true`, `false` | Enables or disables Steinberg ASIO support in PortAudio |
+| Flag | Values | Purpose |
+| --- | --- | --- |
+| `--//audio:engine` | `native`, legacy backend | Selects which audio backend binary is packaged (`--//audio:engine=native` for this engine) |
+| `--//audio:enable_asio` | `true` (default), `false` | Enables or disables Steinberg ASIO support in PortAudio |
 
 ### Common Commands
 
@@ -102,11 +102,11 @@ bazel build //audio/native:main
 # Build without ASIO (WASAPI / DirectSound / MME only)
 bazel build --//audio:enable_asio=false //audio/native:main
 
-# Run the full dev stack (defaults to Native JUCE-Free engine; supports live switching in Settings)
+# Run the full dev stack (defaults to the Native Ducks Engine; supports live switching in Settings)
 $env:BAZEL_SH = "C:\Program Files\Git\bin\bash.exe"
 bazel run //:dev
 
-# Run all native engine unit tests + gRPC parity test against the legacy JUCE engine
+# Run all native engine unit tests + gRPC parity test
 bazel test --test_output=errors //audio/native/...
 ```
 
@@ -129,7 +129,7 @@ bazel test --test_output=errors //audio/native/...
 
 ## Third-Party Dependencies & Licensing
 
-`//audio/native` has **zero JUCE dependencies**. All external libraries are permissively licensed (with optional Steinberg ASIO SDK support):
+All external libraries used by `//audio/native` are permissively licensed (with optional Steinberg ASIO SDK support):
 
 | Dependency | License | Role |
 | --- | --- | --- |
