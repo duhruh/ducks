@@ -39,7 +39,9 @@ def _find_terraform_bin(rlocation_path: str) -> str:
 
 
 def _run(cmd: list[str], cwd: str) -> int:
-    result = subprocess.run(cmd, cwd=cwd, check=False)
+    env = os.environ.copy()
+    env.setdefault("TERRAFORM_PYTHON", sys.executable)
+    result = subprocess.run(cmd, cwd=cwd, env=env, check=False)
     return result.returncode
 
 

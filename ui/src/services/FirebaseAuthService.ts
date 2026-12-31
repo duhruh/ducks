@@ -248,6 +248,24 @@ class FirebaseAuthService {
     await firebaseSignOut(auth);
   };
 
+  refreshIdToken = async (
+    forceRefresh = false
+  ): Promise<FirebaseSessionResult | null> => {
+    const auth = this.injectedAuth ?? getFirebaseAuth();
+    if (!auth) {
+      return null;
+    }
+    if (typeof auth.authStateReady === "function") {
+      await auth.authStateReady();
+    }
+    const user = auth.currentUser;
+    if (!user) {
+      return null;
+    }
+    const token = await user.getIdToken(forceRefresh);
+    return toSessionResult(user, token);
+  };
+
   subscribeToTokenChanges = (
     callback: (session: FirebaseSessionResult | null) => void
   ): (() => void) => {
@@ -255,16 +273,45 @@ class FirebaseAuthService {
     if (!auth) {
       return () => {};
     }
-    return onIdTokenChanged(auth, (user) => {
+    let cancelled = false;
+    let initialReady = typeof auth.authStateReady !== "function";
+    if (typeof auth.authStateReady === "function") {
+      void auth.authStateReady().then(
+        () => {
+          initialReady = true;
+        },
+        () => {
+          initialReady = true;
+        }
+      );
+    }
+    const unsubscribe = onIdTokenChanged(auth, (user) => {
+      if (cancelled) {
+        return;
+      }
       if (!user) {
-        callback(null);
+        if (initialReady) {
+          callback(null);
+        }
         return;
       }
       void user.getIdToken().then(
-        (token) => callback(toSessionResult(user, token)),
-        () => callback(null)
+        (token) => {
+          if (!cancelled) {
+            callback(toSessionResult(user, token));
+          }
+        },
+        () => {
+          if (!cancelled && initialReady) {
+            callback(null);
+          }
+        }
       );
     });
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
   };
 }
 
