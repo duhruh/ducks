@@ -159,6 +159,60 @@ class EmailTemplatesTest(unittest.TestCase):
         self.assertNotIn(secret_token, stdout_buf.getvalue())
         self.assertNotIn(secret_token, stderr_buf.getvalue())
 
+    def test_custom_smtp_falls_back_gracefully_on_not_allowed(self) -> None:
+        templates_dir = _find_templates_dir()
+        secret_token = "re_super_secret_fallback_token"
+        urls: list[str] = []
+
+        def http_400_not_allowed(url: str) -> urllib.error.HTTPError:
+            body = json.dumps(
+                {
+                    "error": {
+                        "code": 400,
+                        "message": "EMAIL_TEMPLATE_UPDATE_NOT_ALLOWED",
+                        "status": "INVALID_ARGUMENT",
+                    }
+                }
+            ).encode("utf-8")
+            return urllib.error.HTTPError(url, 400, "Bad Request", {}, io.BytesIO(body))
+
+        def fake_request(url: str, token: str, project_id: str, method: str = "GET", payload=None):
+            urls.append(url)
+            if "notification.sendEmail.smtp" in url:
+                return {}
+            if "bodyFormat" in url:
+                raise http_400_not_allowed(url)
+            if "subject" in url:
+                raise http_400_not_allowed(url)
+            return {}
+
+        env = {
+            "GOOGLE_OAUTH_ACCESS_TOKEN": "tok",
+            "PROJECT_ID": "ducks-test",
+            "TEMPLATES_DIR": templates_dir,
+            "SENDER_DISPLAY_NAME": "Ducks",
+            "SMTP_HOST": "smtp.resend.com",
+            "SMTP_PORT": "465",
+            "SMTP_SECURITY_MODE": "SSL",
+            "SMTP_USERNAME": "resend",
+            "SMTP_PASSWORD": secret_token,
+            "SMTP_SENDER_EMAIL": "noreply@mail.ducks.duhruh.dev",
+        }
+        stdout_buf = io.StringIO()
+        stderr_buf = io.StringIO()
+        with mock.patch.dict(os.environ, env, clear=False), mock.patch.object(
+            mod, "_request_json", side_effect=fake_request
+        ), contextlib.redirect_stdout(stdout_buf), contextlib.redirect_stderr(stderr_buf):
+            rc = mod.main()
+
+        self.assertEqual(rc, 0)
+        # 1 SMTP patch + 4 templates * (full rejected + displayName+subject rejected + displayName ok)
+        self.assertEqual(len(urls), 13)
+        self.assertIn("Configured Identity Platform CUSTOM_SMTP", stdout_buf.getvalue())
+        self.assertIn("Applied partial template fields", stdout_buf.getvalue())
+        self.assertNotIn(secret_token, stdout_buf.getvalue())
+        self.assertNotIn(secret_token, stderr_buf.getvalue())
+
     def test_custom_smtp_applies_all_four_full_html_templates(self) -> None:
         templates_dir = _find_templates_dir()
         calls: list[tuple[str, str, dict | None]] = []
