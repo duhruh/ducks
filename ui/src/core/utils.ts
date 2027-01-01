@@ -44,5 +44,11 @@ export const toAudioUrl = (filePath: string): string => {
   if (/^(blob:|data:|https?:\/\/|audio:\/\/)/i.test(filePath)) {
     return filePath;
   }
+  if (filePath.startsWith("builtin://")) {
+    if (typeof window !== "undefined" && Boolean(window.ducksApi)) {
+      return `audio:///?path=${encodeURIComponent(filePath)}`;
+    }
+    return `./sounds/${encodeURIComponent(filePath.slice("builtin://".length))}`;
+  }
   return `audio:///?path=${encodeURIComponent(filePath)}`;
 };

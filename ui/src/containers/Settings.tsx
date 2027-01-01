@@ -1,11 +1,14 @@
 import CodeRoundedIcon from "@mui/icons-material/CodeRounded";
-import DnsIcon from "@mui/icons-material/Dns";
+import DeveloperModeRoundedIcon from "@mui/icons-material/DeveloperModeRounded";
+import FileDownloadRoundedIcon from "@mui/icons-material/FileDownloadRounded";
+import LoginIcon from "@mui/icons-material/Login";
 import LogoutIcon from "@mui/icons-material/Logout";
-import MemoryIcon from "@mui/icons-material/Memory";
 import OpenInNewRoundedIcon from "@mui/icons-material/OpenInNewRounded";
 import SpeakerIcon from "@mui/icons-material/Speaker";
 import SystemUpdateAltIcon from "@mui/icons-material/SystemUpdateAlt";
+import TuneRoundedIcon from "@mui/icons-material/TuneRounded";
 import {
+  Alert,
   Box,
   Button,
   Chip,
@@ -13,7 +16,6 @@ import {
   Paper,
   Tab,
   Tabs,
-  TextField,
   Typography,
 } from "@mui/material";
 import { alpha, styled } from "@mui/material/styles";
@@ -21,7 +23,8 @@ import { Fragment, type ReactNode, useCallback, useEffect, useRef, useState } fr
 import { shallowEqual, useSelector } from "react-redux";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import AudioSettings from "../components/AudioSettings";
-import DuckSettings from "../components/DuckSettings";
+import DeveloperSettings from "../components/DeveloperSettings";
+import GeneralSettings from "../components/GeneralSettings";
 import { isCloudAccountsEnabled } from "../config/features";
 import { logoutUser } from "../reducers/auth";
 import {
@@ -30,6 +33,9 @@ import {
 } from "../reducers/ducks";
 import {
   clearDucksLogs,
+  resetBackendEndpoints,
+  resolveAuthEndpoint,
+  resolveGraphEndpoint,
   setAudioEndpoint,
   setAuthEndpoint,
   setAutoStartEngine,
@@ -43,11 +49,20 @@ import {
 } from "../reducers/settings";
 import { services } from "../store";
 import {
+  selectAuth,
+  selectDashboard,
   selectDucks,
+  selectMidi,
   selectMixer,
+  selectPlugins,
+  selectSearch,
   selectSettings,
   useAppDispatch,
 } from "../store/hooks";
+import {
+  buildDiagnosticsBundle,
+  downloadDiagnosticsBundle,
+} from "../utils/diagnostics";
 import type {
   EngineDefaults,
   UpdateStatus,
@@ -109,46 +124,17 @@ const StudioTabs = styled(Tabs)({
   },
 });
 
-const fieldSx = {
-  "& .MuiOutlinedInput-root": {
-    bgcolor: "#102544",
-    color: "#f8fafc",
-    borderRadius: "8px",
-    fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
-    fontSize: "0.84rem",
-    "& fieldset": {
-      borderColor: "rgba(147, 197, 253, 0.2)",
-    },
-    "&:hover fieldset": {
-      borderColor: "rgba(96, 165, 250, 0.5)",
-    },
-    "&.Mui-focused fieldset": {
-      borderColor: "#2979ff",
-    },
-  },
-  "& .MuiInputLabel-root": {
-    color: "#b6cbe6",
-  },
-  "& .MuiInputLabel-root.MuiInputLabel-shrink": {
-    backgroundColor: "#1d3f73",
-    padding: "0 6px",
-    marginLeft: "-4px",
-    borderRadius: "4px",
-    lineHeight: 1.2,
-  },
-};
-
 const VALID_TABS = new Set([
-  "/settings/ducks",
   "/settings/audio",
-  "/settings/network",
+  "/settings/general",
   "/settings/updates",
 ]);
 
-const LOCAL_VALID_TABS = new Set([
-  "/settings/ducks",
+const DEV_VALID_TABS = new Set([
   "/settings/audio",
+  "/settings/general",
   "/settings/updates",
+  "/settings/developer",
 ]);
 
 const GITHUB_REPO_URL = "https://github.com/duhruh/ducks";
@@ -350,10 +336,16 @@ const Settings = ({
   onOpenUpdateDialog,
   onOpenSetupWizard,
 }: SettingsProps = {}) => {
+  const auth = useSelector(selectAuth, shallowEqual);
+  const dashboard = useSelector(selectDashboard, shallowEqual);
   const settings = useSelector(selectSettings, shallowEqual);
   const ducks = useSelector(selectDucks, shallowEqual);
+  const midi = useSelector(selectMidi, shallowEqual);
   const mixer = useSelector(selectMixer, shallowEqual);
+  const plugins = useSelector(selectPlugins, shallowEqual);
+  const search = useSelector(selectSearch, shallowEqual);
   const dispatch = useAppDispatch();
+  const [diagnosticsNotice, setDiagnosticsNotice] = useState<string | null>(null);
   const location = useLocation();
   const navigate = useNavigate();
   const [engineDefaults] = useState<EngineDefaults | null>(
@@ -378,7 +370,7 @@ const Settings = ({
   const developerMode = Boolean(settings.ducks.developerMode);
   const appVersion = (updateStatus?.currentVersion || "0.1.0").replace(/^v/i, "");
 
-  const validTabs = cloudAccountsEnabled ? VALID_TABS : LOCAL_VALID_TABS;
+  const validTabs = developerMode ? DEV_VALID_TABS : VALID_TABS;
   const tabValue = validTabs.has(location.pathname)
     ? location.pathname
     : "/settings/audio";
@@ -463,8 +455,10 @@ const Settings = ({
     navigate(newValue);
   };
 
-  const onLogout = () => {
-    dispatch(logoutUser());
+  const onAuthAction = () => {
+    if (!auth.isOffline) {
+      dispatch(logoutUser());
+    }
     navigate("/login");
   };
 
@@ -603,35 +597,52 @@ const Settings = ({
             value="/settings/audio"
           />
           <Tab
+            icon={<TuneRoundedIcon sx={{ fontSize: 18 }} />}
+            iconPosition="start"
+            label="General"
+            data-testid="general-settings"
+            value="/settings/general"
+          />
+          <Tab
             icon={<SystemUpdateAltIcon sx={{ fontSize: 18 }} />}
             iconPosition="start"
             label="Updates & About"
             data-testid="updates-settings"
             value="/settings/updates"
           />
-          <Tab
-            icon={<MemoryIcon sx={{ fontSize: 18 }} />}
-            iconPosition="start"
-            label="Advanced & Logs"
-            data-testid="ducks-settings"
-            value="/settings/ducks"
-          />
-          {cloudAccountsEnabled && (
+          {developerMode && (
             <Tab
-              icon={<DnsIcon sx={{ fontSize: 18 }} />}
+              icon={<DeveloperModeRoundedIcon sx={{ fontSize: 18, color: "#ffd43b" }} />}
               iconPosition="start"
-              label="Backend & Network"
-              data-testid="network-settings"
-              value="/settings/network"
+              label={
+                <Box sx={{ display: "inline-flex", alignItems: "center", gap: 0.75 }}>
+                  <span>Developer</span>
+                  <Chip
+                    size="small"
+                    label="DEV"
+                    sx={{
+                      height: 16,
+                      fontSize: "0.58rem",
+                      fontWeight: 800,
+                      bgcolor: alpha("#ffd43b", 0.14),
+                      color: "#ffd43b",
+                      border: "1px solid rgba(255, 212, 59, 0.35)",
+                      "& .MuiChip-label": { px: 0.6 },
+                    }}
+                  />
+                </Box>
+              }
+              data-testid="developer-settings"
+              value="/settings/developer"
             />
           )}
         </StudioTabs>
 
         {cloudAccountsEnabled && (
           <Button
-            onClick={onLogout}
+            onClick={onAuthAction}
             data-testid="logout-settings"
-            startIcon={<LogoutIcon />}
+            startIcon={auth.isOffline ? <LoginIcon /> : <LogoutIcon />}
             fullWidth
             sx={{
               justifyContent: "flex-start",
@@ -641,16 +652,16 @@ const Settings = ({
               borderRadius: "8px",
               textTransform: "none",
               fontWeight: 600,
-              color: "#fb7185",
-              bgcolor: alpha("#f43f5e", 0.08),
-              border: `1px solid ${alpha("#f43f5e", 0.2)}`,
+              color: auth.isOffline ? "#93c5fd" : "#fb7185",
+              bgcolor: alpha(auth.isOffline ? "#2979ff" : "#f43f5e", 0.08),
+              border: `1px solid ${alpha(auth.isOffline ? "#60a5fa" : "#f43f5e", 0.22)}`,
               "&:hover": {
-                bgcolor: alpha("#f43f5e", 0.16),
-                borderColor: alpha("#f43f5e", 0.4),
+                bgcolor: alpha(auth.isOffline ? "#2979ff" : "#f43f5e", 0.16),
+                borderColor: alpha(auth.isOffline ? "#60a5fa" : "#f43f5e", 0.4),
               },
             }}
           >
-            Logout
+            {auth.isOffline ? "Sign In" : "Logout"}
           </Button>
         )}
       </NavPanel>
@@ -696,9 +707,9 @@ const Settings = ({
             }
           />
           <Route
-            path="ducks"
+            path="general"
             element={
-              <DuckSettings
+              <GeneralSettings
                 settings={settings}
                 ducks={ducks}
                 onClearDucksLogs={() => dispatch(clearDucksLogs())}
@@ -706,14 +717,6 @@ const Settings = ({
                 onStop={services.processRunner.stop}
                 onRestart={services.processRunner.restart}
                 updateProcessConfig={services.processRunner.setExecConfig}
-                initializeClient={(endpoint) => {
-                  void services.audio.initialize(endpoint);
-                }}
-                onSetExe={(exe) => dispatch(setExePath(exe))}
-                onSetConfigPath={(cfg) => dispatch(setConfigPath(cfg))}
-                onSelectEngineVariant={(variant) =>
-                  dispatch(setEngineVariant(variant))
-                }
                 onSetAutoStartEngine={(enabled) => dispatch(setAutoStartEngine(enabled))}
                 onSetLaunchAtStartup={(enabled) => {
                   dispatch(setLaunchAtStartup(enabled));
@@ -729,77 +732,61 @@ const Settings = ({
                     startMinimized: enabled,
                   });
                 }}
-                onSetAudioEndpoint={(ep) => dispatch(setAudioEndpoint(ep))}
-                onSetAuthEndpoint={(ep) => {
-                  dispatch(setAuthEndpoint(ep));
-                  services.auth.setEndpoint(ep);
-                }}
-                onSetGraphEndpoint={(ep) => {
-                  dispatch(setGraphEndpoint(ep));
-                  services.graph.setEndpoint(ep);
-                }}
               />
             }
           />
-          {cloudAccountsEnabled && (
-            <Route
-              path="network"
-              element={
-                <Box sx={{ display: "flex", flexDirection: "column", gap: 2.25 }}>
-                  <Paper
-                    elevation={0}
-                    sx={{
-                      p: 2.5,
-                      borderRadius: "12px",
-                      bgcolor: "#1d3f73",
-                      border: "1px solid rgba(147, 197, 253, 0.18)",
-                      backgroundImage: "none",
-                    }}
-                  >
-                    <Typography variant="subtitle1" sx={{ fontWeight: 800, color: "#f1f5f9", mb: 0.5 }}>
-                      Backend & Network
-                    </Typography>
-                    <Typography variant="caption" sx={{ color: "#94a3b8", display: "block", mb: 2.5 }}>
-                      Configure REST API base URLs for authentication and cloud graph storage.
-                    </Typography>
-
-                    <Box sx={{ display: "flex", flexDirection: "column", gap: 2.25 }}>
-                      <TextField
-                        id="auth-server-address"
-                        label="Auth Service URL"
-                        placeholder="http://127.0.0.1:8081"
-                        variant="outlined"
-                        size="small"
-                        fullWidth
-                        InputLabelProps={{ shrink: true }}
-                        onChange={(e) => {
-                          dispatch(setAuthEndpoint(e.target.value));
-                          services.auth.setEndpoint(e.target.value);
-                        }}
-                        value={settings.ducks.endpoints.auth}
-                        sx={fieldSx}
-                      />
-                      <TextField
-                        id="graph-server-address"
-                        label="Graph Service URL"
-                        placeholder="http://127.0.0.1:8081"
-                        variant="outlined"
-                        size="small"
-                        fullWidth
-                        InputLabelProps={{ shrink: true }}
-                        onChange={(e) => {
-                          dispatch(setGraphEndpoint(e.target.value));
-                          services.graph.setEndpoint(e.target.value);
-                        }}
-                        value={settings.ducks.endpoints.graph}
-                        sx={fieldSx}
-                      />
-                    </Box>
-                  </Paper>
-                </Box>
-              }
-            />
-          )}
+          <Route
+            path="developer"
+            element={
+              developerMode ? (
+                <DeveloperSettings
+                  settings={settings}
+                  ducks={ducks}
+                  cloudAccountsEnabled={cloudAccountsEnabled}
+                  onTurnOffDeveloperMode={() => {
+                    dispatch(setDeveloperMode(false));
+                    navigate("/settings/general", { replace: true });
+                  }}
+                  onRestart={services.processRunner.restart}
+                  updateProcessConfig={services.processRunner.setExecConfig}
+                  initializeClient={(endpoint) => {
+                    void services.audio.initialize(endpoint);
+                  }}
+                  onSetExe={(exe) => dispatch(setExePath(exe))}
+                  onSetConfigPath={(cfg) => dispatch(setConfigPath(cfg))}
+                  onSelectEngineVariant={(variant) =>
+                    dispatch(setEngineVariant(variant))
+                  }
+                  onSetAudioEndpoint={(ep) => dispatch(setAudioEndpoint(ep))}
+                  onSetAuthEndpoint={(ep) => {
+                    dispatch(setAuthEndpoint(ep));
+                    services.auth.setEndpoint(resolveAuthEndpoint(ep));
+                  }}
+                  onSetGraphEndpoint={(ep) => {
+                    dispatch(setGraphEndpoint(ep));
+                    services.graph.setEndpoint(resolveGraphEndpoint(ep));
+                  }}
+                  onResetBackendEndpoints={() => {
+                    dispatch(resetBackendEndpoints());
+                    services.auth.setEndpoint(resolveAuthEndpoint(""));
+                    services.graph.setEndpoint(resolveGraphEndpoint(""));
+                  }}
+                />
+              ) : (
+                <Navigate replace to="/settings/general" />
+              )
+            }
+          />
+          <Route path="ducks" element={<Navigate replace to="/settings/general" />} />
+          <Route
+            path="network"
+            element={
+              <Navigate
+                replace
+                to={developerMode ? "/settings/developer" : "/settings/general"}
+              />
+            }
+          />
           <Route
             path="updates"
             element={
@@ -843,53 +830,6 @@ const Settings = ({
                       </Typography>
                     </Box>
                     <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-                      {developerMode && (
-                        <Box
-                          sx={{
-                            display: "inline-flex",
-                            alignItems: "center",
-                            gap: 0.75,
-                          }}
-                        >
-                          <Chip
-                            label="Developer Mode"
-                            data-testid="developer-mode-badge"
-                            size="small"
-                            sx={{
-                              height: 24,
-                              bgcolor: alpha("#ffd43b", 0.14),
-                              color: "#ffd43b",
-                              border: "1px solid rgba(255, 212, 59, 0.42)",
-                              fontWeight: 700,
-                              fontSize: "0.7rem",
-                            }}
-                          />
-                          <Button
-                            size="small"
-                            variant="outlined"
-                            data-testid="developer-mode-turn-off"
-                            onClick={() => dispatch(setDeveloperMode(false))}
-                            sx={{
-                              height: 24,
-                              minWidth: 0,
-                              px: 1,
-                              textTransform: "none",
-                              fontSize: "0.7rem",
-                              fontWeight: 700,
-                              borderRadius: "6px",
-                              borderColor: "rgba(148, 163, 184, 0.35)",
-                              color: "#cbd5e1",
-                              "&:hover": {
-                                borderColor: "#f8fafc",
-                                color: "#f8fafc",
-                                bgcolor: "rgba(148, 163, 184, 0.12)",
-                              },
-                            }}
-                          >
-                            Turn Off
-                          </Button>
-                        </Box>
-                      )}
                       <Chip
                         label={`v${appVersion}`}
                         className="font-mono"
@@ -989,27 +929,6 @@ const Settings = ({
                         }}
                       >
                         Restart &amp; Install v{updateStatus.targetVersion}
-                      </Button>
-                    )}
-                    {developerMode && (
-                      <Button
-                        variant="outlined"
-                        data-testid="preview-splash-button"
-                        onClick={() => {
-                          void window.ducksApi?.updater?.previewSplash?.();
-                        }}
-                        sx={{
-                          textTransform: "none",
-                          borderRadius: "8px",
-                          borderColor: "rgba(255, 212, 59, 0.35)",
-                          color: "#ffd43b",
-                          "&:hover": {
-                            borderColor: "#ffd43b",
-                            bgcolor: alpha("#ffd43b", 0.08),
-                          },
-                        }}
-                      >
-                        Preview Update Splash
                       </Button>
                     )}
                   </Box>
@@ -1225,6 +1144,78 @@ const Settings = ({
                       ASIO is a registered trademark of Steinberg Media Technologies GmbH.
                     </Typography>
                   </Box>
+                </Paper>
+
+                <Paper
+                  elevation={0}
+                  data-testid="diagnostics-card"
+                  sx={{
+                    p: 2.5,
+                    borderRadius: "12px",
+                    bgcolor: "#1d3f73",
+                    border: "1px solid rgba(147, 197, 253, 0.18)",
+                    backgroundImage: "none",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 1.5,
+                  }}
+                >
+                  <Box
+                    sx={{
+                      display: "flex",
+                      flexWrap: "wrap",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 1.5,
+                    }}
+                  >
+                    <Box>
+                      <Typography variant="subtitle1" sx={{ fontWeight: 800, color: "#f8fafc", mb: 0.3 }}>
+                        Troubleshooting &amp; Diagnostics
+                      </Typography>
+                      <Typography variant="caption" sx={{ color: "#b6cbe6" }}>
+                        Export a sanitized JSON snapshot of device status, mixer counts, MIDI bindings, plugins, and recent engine logs (no tokens, emails, or local paths).
+                      </Typography>
+                    </Box>
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      startIcon={<FileDownloadRoundedIcon />}
+                      data-testid="export-diagnostics-button"
+                      onClick={() => {
+                        const bundle = buildDiagnosticsBundle({
+                          appVersion,
+                          isEngineRunning: ducks.isRunning,
+                          audioDevices: ducks.audioDevices,
+                          currentAudioDevice: ducks.currentAudioDevice,
+                          mixerEnabled: mixer.enabled,
+                          strips: mixer.strips,
+                          buses: mixer.buses,
+                          midiMappingCount: Object.keys(midi.mappings ?? {}).length,
+                          hotkeyCount: Object.keys(midi.hotkeys ?? {}).length,
+                          pluginNames: plugins.plugins.map((p) => p.name),
+                          cloudAccountsEnabled,
+                          isCloudSignedIn:
+                            auth.isLoggedIn && !auth.isOffline && !auth.isDemo,
+                          cloudChainCount: dashboard.cloudGraphs.length,
+                          favoriteCount: search.favoriteUuids.length,
+                          logs: settings.ducks.logs,
+                        });
+                        const fileName = downloadDiagnosticsBundle(bundle);
+                        setDiagnosticsNotice(`Exported ${fileName}.`);
+                      }}
+                    >
+                      Export Diagnostics (.json)
+                    </Button>
+                  </Box>
+                  {diagnosticsNotice && (
+                    <Alert
+                      severity="success"
+                      onClose={() => setDiagnosticsNotice(null)}
+                    >
+                      {diagnosticsNotice}
+                    </Alert>
+                  )}
                 </Paper>
               </Box>
             }

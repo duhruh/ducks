@@ -731,9 +731,10 @@ func Test_graphServer_FavoriteGraph(t *testing.T) {
 			},
 			want: &ps.FavoriteGraphResponse{
 				Graph: &ps.OwnedGraph{
-					Uuid:  graph.UUID.String(),
-					Name:  graph.Name,
-					Owner: graph.Owner.String(),
+					Uuid:          graph.UUID.String(),
+					Name:          graph.Name,
+					Owner:         graph.Owner.String(),
+					FavoriteCount: 1,
 				},
 			},
 		},
@@ -961,5 +962,109 @@ func Test_graphServer_ListFavoriteGraphs(t *testing.T) {
 				t.Errorf("graphServer.ListFavoriteGraphs() = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+type fakeGraphUserRepo struct {
+	users map[uuid.UUID]*models.User
+}
+
+func (f *fakeGraphUserRepo) Save(_ *models.User) error                 { return nil }
+func (f *fakeGraphUserRepo) FindByEmail(_ string, _ bool) (*models.User, error) {
+	return nil, errors.New("not found")
+}
+func (f *fakeGraphUserRepo) Delete(_ *models.User) error { return nil }
+func (f *fakeGraphUserRepo) Find(id uuid.UUID) (*models.User, error) {
+	u, ok := f.users[id]
+	if !ok {
+		return nil, errors.New("not found")
+	}
+	return u, nil
+}
+
+func Test_graphServer_EnrichesOwnerProfile(t *testing.T) {
+	ownerID := uuid.New()
+	graphID := uuid.New()
+	g := &models.Graph{
+		UUID:      graphID,
+		Name:      "Studio Vocal",
+		Owner:     ownerID,
+		Published: true,
+	}
+	srv := NewServerWithUsers(
+		&FakeGraphRepo{graphsById: map[uuid.UUID]*models.Graph{graphID: g}},
+		&FakeFavoriteRepo{favoritesByUuids: map[uuid.UUID][]models.Favorite{}},
+		&fakeGraphUserRepo{
+			users: map[uuid.UUID]*models.User{
+				ownerID: {
+					UUID:     ownerID,
+					Username: "duhruh",
+					PhotoURL: "https://duhruh.me/ducks/assets/avatars/neon-duck.svg",
+				},
+			},
+		},
+	)
+
+	ctx := auth.WithUserUUID(context.Background(), ownerID)
+	readResp, err := srv.ReadGraph(ctx, &ps.ReadGraphRequest{Graph: &ps.OwnedGraph{Uuid: graphID.String()}})
+	if err != nil {
+		t.Fatalf("ReadGraph() error = %v", err)
+	}
+	if readResp.GetGraph().GetOwnerUsername() != "duhruh" {
+		t.Errorf("OwnerUsername = %q, want duhruh", readResp.GetGraph().GetOwnerUsername())
+	}
+	if readResp.GetGraph().GetOwnerPhotoUrl() != "https://duhruh.me/ducks/assets/avatars/neon-duck.svg" {
+		t.Errorf("OwnerPhotoUrl = %q, want neon-duck URL", readResp.GetGraph().GetOwnerPhotoUrl())
+	}
+
+	listResp, err := srv.ListGraphs(ctx, &ps.ListGraphsRequest{})
+	if err != nil {
+		t.Fatalf("ListGraphs() error = %v", err)
+	}
+	if len(listResp.GetGraphs()) != 1 {
+		t.Fatalf("len(ListGraphs) = %d, want 1", len(listResp.GetGraphs()))
+	}
+	if listResp.GetGraphs()[0].GetOwnerUsername() != "duhruh" {
+		t.Errorf("ListGraphs OwnerUsername = %q, want duhruh", listResp.GetGraphs()[0].GetOwnerUsername())
+	}
+}
+
+func Test_graphServer_FavoriteCountAndMetadata(t *testing.T) {
+	ownerID := uuid.New()
+	graphID := uuid.New()
+	g := &models.Graph{
+		UUID:          graphID,
+		Name:          "Podcast Chain",
+		Owner:         ownerID,
+		Published:     true,
+		Description:   "Clean voice",
+		Tags:          "vocal,podcast",
+		FavoriteCount: 0,
+	}
+	favRepo := &FakeFavoriteRepo{favoritesByUuids: map[uuid.UUID][]models.Favorite{}}
+	srv := NewServer(&FakeGraphRepo{graphsById: map[uuid.UUID]*models.Graph{graphID: g}}, favRepo)
+	ctx := auth.WithUserUUID(context.Background(), ownerID)
+
+	favResp, err := srv.FavoriteGraph(ctx, &ps.FavoriteGraphRequest{Graph: &ps.OwnedGraph{Uuid: graphID.String()}})
+	if err != nil {
+		t.Fatalf("FavoriteGraph() error = %v", err)
+	}
+	if favResp.GetGraph().GetFavoriteCount() != 1 || favResp.GetGraph().GetDescription() != "Clean voice" || len(favResp.GetGraph().GetTags()) != 2 {
+		t.Fatalf("unexpected favorite response: %+v", favResp.GetGraph())
+	}
+
+	favRepo.favoritesByUuids[ownerID] = []models.Favorite{{UserUUID: ownerID, GraphUUID: graphID}}
+	if _, err := srv.FavoriteGraph(ctx, &ps.FavoriteGraphRequest{Graph: &ps.OwnedGraph{Uuid: graphID.String()}}); err != nil {
+		t.Fatalf("duplicate FavoriteGraph() error = %v", err)
+	}
+	if g.FavoriteCount != 1 {
+		t.Errorf("FavoriteCount after duplicate favorite = %d, want 1", g.FavoriteCount)
+	}
+
+	if _, err := srv.UnFavoriteGraph(ctx, &ps.UnFavoriteGraphRequest{Graph: &ps.OwnedGraph{Uuid: graphID.String()}}); err != nil {
+		t.Fatalf("UnFavoriteGraph() error = %v", err)
+	}
+	if g.FavoriteCount != 0 {
+		t.Errorf("FavoriteCount after unfavorite = %d, want 0", g.FavoriteCount)
 	}
 }

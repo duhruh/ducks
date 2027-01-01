@@ -1,6 +1,6 @@
 module(
     name = "ducks",
-    version = "0.9.2",
+    version = "0.10.5",
 )
 
 # Core Bazel & C++ dependencies
@@ -28,6 +28,19 @@ bazel_dep(name = "aspect_rules_js", version = "2.9.2")
 bazel_dep(name = "aspect_rules_ts", version = "3.8.5")
 bazel_dep(name = "rules_nodejs", version = "6.7.7")
 
+# Container / OCI image packaging
+bazel_dep(name = "rules_oci", version = "2.3.5")
+bazel_dep(name = "rules_pkg", version = "1.1.0")
+
+oci = use_extension("@rules_oci//oci:extensions.bzl", "oci")
+oci.pull(
+    name = "distroless_static",
+    digest = "sha256:52dcfbabb7457ea47c82f6e13af8c8a4a1d9f7b0145142b3ecab20f2b888411d",
+    image = "gcr.io/distroless/static-debian12",
+    platforms = ["linux/amd64"],
+)
+use_repo(oci, "distroless_static", "distroless_static_linux_amd64")
+
 # Non-BCR external archives (JUCE 8 legacy, ASIO 2.3.5, PortAudio, VST3 SDK, PocketFFT, dr_libs, stb, toml11, rnnoise, N-API, WDK/SDK, Win11 eval VM)
 ducks_deps = use_extension("//bazel:extensions.bzl", "ducks_deps")
 use_repo(
@@ -42,6 +55,8 @@ use_repo(
     "portaudio",
     "rnnoise",
     "stb",
+    "terraform_linux_amd64",
+    "terraform_windows_amd64",
     "toml11",
     "vst3_base",
     "vst3_pluginterfaces",
@@ -71,8 +86,10 @@ use_repo(
     "com_github_jackc_pgx_v5",
     "com_github_rs_cors",
     "com_github_sirupsen_logrus",
+    "com_google_cloud_go_firestore",
     "io_gorm_driver_postgres",
     "io_gorm_gorm",
+    "org_golang_google_api",
     "org_golang_google_genproto_googleapis_api",
     "org_golang_google_grpc",
     "org_golang_google_protobuf",

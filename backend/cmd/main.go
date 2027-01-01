@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"flag"
 	"net"
@@ -11,11 +12,12 @@ import (
 	"github.com/duhruh/ducks/backend/pkg/auth"
 	"github.com/duhruh/ducks/backend/pkg/config"
 	"github.com/duhruh/ducks/backend/pkg/db"
+	"github.com/duhruh/ducks/backend/pkg/email"
 	"github.com/duhruh/ducks/backend/pkg/graph"
+	"github.com/duhruh/ducks/backend/pkg/prefs"
 	"github.com/duhruh/ducks/backend/pkg/server"
 
 	log "github.com/sirupsen/logrus"
-	"gorm.io/gorm"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
@@ -50,14 +52,36 @@ func main() {
 		return
 	}
 
-	var connection *gorm.DB
+	var (
+		userRepository     auth.UserRepository
+		graphRepository    graph.GraphRepository
+		favoriteRepository graph.FavoriteRepository
+		prefsStore         prefs.Store
+	)
+
 	switch appConfig.Database.Engine {
+	case "firestore":
+		defaultLogger.Infof("Opening firestore database: project=%s database=%s", appConfig.Database.ProjectID, appConfig.Database.DatabaseID)
+		fsClient, fsErr := db.OpenFirestore(context.Background(), appConfig.Database.ProjectID, appConfig.Database.DatabaseID)
+		if fsErr != nil {
+			defaultLogger.Panicf("couldn't open firestore connection: %v", fsErr)
+		}
+		defer fsClient.Close()
+
+		userRepository = auth.NewFirestoreUserRepository(fsClient)
+		graphRepository = graph.NewFirestoreGraphRepository(fsClient)
+		favoriteRepository = graph.NewFirestoreFavoriteRepository(fsClient)
+		prefsStore = prefs.NewFirestoreStore(fsClient)
 	case "sqlite":
 		defaultLogger.Infof("Opening sqlite database: %s", appConfig.Database.DSN())
-		connection, err = db.OpenSQLite(appConfig.Database.DSN())
+		connection, err := db.OpenSQLite(appConfig.Database.DSN())
 		if err != nil {
 			defaultLogger.Panicf("couldn't open sqlite connection: %v", err)
 		}
+		userRepository = auth.NewGORMUserRepository(connection)
+		graphRepository = graph.NewGORMGraphRepository(connection)
+		favoriteRepository = graph.NewGORMFavoriteRepository(connection)
+		prefsStore = prefs.NewMemoryStore()
 	default:
 		driverName := appConfig.Database.Engine
 		if driverName == "postgres" {
@@ -69,19 +93,31 @@ func main() {
 			defaultLogger.Panicf("couldn't open sql connection: %v", openErr)
 		}
 
-		connection, err = db.Connection(appConfig.Database.Engine, conn)
-		if err != nil {
-			defaultLogger.Panicf("couldn't create gorm connection: %v", err)
+		connection, connErr := db.Connection(appConfig.Database.Engine, conn)
+		if connErr != nil {
+			defaultLogger.Panicf("couldn't create gorm connection: %v", connErr)
 		}
+		userRepository = auth.NewGORMUserRepository(connection)
+		graphRepository = graph.NewGORMGraphRepository(connection)
+		favoriteRepository = graph.NewGORMFavoriteRepository(connection)
+		prefsStore = prefs.NewMemoryStore()
 	}
 
-	userRepository := auth.NewGORMUserRepository(connection)
-	jwtManager := auth.NewJWTManager(appConfig.JWT.Secret, appConfig.JWT.Expiry.Duration)
+	var (
+		tokenVerifier auth.TokenVerifier
+		jwtManager    auth.JWTManager
+		firebaseMode  bool
+	)
+	if appConfig.Auth.Provider == "firebase" {
+		defaultLogger.Infof("Using Firebase Authentication token verifier: project=%s", appConfig.Auth.FirebaseProjectID)
+		tokenVerifier = auth.NewFirebaseTokenVerifier(appConfig.Auth.FirebaseProjectID)
+		firebaseMode = true
+	} else {
+		jwtManager = auth.NewJWTManager(appConfig.JWT.Secret, appConfig.JWT.Expiry.Duration)
+		tokenVerifier = jwtManager
+	}
 
-	authServer := auth.NewServer(userRepository, jwtManager)
-
-	graphRepository := graph.NewGORMGraphRepository(connection)
-	favoriteRepository := graph.NewGORMFavoriteRepository(connection)
+	authServer := auth.NewServerWithOptions(userRepository, jwtManager, firebaseMode)
 
 	if *seed {
 		if err := seedDevData(defaultLogger, userRepository, graphRepository); err != nil {
@@ -89,7 +125,7 @@ func main() {
 		}
 	}
 
-	graphServer := graph.NewServer(graphRepository, favoriteRepository)
+	graphServer := graph.NewServerWithUsers(graphRepository, favoriteRepository, userRepository)
 
 	var wg sync.WaitGroup
 
@@ -103,9 +139,21 @@ func main() {
 		defaultLogger.Panicf("couldn't create http tcp listener: %v", err)
 	}
 
+	var emailService *email.Service
+	if firebaseMode && appConfig.Email.ResendAPIKey != "" {
+		oobGen, oobErr := email.NewIdentityToolkitLinkGenerator(context.Background(), appConfig.Auth.FirebaseProjectID)
+		if oobErr != nil {
+			defaultLogger.WithError(oobErr).Error("Failed to initialize Firebase OOB link generator; branded auth emails disabled")
+		} else {
+			sender := email.NewResendSender(appConfig.Email.ResendAPIKey)
+			emailService = email.NewService(oobGen, sender, appConfig.Email.From)
+			defaultLogger.Infof("Enabled Ducks-branded auth emails via Resend: from=%s", appConfig.Email.From)
+		}
+	}
+
 	servers := []server.WaitGroupServerGenerator{
-		server.GenerateGRPCWaitGroup(appConfig, defaultLogger.WithFields(log.Fields{"transport": "GRPC"}), grpcListener, authServer, graphServer, jwtManager),
-		server.GenerateHTTPWaitGroup(appConfig, defaultLogger.WithFields(log.Fields{"transport": "HTTP"}), httpListener, appConfig.Gateway.BackendAddress),
+		server.GenerateGRPCWaitGroup(appConfig, defaultLogger.WithFields(log.Fields{"transport": "GRPC"}), grpcListener, authServer, graphServer, tokenVerifier),
+		server.GenerateHTTPWaitGroup(appConfig, defaultLogger.WithFields(log.Fields{"transport": "HTTP"}), httpListener, appConfig.Gateway.BackendAddress, tokenVerifier, emailService, prefsStore, graphRepository, userRepository),
 	}
 
 	for _, serverWg := range servers {

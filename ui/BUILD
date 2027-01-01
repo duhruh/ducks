@@ -22,11 +22,14 @@ UI_DEPS = [
     ":node_modules/@mui/material",
     ":node_modules/@reduxjs/toolkit",
     ":node_modules/@types/node",
+    ":node_modules/@types/qrcode",
     ":node_modules/@types/react",
     ":node_modules/@types/react-dom",
     ":node_modules/@vitejs/plugin-react",
     ":node_modules/@xyflow/react",
+    ":node_modules/firebase",
     ":node_modules/jwt-decode",
+    ":node_modules/qrcode",
     ":node_modules/react",
     ":node_modules/react-dom",
     ":node_modules/react-redux",
@@ -40,6 +43,7 @@ UI_DEPS = [
 
 TEST_DEPS = UI_DEPS + [
     "//ui/src:test_srcs",
+    "//ui/electron:audio",
     "//ui/electron:logger",
     "//ui/electron:plugin_store",
     "//ui/electron:spawner",

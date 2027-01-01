@@ -1,0 +1,1361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ducks Account — Manage Profile &amp; Cloud Chains</title>
+  <meta name="description" content="Sign in to manage your Ducks display name, profile avatar, published chains, and account security from any browser.">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-void: #05080f;
+      --bg-shell: #0a101d;
+      --bg-deck: #0f172a;
+      --bg-panel: #152038;
+      --bg-panel-hi: #1b2947;
+      --border: rgba(148, 163, 184, 0.16);
+      --border-hi: rgba(148, 163, 184, 0.3);
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --text-dim: #64748b;
+      --gold: #ffd43b;
+      --gold-hi: #ffea70;
+      --cobalt: #2979ff;
+      --cobalt-hi: #60a5fa;
+      --green: #22c55e;
+      --red: #f43f5e;
+      --font-display: "Space Grotesk", sans-serif;
+      --font-body: "Plus Jakarta Sans", sans-serif;
+      --font-mono: "JetBrains Mono", monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      min-height: 100%;
+      background:
+        radial-gradient(900px 420px at 15% -5%, rgba(41, 121, 255, 0.18), transparent 65%),
+        radial-gradient(700px 360px at 90% 10%, rgba(255, 212, 59, 0.1), transparent 60%),
+        var(--bg-void);
+      color: var(--text);
+      font-family: var(--font-body);
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: inherit; text-decoration: none; }
+    button, input, textarea { font-family: inherit; }
+
+    .container {
+      width: 100%;
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    .nav {
+      margin: 18px auto 0;
+      width: calc(100% - 32px);
+      max-width: 960px;
+      height: 60px;
+      padding: 0 18px 0 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      border-radius: 999px;
+      background: rgba(10, 16, 29, 0.82);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(16px);
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 1.05rem;
+    }
+    .brand img { width: 28px; height: 28px; border-radius: 8px; }
+    .brand-tag {
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      font-weight: 700;
+      color: var(--gold);
+      background: rgba(255, 212, 59, 0.12);
+      border: 1px solid rgba(255, 212, 59, 0.3);
+      letter-spacing: 0.06em;
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      font-size: 0.88rem;
+      color: var(--text-muted);
+    }
+    .nav-links a:hover, .nav-links a.active { color: var(--text); }
+
+    main.container { padding: 32px 24px 64px; display: flex; flex-direction: column; gap: 22px; }
+
+    .card {
+      background: linear-gradient(165deg, rgba(21, 32, 56, 0.96), rgba(10, 16, 29, 0.96));
+      border: 1px solid var(--border-hi);
+      border-radius: 18px;
+      padding: 26px 28px;
+      box-shadow: 0 20px 52px rgba(0, 0, 0, 0.4);
+    }
+    .card-danger {
+      border-color: rgba(244, 63, 94, 0.38);
+      background: linear-gradient(165deg, rgba(45, 16, 28, 0.55), rgba(10, 16, 29, 0.96));
+    }
+
+    .auth-shell { max-width: 460px; margin: 20px auto 0; }
+    h1 {
+      font-family: var(--font-display);
+      font-size: 1.7rem;
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+    }
+    h2 {
+      font-family: var(--font-display);
+      font-size: 1.18rem;
+      margin-bottom: 4px;
+    }
+    .subtitle { color: var(--text-muted); font-size: 0.9rem; }
+
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      padding: 4px;
+      border-radius: 12px;
+      background: rgba(5, 8, 15, 0.7);
+      border: 1px solid var(--border);
+      margin: 18px 0;
+    }
+    .tab-btn {
+      height: 36px;
+      border-radius: 8px;
+      border: 0;
+      background: transparent;
+      color: var(--text-muted);
+      font-weight: 600;
+      font-size: 0.84rem;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: var(--cobalt);
+      color: #ffffff;
+    }
+
+    .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+    .field label {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: #cbd5e1;
+    }
+    .input, .textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border-hi);
+      background: rgba(5, 8, 15, 0.78);
+      color: #f8fafc;
+      font-size: 0.9rem;
+      outline: none;
+      transition: border-color 0.15s ease;
+    }
+    .input:focus, .textarea:focus { border-color: var(--cobalt-hi); }
+    .textarea { resize: vertical; min-height: 78px; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      height: 40px;
+      padding: 0 16px;
+      border-radius: 10px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: transform 0.1s ease, opacity 0.15s ease, background-color 0.15s ease;
+    }
+    .btn:disabled { opacity: 0.65; cursor: not-allowed; transform: none; }
+    .btn:hover:not(:disabled) { transform: translateY(-1px); }
+    .btn-spinner {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.3);
+      border-top-color: currentColor;
+      animation: btnSpin 0.7s linear infinite;
+      flex-shrink: 0;
+      display: inline-block;
+    }
+    @keyframes btnSpin { to { transform: rotate(360deg); } }
+    .btn-sm { height: 34px; padding: 0 12px; font-size: 0.8rem; border-radius: 8px; }
+    .btn-block { width: 100%; }
+    .btn-primary { background: var(--cobalt); color: #ffffff; }
+    .btn-primary:hover:not(:disabled) { background: #3b82f6; }
+    .btn-secondary {
+      background: rgba(148, 163, 184, 0.08);
+      color: #e2e8f0;
+      border-color: var(--border-hi);
+    }
+    .btn-secondary:hover:not(:disabled) {
+      background: rgba(148, 163, 184, 0.16);
+      border-color: var(--cobalt-hi);
+    }
+    .btn-gold {
+      background: rgba(255, 212, 59, 0.12);
+      color: var(--gold-hi);
+      border-color: rgba(255, 212, 59, 0.35);
+    }
+    .btn-danger {
+      background: rgba(244, 63, 94, 0.14);
+      color: #fda4af;
+      border-color: rgba(244, 63, 94, 0.4);
+    }
+    .btn-danger-solid { background: var(--red); color: #ffffff; }
+
+    .alert {
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 0.86rem;
+      margin-bottom: 14px;
+      border: 1px solid var(--border);
+    }
+    .alert-success {
+      background: rgba(34, 197, 94, 0.12);
+      border-color: rgba(34, 197, 94, 0.35);
+      color: #86efac;
+    }
+    .alert-error {
+      background: rgba(244, 63, 94, 0.12);
+      border-color: rgba(244, 63, 94, 0.38);
+      color: #fda4af;
+    }
+
+    .hero {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+    }
+    .hero-left { display: flex; align-items: center; gap: 18px; min-width: 0; }
+    .avatar-img, .avatar-initials {
+      width: 68px;
+      height: 68px;
+      border-radius: 18px;
+      object-fit: cover;
+      flex-shrink: 0;
+      border: 2px solid rgba(96, 165, 250, 0.45);
+    }
+    .avatar-initials {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(135deg, var(--cobalt), #1d4ed8);
+      color: #ffffff;
+      font-family: var(--font-display);
+      font-size: 1.5rem;
+      font-weight: 700;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      border: 1px solid var(--border);
+      background: rgba(148, 163, 184, 0.1);
+      color: #cbd5e1;
+    }
+    .pill-green { background: rgba(34, 197, 94, 0.14); border-color: rgba(34, 197, 94, 0.38); color: #86efac; }
+    .pill-gold { background: rgba(255, 212, 59, 0.12); border-color: rgba(255, 212, 59, 0.32); color: var(--gold-hi); }
+
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .input-row { display: flex; gap: 10px; align-items: center; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .preset-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 14px 0; }
+    .preset-btn {
+      padding: 10px 8px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: rgba(5, 8, 15, 0.65);
+      color: #cbd5e1;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.74rem;
+      font-weight: 600;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+    .preset-btn img { width: 42px; height: 42px; border-radius: 10px; object-fit: cover; }
+    .preset-btn.selected, .preset-btn:hover {
+      border-color: var(--cobalt-hi);
+      background: rgba(41, 121, 255, 0.14);
+    }
+
+    .chain-list { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
+    .chain-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 16px;
+      border-radius: 12px;
+      background: rgba(5, 8, 15, 0.6);
+      border: 1px solid var(--border);
+    }
+    .chain-title { font-weight: 700; color: #f8fafc; }
+    .chain-meta { font-size: 0.8rem; color: var(--text-muted); margin-top: 2px; }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 14, 0.78);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 100;
+    }
+    .modal {
+      width: 100%;
+      max-width: 460px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-hi);
+      border-radius: 18px;
+      padding: 24px;
+      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.6);
+    }
+
+    .divider { height: 1px; background: var(--border); margin: 18px 0; }
+    .hidden { display: none !important; }
+
+    @media (max-width: 680px) {
+      main.container { padding: 20px 16px 48px; gap: 18px; }
+      .nav {
+        width: calc(100% - 24px);
+        margin: 12px auto 0;
+        height: auto;
+        padding: 12px 16px;
+        border-radius: 18px;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+      }
+      .nav-links {
+        width: 100%;
+        padding-top: 10px;
+        border-top: 1px solid var(--border);
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 6px 10px;
+        font-size: 0.84rem;
+      }
+      .nav-links a { padding: 4px 2px; }
+      .grid-3 { grid-template-columns: 1fr; }
+      .preset-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .card { padding: 20px 16px; border-radius: 16px; }
+      .auth-shell { margin-top: 4px; }
+      .input, .textarea { font-size: 16px; }
+      .input-row { flex-direction: column; align-items: stretch; }
+      .input-row .btn { width: 100%; height: 40px; }
+      .tabs { gap: 4px; }
+      .tab-btn { height: auto; min-height: 38px; padding: 6px 4px; font-size: 0.78rem; }
+      .hero { flex-direction: column; align-items: stretch; gap: 16px; }
+      .hero-left { gap: 14px; }
+      .avatar-img, .avatar-initials { width: 56px; height: 56px; border-radius: 14px; font-size: 1.3rem; }
+      #hero-email { overflow-wrap: anywhere; }
+      .hero > .row { flex-direction: column; align-items: stretch; }
+      .hero > .row .btn { width: 100%; }
+      .chain-row { flex-direction: column; align-items: stretch; gap: 12px; }
+      .chain-row > .row .btn { flex: 1 1 auto; }
+      .card-danger { flex-direction: column; align-items: stretch; gap: 14px; }
+      #open-delete-account-btn { width: 100%; }
+      .modal { max-height: 90dvh; overflow-y: auto; padding: 20px; }
+    }
+
+    footer {
+      text-align: center;
+      color: var(--text-dim);
+      font-size: 0.82rem;
+      padding: 8px 20px 40px;
+      line-height: 1.55;
+      max-width: 720px;
+      margin: 0 auto;
+    }
+  </style>
+</head>
+<body>
+  <header class="nav">
+    <a class="brand" href="./">
+      <img src="assets/favicon.svg" alt="Ducks logo">
+      <span>Ducks</span>
+      <span class="brand-tag">ACCOUNT</span>
+    </a>
+    <nav class="nav-links">
+      <a href="./">Overview</a>
+      <a href="docs.html">Docs</a>
+      <a href="account.html" class="active">Account</a>
+      <a href="https://github.com/duhruh/ducks/releases/latest">Releases</a>
+    </nav>
+  </header>
+
+  <main class="container">
+    <!-- Loading -->
+    <section id="boot-loading" class="card" style="text-align:center;padding:44px;">
+      <p class="subtitle">Checking your Ducks session...</p>
+    </section>
+
+    <!-- Signed Out -->
+    <section id="auth-view" class="card auth-shell hidden">
+      <h1>Ducks Account</h1>
+      <p class="subtitle" style="margin-top:4px;">Manage your profile, avatar, and published chains from any browser.</p>
+
+      <div class="tabs" role="tablist">
+        <button type="button" class="tab-btn active" data-mode="signin">Sign In</button>
+        <button type="button" class="tab-btn" data-mode="signup">Create Account</button>
+        <button type="button" class="tab-btn" data-mode="reset">Reset Password</button>
+      </div>
+
+      <div id="auth-alert" class="alert hidden"></div>
+
+      <form id="auth-form">
+        <div id="field-username" class="field hidden">
+          <label for="auth-username">Display Name</label>
+          <input id="auth-username" class="input" type="text" placeholder="e.g. DJ Quack" maxlength="40">
+        </div>
+        <div class="field">
+          <label for="auth-email">Email</label>
+          <input id="auth-email" class="input" type="email" required placeholder="you@example.com">
+        </div>
+        <div id="field-password" class="field">
+          <label for="auth-password">Password</label>
+          <input id="auth-password" class="input" type="password" placeholder="At least 8 characters">
+        </div>
+        <button id="auth-submit-btn" class="btn btn-primary btn-block" type="submit">Sign In</button>
+      </form>
+
+      <!-- TOTP MFA Challenge -->
+      <form id="mfa-form" class="hidden" style="margin-top:16px;">
+        <p class="subtitle" style="margin-bottom:10px;">Enter the 6-digit code from your authenticator app.</p>
+        <div class="field">
+          <label for="mfa-code">Verification Code</label>
+          <input id="mfa-code" class="input" type="text" inputmode="numeric" maxlength="6" placeholder="123456" required>
+        </div>
+        <div class="row">
+          <button class="btn btn-primary" type="submit">Verify Code</button>
+          <button id="mfa-cancel-btn" class="btn btn-secondary" type="button">Cancel</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Signed In -->
+    <div id="account-view" class="hidden" style="display:flex;flex-direction:column;gap:22px;">
+      <!-- Profile Hero -->
+      <section class="card hero">
+        <div class="hero-left">
+          <div id="hero-avatar-slot"></div>
+          <div style="min-width:0;">
+            <div class="row" style="gap:8px;margin-bottom:2px;">
+              <h1 id="hero-name" style="font-size:1.45rem;">Ducks User</h1>
+              <span id="verified-pill" class="pill">Unverified</span>
+            </div>
+            <p id="hero-email" class="subtitle"></p>
+          </div>
+        </div>
+        <div class="row">
+          <button id="resend-verify-btn" class="btn btn-gold btn-sm hidden" type="button">Resend Verification Email</button>
+          <a id="view-public-profile-btn" class="btn btn-secondary btn-sm" href="#">View Public Profile</a>
+          <button id="copy-profile-btn" class="btn btn-secondary btn-sm" type="button">Copy Profile Link</button>
+          <button id="signout-btn" class="btn btn-danger btn-sm" type="button">Sign Out</button>
+        </div>
+        <div id="hero-alert" class="alert hidden" style="width:100%;margin-bottom:0;"></div>
+      </section>
+
+      <!-- Profile & Avatar Editor -->
+      <section class="card">
+        <h2>Profile &amp; Avatar</h2>
+        <p class="subtitle">Changes sync immediately to your Ducks desktop app and public creator profile.</p>
+        <div id="profile-alert" class="alert hidden" style="margin-top:14px;"></div>
+
+        <div class="field" style="margin-top:16px;max-width:460px;">
+          <label for="profile-username-input">Display Name (2–40 characters)</label>
+          <div class="input-row">
+            <input id="profile-username-input" class="input" type="text" maxlength="40">
+            <button id="save-username-btn" class="btn btn-primary btn-sm" type="button" style="white-space:nowrap;">Save Name</button>
+          </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <h3 style="font-size:0.95rem;margin-bottom:4px;">Profile Picture</h3>
+        <p class="subtitle" style="font-size:0.82rem;">Choose a Ducks Studio preset, use Gravatar, or paste a custom https:// image URL.</p>
+
+        <div id="avatar-preset-grid" class="preset-grid"></div>
+
+        <div class="row" style="margin-bottom:12px;">
+          <button id="use-gravatar-btn" class="btn btn-secondary btn-sm" type="button">Use Gravatar</button>
+          <button id="reset-avatar-btn" class="btn btn-secondary btn-sm" type="button">Reset to Initials</button>
+        </div>
+
+        <div class="field" style="max-width:560px;margin-bottom:0;">
+          <label for="custom-avatar-input">Custom HTTPS Avatar URL</label>
+          <div class="input-row">
+            <input id="custom-avatar-input" class="input" type="url" placeholder="https://example.com/avatar.png" maxlength="2048">
+            <button id="save-custom-avatar-btn" class="btn btn-secondary btn-sm" type="button" style="white-space:nowrap;">Apply URL</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- My Cloud Chains -->
+      <section class="card">
+        <div class="row" style="justify-content:space-between;">
+          <div>
+            <h2>My Cloud Chains</h2>
+            <p class="subtitle">Publish, edit descriptions &amp; tags, copy share links, or remove cloud chains.</p>
+          </div>
+          <button id="refresh-chains-btn" class="btn btn-secondary btn-sm" type="button">Refresh</button>
+        </div>
+        <div id="chains-alert" class="alert hidden" style="margin-top:14px;"></div>
+        <div id="chains-empty" class="subtitle hidden" style="margin-top:16px;">No cloud chains found yet. Save a chain in the Ducks desktop app and sync to see it here.</div>
+        <div id="my-chains-list" class="chain-list"></div>
+      </section>
+
+      <!-- Security -->
+      <section class="card">
+        <h2>Password &amp; Security</h2>
+        <p class="subtitle">Re-authenticate with your current password to update it here, or send a reset link.</p>
+        <div id="security-alert" class="alert hidden" style="margin-top:14px;"></div>
+
+        <form id="password-form" style="margin-top:16px;">
+          <div class="grid-3">
+            <div class="field">
+              <label for="current-password">Current Password</label>
+              <input id="current-password" class="input" type="password" required>
+            </div>
+            <div class="field">
+              <label for="new-password">New Password</label>
+              <input id="new-password" class="input" type="password" minlength="8" required>
+            </div>
+            <div class="field">
+              <label for="confirm-password">Confirm New Password</label>
+              <input id="confirm-password" class="input" type="password" minlength="8" required>
+            </div>
+          </div>
+          <div class="row" style="justify-content:space-between;">
+            <button id="send-reset-btn" class="btn btn-secondary btn-sm" type="button">Send Password Reset Email</button>
+            <button id="update-password-btn" class="btn btn-primary btn-sm" type="submit">Update Password</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- Danger Zone -->
+      <section class="card card-danger row" style="justify-content:space-between;">
+        <div>
+          <h2 style="color:#fda4af;">Danger Zone</h2>
+          <p class="subtitle">Permanently delete your Ducks cloud account and backend profile. Local chains on your PC remain untouched.</p>
+        </div>
+        <button id="open-delete-account-btn" class="btn btn-danger" type="button">Delete Account</button>
+      </section>
+    </div>
+  </main>
+
+  <!-- Edit Listing Modal -->
+  <div id="edit-listing-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="edit-listing-title">
+    <div class="modal">
+      <h2 id="edit-listing-title">Edit Chain Listing</h2>
+      <p class="subtitle" style="margin-bottom:14px;">Update how this chain appears in Discover and public share links.</p>
+      <div id="edit-listing-alert" class="alert hidden"></div>
+      <form id="edit-listing-form">
+        <div class="field">
+          <label for="listing-name">Chain Name</label>
+          <input id="listing-name" class="input" type="text" required maxlength="80">
+        </div>
+        <div class="field">
+          <label for="listing-desc">Description (max 300 chars)</label>
+          <textarea id="listing-desc" class="textarea" maxlength="300"></textarea>
+        </div>
+        <div class="field">
+          <label for="listing-tags">Tags (comma-separated, up to 5)</label>
+          <input id="listing-tags" class="input" type="text" placeholder="vocal, podcast, broadcast">
+        </div>
+        <div class="row" style="margin-bottom:16px;">
+          <input id="listing-published" type="checkbox">
+          <label for="listing-published" style="font-size:0.88rem;color:#e2e8f0;">Visible in Discover &amp; public share links</label>
+        </div>
+        <div class="row" style="justify-content:flex-end;">
+          <button id="cancel-listing-btn" class="btn btn-secondary btn-sm" type="button">Cancel</button>
+          <button id="save-listing-btn" class="btn btn-primary btn-sm" type="submit">Save Listing</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Delete Account Modal -->
+  <div id="delete-account-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="delete-account-title">
+    <div class="modal" style="border-color:rgba(244,63,94,0.48);">
+      <h2 id="delete-account-title" style="color:#fda4af;">Delete Ducks Account</h2>
+      <p class="subtitle" style="margin-bottom:14px;">Type <strong>DELETE</strong> and enter your current password to permanently delete your cloud account.</p>
+      <div id="delete-account-alert" class="alert hidden"></div>
+      <form id="delete-account-form">
+        <div class="field">
+          <label for="delete-confirm-text">Type DELETE to confirm</label>
+          <input id="delete-confirm-text" class="input" type="text" placeholder="DELETE" required>
+        </div>
+        <div class="field">
+          <label for="delete-password">Current Password</label>
+          <input id="delete-password" class="input" type="password" required>
+        </div>
+        <div class="row" style="justify-content:flex-end;">
+          <button id="cancel-delete-account-btn" class="btn btn-secondary btn-sm" type="button">Cancel</button>
+          <button id="confirm-delete-account-btn" class="btn btn-danger-solid btn-sm" type="submit">Permanently Delete</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <footer>
+    Ducks — Hardware-inspired Windows studio mixer, AI denoise, and VST3 patchbay.
+  </footer>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import {
+      EmailAuthProvider,
+      TotpMultiFactorGenerator,
+      createUserWithEmailAndPassword,
+      deleteUser,
+      getAuth,
+      getMultiFactorResolver,
+      onAuthStateChanged,
+      reauthenticateWithCredential,
+      sendPasswordResetEmail,
+      signInWithEmailAndPassword,
+      signOut,
+      updatePassword,
+      updateProfile,
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+
+    const API_BASE = "https://api.ducks.duhruh.dev";
+    const FIREBASE_CONFIG = {
+      apiKey: "AIzaSyCYYmPeBS48a0yoDkIkOk7SvVzSBupuZrM",
+      authDomain: "ducks-duhruh.firebaseapp.com",
+      projectId: "ducks-duhruh",
+    };
+
+    const AVATAR_PRESETS = [
+      { id: "classic-duck", label: "Classic Duck", url: "https://duhruh.me/ducks/assets/ducks-icon.png" },
+      { id: "gold-duck", label: "Gold Duck", url: "https://duhruh.me/ducks/assets/avatars/gold-duck.svg" },
+      { id: "neon-duck", label: "Cyber Duck", url: "https://duhruh.me/ducks/assets/avatars/neon-duck.svg" },
+      { id: "studio-mic", label: "Studio Mic", url: "https://duhruh.me/ducks/assets/avatars/studio-mic.svg" },
+      { id: "mixer-faders", label: "Mixer Console", url: "https://duhruh.me/ducks/assets/avatars/mixer-faders.svg" },
+      { id: "headphones", label: "Monitor Cans", url: "https://duhruh.me/ducks/assets/avatars/headphones.svg" },
+      { id: "waveform", label: "Waveform", url: "https://duhruh.me/ducks/assets/avatars/waveform.svg" },
+      { id: "vinyl", label: "Vinyl Deck", url: "https://duhruh.me/ducks/assets/avatars/vinyl.svg" },
+    ];
+
+    const app = initializeApp(FIREBASE_CONFIG);
+    const auth = getAuth(app);
+
+    let authMode = "signin";
+    let pendingMfaResolver = null;
+    let currentUser = null;
+    let backendUserUuid = "";
+    let myChains = [];
+    let editingChain = null;
+
+    const $ = (id) => document.getElementById(id);
+
+    function showAlert(el, kind, message) {
+      el.className = "alert " + (kind === "success" ? "alert-success" : "alert-error");
+      el.textContent = message;
+      el.classList.remove("hidden");
+    }
+
+    function hideAlert(el) {
+      el.classList.add("hidden");
+      el.textContent = "";
+    }
+
+    async function runWithButtonBusy(btn, busyLabel, fn) {
+      if (!btn || btn.disabled) return;
+      const originalText = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = "";
+      const spinner = document.createElement("span");
+      spinner.className = "btn-spinner";
+      spinner.setAttribute("aria-hidden", "true");
+      btn.appendChild(spinner);
+      btn.appendChild(document.createTextNode(busyLabel));
+      try {
+        return await fn();
+      } finally {
+        btn.disabled = false;
+        btn.textContent = originalText;
+      }
+    }
+
+    function getInitials(name, email) {
+      const source = String(name || email || "DU").trim();
+      const parts = source.split(/\s+/).filter(Boolean);
+      if (parts.length >= 2) {
+        return (parts[0][0] + parts[1][0]).toUpperCase();
+      }
+      return source.slice(0, 2).toUpperCase();
+    }
+
+    function validateHttpsUrl(raw) {
+      const trimmed = String(raw || "").trim();
+      if (!trimmed) return { valid: true, url: "" };
+      if (trimmed.length > 2048) return { valid: false, error: "URL must be 2048 characters or fewer." };
+      try {
+        const parsed = new URL(trimmed);
+        if (parsed.protocol !== "https:" || !parsed.hostname) {
+          return { valid: false, error: "Avatar URL must start with https://." };
+        }
+        return { valid: true, url: trimmed };
+      } catch {
+        return { valid: false, error: "Avatar URL must be a valid https:// link." };
+      }
+    }
+
+    async function buildGravatarUrl(email) {
+      const normalized = String(email || "").trim().toLowerCase();
+      const bytes = new TextEncoder().encode(normalized);
+      const digest = await crypto.subtle.digest("SHA-256", bytes);
+      const hex = Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("");
+      return `https://www.gravatar.com/avatar/${hex}?s=160&d=404`;
+    }
+
+    async function apiRequest(path, options = {}, requireAuth = true) {
+      const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
+      if (requireAuth && auth.currentUser) {
+        const token = await auth.currentUser.getIdToken();
+        headers.Authorization = `Bearer ${token}`;
+      }
+      const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+      if (!res.ok) {
+        const text = await res.text();
+        let message = text;
+        try {
+          const parsed = JSON.parse(text);
+          if (parsed && typeof parsed === "object") {
+            message = parsed.message || parsed.error || text;
+          }
+        } catch {
+          // Keep raw text when response is not JSON.
+        }
+        throw new Error(message || `Request failed (${res.status})`);
+      }
+      return res.json();
+    }
+
+    async function syncBackendProfile(user, explicitClearPhoto = false) {
+      const payload = {
+        user: {
+          email: user.email || "",
+          username: user.displayName || (user.email ? user.email.split("@")[0] : "Ducks User"),
+          photoUrl: user.photoURL || "",
+        },
+      };
+      if (backendUserUuid && explicitClearPhoto) {
+        payload.user.uuid = backendUserUuid;
+        const updated = await apiRequest(`/v1/user/${encodeURIComponent(backendUserUuid)}`, {
+          method: "PUT",
+          body: JSON.stringify(payload),
+        });
+        return updated.user || null;
+      }
+      const synced = await apiRequest("/v1/user", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+      if (synced?.user?.uuid) {
+        backendUserUuid = synced.user.uuid;
+      }
+      if (explicitClearPhoto && backendUserUuid) {
+        payload.user.uuid = backendUserUuid;
+        payload.user.photoUrl = "";
+        const updated = await apiRequest(`/v1/user/${encodeURIComponent(backendUserUuid)}`, {
+          method: "PUT",
+          body: JSON.stringify(payload),
+        });
+        return updated.user || synced.user;
+      }
+      return synced.user || null;
+    }
+
+    function renderAvatarSlot(slot, photoURL, name, email) {
+      slot.textContent = "";
+      const check = validateHttpsUrl(photoURL);
+      if (check.valid && check.url) {
+        const img = document.createElement("img");
+        img.className = "avatar-img";
+        img.src = check.url;
+        img.alt = "Profile avatar";
+        img.referrerPolicy = "no-referrer";
+        slot.appendChild(img);
+      } else {
+        const badge = document.createElement("div");
+        badge.className = "avatar-initials";
+        badge.textContent = getInitials(name, email);
+        slot.appendChild(badge);
+      }
+    }
+
+    function renderPresetGrid(currentUrl) {
+      const grid = $("avatar-preset-grid");
+      grid.textContent = "";
+      AVATAR_PRESETS.forEach((preset) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "preset-btn" + (currentUrl === preset.url ? " selected" : "");
+        const img = document.createElement("img");
+        img.src = preset.url;
+        img.alt = preset.label;
+        const label = document.createElement("span");
+        label.textContent = preset.label;
+        btn.appendChild(img);
+        btn.appendChild(label);
+        btn.addEventListener("click", () => void applyAvatar(preset.url));
+        grid.appendChild(btn);
+      });
+    }
+
+    function updateHeroUI(user) {
+      const displayName = user.displayName || (user.email ? user.email.split("@")[0] : "Ducks User");
+      $("hero-name").textContent = displayName;
+      $("hero-email").textContent = user.email || "";
+      $("profile-username-input").value = displayName;
+      $("custom-avatar-input").value = user.photoURL || "";
+      renderAvatarSlot($("hero-avatar-slot"), user.photoURL, displayName, user.email);
+      renderPresetGrid(user.photoURL || "");
+
+      const verifiedPill = $("verified-pill");
+      const resendBtn = $("resend-verify-btn");
+      if (user.emailVerified) {
+        verifiedPill.className = "pill pill-green";
+        verifiedPill.textContent = "Verified";
+        resendBtn.classList.add("hidden");
+      } else {
+        verifiedPill.className = "pill pill-gold";
+        verifiedPill.textContent = "Unverified";
+        resendBtn.classList.remove("hidden");
+      }
+
+      const profileHref = backendUserUuid
+        ? `creator.html?id=${encodeURIComponent(backendUserUuid)}`
+        : `creator.html?u=${encodeURIComponent(displayName)}`;
+      $("view-public-profile-btn").setAttribute("href", profileHref);
+    }
+
+    async function applyAvatar(nextUrl, triggerBtn = null) {
+      if (!auth.currentUser) return;
+      const alertEl = $("profile-alert");
+      hideAlert(alertEl);
+      const checked = validateHttpsUrl(nextUrl);
+      if (!checked.valid) {
+        showAlert(alertEl, "error", checked.error);
+        return;
+      }
+      const presetBtns = Array.from(document.querySelectorAll("#avatar-preset-grid .preset-btn"));
+      presetBtns.forEach((b) => { b.disabled = true; });
+      const task = async () => {
+        try {
+          await updateProfile(auth.currentUser, { photoURL: checked.url });
+          await auth.currentUser.getIdToken(true);
+          await syncBackendProfile(auth.currentUser, checked.url === "");
+          updateHeroUI(auth.currentUser);
+          showAlert(alertEl, "success", checked.url ? "Profile picture updated." : "Profile picture reset to initials.");
+        } catch (err) {
+          showAlert(alertEl, "error", err.message || "Could not update profile picture.");
+        }
+      };
+      try {
+        if (triggerBtn) {
+          await runWithButtonBusy(triggerBtn, triggerBtn.dataset.busyLabel || "Saving...", task);
+        } else {
+          await task();
+        }
+      } finally {
+        presetBtns.forEach((b) => { b.disabled = false; });
+      }
+    }
+
+    async function loadMyChains() {
+      const listEl = $("my-chains-list");
+      const emptyEl = $("chains-empty");
+      const alertEl = $("chains-alert");
+      hideAlert(alertEl);
+      if (!backendUserUuid) {
+        listEl.textContent = "";
+        emptyEl.classList.remove("hidden");
+        return;
+      }
+      try {
+        const res = await apiRequest(`/v1/graphs?ownerFilter.uuid=${encodeURIComponent(backendUserUuid)}`, { method: "GET" });
+        myChains = Array.isArray(res.graphs) ? res.graphs : [];
+        renderMyChains();
+      } catch (err) {
+        showAlert(alertEl, "error", err.message || "Could not load your cloud chains.");
+      }
+    }
+
+    function renderMyChains() {
+      const listEl = $("my-chains-list");
+      const emptyEl = $("chains-empty");
+      listEl.textContent = "";
+      if (myChains.length === 0) {
+        emptyEl.classList.remove("hidden");
+        return;
+      }
+      emptyEl.classList.add("hidden");
+
+      myChains.forEach((item) => {
+        const row = document.createElement("div");
+        row.className = "chain-row";
+
+        const info = document.createElement("div");
+        info.style.minWidth = "0";
+        const titleRow = document.createElement("div");
+        titleRow.className = "row";
+        titleRow.style.gap = "8px";
+        const title = document.createElement("span");
+        title.className = "chain-title";
+        title.textContent = item.name || item.graph?.id || "Untitled Chain";
+        const badge = document.createElement("span");
+        badge.className = "pill " + (item.published ? "pill-green" : "");
+        badge.textContent = item.published ? "Published" : "Private";
+        titleRow.appendChild(title);
+        titleRow.appendChild(badge);
+        if ((item.favoriteCount || 0) > 0) {
+          const fav = document.createElement("span");
+          fav.className = "pill pill-gold";
+          fav.textContent = `★ ${item.favoriteCount}`;
+          titleRow.appendChild(fav);
+        }
+        info.appendChild(titleRow);
+
+        const meta = document.createElement("div");
+        meta.className = "chain-meta";
+        const nodeCount = item.graph?.nodes?.length || 0;
+        meta.textContent = `${nodeCount} nodes` + (item.description ? ` · ${item.description}` : "");
+        info.appendChild(meta);
+        row.appendChild(info);
+
+        if (item.uuid) {
+          const actions = document.createElement("div");
+          actions.className = "row";
+
+          if (item.published) {
+            const viewBtn = document.createElement("a");
+            viewBtn.className = "btn btn-secondary btn-sm";
+            viewBtn.href = `chain.html?id=${encodeURIComponent(item.uuid)}`;
+            viewBtn.textContent = "View";
+            actions.appendChild(viewBtn);
+
+            const copyBtn = document.createElement("button");
+            copyBtn.type = "button";
+            copyBtn.className = "btn btn-secondary btn-sm";
+            copyBtn.textContent = "Copy Link";
+            copyBtn.addEventListener("click", () => {
+              const url = `https://duhruh.me/ducks/chain.html?id=${encodeURIComponent(item.uuid)}`;
+              navigator.clipboard?.writeText(url).then(() => {
+                copyBtn.textContent = "Copied!";
+                window.setTimeout(() => { copyBtn.textContent = "Copy Link"; }, 1800);
+              });
+            });
+            actions.appendChild(copyBtn);
+          }
+
+          const editBtn = document.createElement("button");
+          editBtn.type = "button";
+          editBtn.className = "btn btn-secondary btn-sm";
+          editBtn.textContent = "Edit Listing";
+          editBtn.addEventListener("click", () => openEditListing(item));
+          actions.appendChild(editBtn);
+
+          const toggleBtn = document.createElement("button");
+          toggleBtn.type = "button";
+          toggleBtn.className = "btn btn-sm " + (item.published ? "btn-secondary" : "btn-gold");
+          toggleBtn.textContent = item.published ? "Make Private" : "Publish";
+          toggleBtn.addEventListener("click", () => void runWithButtonBusy(toggleBtn, "Updating...", () => saveChainUpdate(item, { published: !item.published })));
+          actions.appendChild(toggleBtn);
+
+          const delBtn = document.createElement("button");
+          delBtn.type = "button";
+          delBtn.className = "btn btn-danger btn-sm";
+          delBtn.textContent = "Delete";
+          delBtn.addEventListener("click", () => void runWithButtonBusy(delBtn, "Deleting...", () => handleDeleteChain(item)));
+          actions.appendChild(delBtn);
+
+          row.appendChild(actions);
+        }
+
+        listEl.appendChild(row);
+      });
+    }
+
+    async function saveChainUpdate(item, patch) {
+      const alertEl = $("chains-alert");
+      hideAlert(alertEl);
+      try {
+        const body = {
+          graph: {
+            uuid: item.uuid,
+            name: patch.name !== undefined ? patch.name : item.name,
+            description: patch.description !== undefined ? patch.description : (item.description || ""),
+            tags: patch.tags !== undefined ? patch.tags : (item.tags || []),
+            published: patch.published !== undefined ? patch.published : Boolean(item.published),
+            graph: item.graph || { id: item.name || "chain", nodes: [], connections: [] },
+          },
+        };
+        await apiRequest(`/v1/graph/${encodeURIComponent(item.uuid)}`, {
+          method: "PUT",
+          body: JSON.stringify(body),
+        });
+        await loadMyChains();
+        showAlert(alertEl, "success", "Chain updated.");
+      } catch (err) {
+        showAlert(alertEl, "error", err.message || "Could not update chain.");
+      }
+    }
+
+    async function handleDeleteChain(item) {
+      if (!window.confirm(`Delete "${item.name || item.uuid}" from your cloud account?`)) return;
+      const alertEl = $("chains-alert");
+      hideAlert(alertEl);
+      try {
+        await apiRequest(`/v1/graph/${encodeURIComponent(item.uuid)}`, { method: "DELETE" });
+        await loadMyChains();
+        showAlert(alertEl, "success", "Chain deleted.");
+      } catch (err) {
+        showAlert(alertEl, "error", err.message || "Could not delete chain.");
+      }
+    }
+
+    function openEditListing(item) {
+      editingChain = item;
+      hideAlert($("edit-listing-alert"));
+      $("listing-name").value = item.name || item.graph?.id || "";
+      $("listing-desc").value = item.description || "";
+      $("listing-tags").value = Array.isArray(item.tags) ? item.tags.join(", ") : "";
+      $("listing-published").checked = Boolean(item.published);
+      $("edit-listing-modal").classList.remove("hidden");
+    }
+
+    function setAuthMode(mode) {
+      authMode = mode;
+      pendingMfaResolver = null;
+      $("mfa-form").classList.add("hidden");
+      $("auth-form").classList.remove("hidden");
+      hideAlert($("auth-alert"));
+
+      document.querySelectorAll(".tab-btn").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.mode === mode);
+      });
+      $("field-username").classList.toggle("hidden", mode !== "signup");
+      $("field-password").classList.toggle("hidden", mode === "reset");
+      $("auth-password").required = mode !== "reset";
+      $("auth-submit-btn").textContent =
+        mode === "signin" ? "Sign In" : mode === "signup" ? "Create Account" : "Send Reset Link";
+    }
+
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => setAuthMode(btn.dataset.mode));
+    });
+
+    $("auth-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const alertEl = $("auth-alert");
+      hideAlert(alertEl);
+      const email = $("auth-email").value.trim();
+      const password = $("auth-password").value;
+      const username = $("auth-username").value.trim();
+      const submitBtn = $("auth-submit-btn");
+      const busyLabel =
+        authMode === "signin" ? "Signing in..." : authMode === "signup" ? "Creating account..." : "Sending link...";
+
+      await runWithButtonBusy(submitBtn, busyLabel, async () => {
+        try {
+          if (authMode === "signin") {
+            await signInWithEmailAndPassword(auth, email, password);
+          } else if (authMode === "signup") {
+            const cred = await createUserWithEmailAndPassword(auth, email, password);
+            if (username) {
+              await updateProfile(cred.user, { displayName: username });
+            }
+            await cred.user.getIdToken(true);
+            try {
+              await syncBackendProfile(cred.user);
+              await apiRequest("/v1/auth/send-verification-email", { method: "POST", body: "{}" });
+            } catch {
+              // Account created; verification email can be resent from profile.
+            }
+          } else {
+            try {
+              await apiRequest("/v1/auth/send-password-reset", {
+                method: "POST",
+                body: JSON.stringify({ email }),
+              }, false);
+            } catch {
+              await sendPasswordResetEmail(auth, email);
+            }
+            showAlert(alertEl, "success", `If an account exists for ${email}, a reset link has been sent.`);
+          }
+        } catch (err) {
+          if (err?.code === "auth/multi-factor-auth-required") {
+            pendingMfaResolver = getMultiFactorResolver(auth, err);
+            $("auth-form").classList.add("hidden");
+            $("mfa-form").classList.remove("hidden");
+            $("mfa-code").value = "";
+            $("mfa-code").focus();
+          } else {
+            showAlert(alertEl, "error", err.message || "Authentication failed.");
+          }
+        }
+      });
+    });
+
+    $("mfa-cancel-btn").addEventListener("click", () => {
+      pendingMfaResolver = null;
+      $("mfa-form").classList.add("hidden");
+      $("auth-form").classList.remove("hidden");
+    });
+
+    $("mfa-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!pendingMfaResolver) return;
+      const alertEl = $("auth-alert");
+      hideAlert(alertEl);
+      const submitBtn = $("mfa-form").querySelector('button[type="submit"]');
+      await runWithButtonBusy(submitBtn, "Verifying...", async () => {
+        try {
+          const hint = pendingMfaResolver.hints.find((h) => h.factorId === TotpMultiFactorGenerator.FACTOR_ID);
+          if (!hint) throw new Error("No TOTP authenticator factor found on this account.");
+          const assertion = TotpMultiFactorGenerator.assertionForSignIn(hint.uid, $("mfa-code").value.trim());
+          await pendingMfaResolver.resolveSignIn(assertion);
+          pendingMfaResolver = null;
+        } catch (err) {
+          showAlert(alertEl, "error", err.message || "Invalid verification code.");
+        }
+      });
+    });
+
+    $("signout-btn").addEventListener("click", () => void signOut(auth));
+
+    $("resend-verify-btn").addEventListener("click", () => {
+      const alertEl = $("hero-alert");
+      hideAlert(alertEl);
+      void runWithButtonBusy($("resend-verify-btn"), "Sending...", async () => {
+        try {
+          await apiRequest("/v1/auth/send-verification-email", { method: "POST", body: "{}" });
+          showAlert(alertEl, "success", "Verification email sent. Check your inbox.");
+        } catch (err) {
+          showAlert(alertEl, "error", err.message || "Failed to send verification email.");
+        }
+      });
+    });
+
+    $("copy-profile-btn").addEventListener("click", () => {
+      const displayName = auth.currentUser?.displayName || "Ducks User";
+      const query = backendUserUuid ? `?id=${encodeURIComponent(backendUserUuid)}` : `?u=${encodeURIComponent(displayName)}`;
+      const url = `https://duhruh.me/ducks/creator.html${query}`;
+      const btn = $("copy-profile-btn");
+      navigator.clipboard?.writeText(url).then(() => {
+        showAlert($("hero-alert"), "success", "Public creator profile link copied.");
+        btn.textContent = "Copied!";
+        window.setTimeout(() => { btn.textContent = "Copy Profile Link"; }, 1800);
+      }).catch(() => {
+        showAlert($("hero-alert"), "error", `Copy failed. Share URL: ${url}`);
+      });
+    });
+
+    $("save-username-btn").addEventListener("click", () => {
+      if (!auth.currentUser) return;
+      const alertEl = $("profile-alert");
+      hideAlert(alertEl);
+      const nextName = $("profile-username-input").value.trim();
+      if (nextName.length < 2 || nextName.length > 40) {
+        showAlert(alertEl, "error", "Display name must be between 2 and 40 characters.");
+        return;
+      }
+      void runWithButtonBusy($("save-username-btn"), "Saving...", async () => {
+        try {
+          await updateProfile(auth.currentUser, { displayName: nextName });
+          await auth.currentUser.getIdToken(true);
+          await syncBackendProfile(auth.currentUser);
+          updateHeroUI(auth.currentUser);
+          showAlert(alertEl, "success", "Display name updated.");
+        } catch (err) {
+          showAlert(alertEl, "error", err.message || "Failed to update display name.");
+        }
+      });
+    });
+
+    $("use-gravatar-btn").dataset.busyLabel = "Checking Gravatar...";
+    $("use-gravatar-btn").addEventListener("click", async () => {
+      if (!auth.currentUser?.email) return;
+      const url = await buildGravatarUrl(auth.currentUser.email);
+      await applyAvatar(url, $("use-gravatar-btn"));
+    });
+
+    $("reset-avatar-btn").dataset.busyLabel = "Resetting...";
+    $("reset-avatar-btn").addEventListener("click", () => void applyAvatar("", $("reset-avatar-btn")));
+
+    $("save-custom-avatar-btn").dataset.busyLabel = "Applying...";
+    $("save-custom-avatar-btn").addEventListener("click", () => {
+      void applyAvatar($("custom-avatar-input").value, $("save-custom-avatar-btn"));
+    });
+
+    $("refresh-chains-btn").addEventListener("click", () => void runWithButtonBusy($("refresh-chains-btn"), "Refreshing...", loadMyChains));
+
+    $("cancel-listing-btn").addEventListener("click", () => {
+      editingChain = null;
+      $("edit-listing-modal").classList.add("hidden");
+    });
+
+    $("edit-listing-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!editingChain) return;
+      const name = $("listing-name").value.trim();
+      const description = $("listing-desc").value.trim().slice(0, 300);
+      const tags = $("listing-tags").value
+        .split(",")
+        .map((t) => t.trim())
+        .filter(Boolean)
+        .slice(0, 5);
+      const published = $("listing-published").checked;
+      await runWithButtonBusy($("save-listing-btn"), "Saving...", async () => {
+        await saveChainUpdate(editingChain, { name, description, tags, published });
+        editingChain = null;
+        $("edit-listing-modal").classList.add("hidden");
+      });
+    });
+
+    $("password-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!auth.currentUser?.email) return;
+      const alertEl = $("security-alert");
+      hideAlert(alertEl);
+      const cur = $("current-password").value;
+      const next = $("new-password").value;
+      const conf = $("confirm-password").value;
+      if (next.length < 8) {
+        showAlert(alertEl, "error", "New password must be at least 8 characters.");
+        return;
+      }
+      if (next !== conf) {
+        showAlert(alertEl, "error", "New passwords do not match.");
+        return;
+      }
+      await runWithButtonBusy($("update-password-btn"), "Updating...", async () => {
+        try {
+          const cred = EmailAuthProvider.credential(auth.currentUser.email, cur);
+          await reauthenticateWithCredential(auth.currentUser, cred);
+          await updatePassword(auth.currentUser, next);
+          $("current-password").value = "";
+          $("new-password").value = "";
+          $("confirm-password").value = "";
+          showAlert(alertEl, "success", "Password updated successfully.");
+        } catch (err) {
+          showAlert(alertEl, "error", err.message || "Could not update password.");
+        }
+      });
+    });
+
+    $("send-reset-btn").addEventListener("click", () => {
+      const email = auth.currentUser?.email;
+      if (!email) return;
+      const alertEl = $("security-alert");
+      hideAlert(alertEl);
+      void runWithButtonBusy($("send-reset-btn"), "Sending...", async () => {
+        try {
+          await apiRequest("/v1/auth/send-password-reset", {
+            method: "POST",
+            body: JSON.stringify({ email }),
+          }, false);
+          showAlert(alertEl, "success", `Password reset email sent to ${email}.`);
+        } catch {
+          await sendPasswordResetEmail(auth, email);
+          showAlert(alertEl, "success", `Password reset email sent to ${email}.`);
+        }
+      });
+    });
+
+    $("open-delete-account-btn").addEventListener("click", () => {
+      hideAlert($("delete-account-alert"));
+      $("delete-confirm-text").value = "";
+      $("delete-password").value = "";
+      $("delete-account-modal").classList.remove("hidden");
+    });
+
+    $("cancel-delete-account-btn").addEventListener("click", () => {
+      $("delete-account-modal").classList.add("hidden");
+    });
+
+    $("delete-account-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!auth.currentUser?.email) return;
+      const alertEl = $("delete-account-alert");
+      hideAlert(alertEl);
+      if ($("delete-confirm-text").value.trim() !== "DELETE") {
+        showAlert(alertEl, "error", "Please type DELETE to confirm.");
+        return;
+      }
+      await runWithButtonBusy($("confirm-delete-account-btn"), "Deleting...", async () => {
+        try {
+          const cred = EmailAuthProvider.credential(auth.currentUser.email, $("delete-password").value);
+          await reauthenticateWithCredential(auth.currentUser, cred);
+          try {
+            await apiRequest("/v1/user", { method: "DELETE" });
+          } catch {
+            // Proceed deleting Firebase account if backend profile is missing.
+          }
+          await deleteUser(auth.currentUser);
+          $("delete-account-modal").classList.add("hidden");
+        } catch (err) {
+          showAlert(alertEl, "error", err.message || "Could not delete account.");
+        }
+      });
+    });
+
+    onAuthStateChanged(auth, async (user) => {
+      $("boot-loading").classList.add("hidden");
+      currentUser = user;
+      if (!user) {
+        backendUserUuid = "";
+        myChains = [];
+        $("account-view").classList.add("hidden");
+        $("auth-view").classList.remove("hidden");
+        return;
+      }
+      $("auth-view").classList.add("hidden");
+      $("account-view").classList.remove("hidden");
+      updateHeroUI(user);
+      try {
+        await syncBackendProfile(user);
+      } catch {
+        // Backend sync failure shouldn't block viewing account page.
+      }
+      updateHeroUI(user);
+      await loadMyChains();
+    });
+  </script>
+</body>
+</html>

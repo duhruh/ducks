@@ -12,8 +12,8 @@
 
     gtag('config', 'G-35P9S11PFM');
   </script>
-  <title>Ducks Documentation — Guides &amp; Reference</title>
-  <meta name="description" content="Complete user guides, audio engine configuration, VST3 setup, soundboard hotkeys, auto-updates, and Bazel build documentation for Ducks.">
+  <title>Ducks Documentation: Guides &amp; Reference</title>
+  <meta name="description" content="User guides and reference for Ducks v0.10.5: Studio Mixer, Ducks Virtual Audio Driver, Native Ducks C++20 engine, built-in DSP nodes, VST3 Plugin Store, soundboard starter pads, WinMM MIDI controls, auto-updates, and Bazel builds.">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -39,8 +39,9 @@
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { overflow-x: clip; }
     html { scroll-behavior: smooth; scroll-padding-top: 84px; background: var(--bg-void); color: var(--text); }
-    body { font-family: var(--font-body); background: var(--bg-void); color: var(--text); line-height: 1.68; }
+    body { font-family: var(--font-body); background: var(--bg-void); color: var(--text); line-height: 1.72; }
     a { color: var(--cobalt-hi); text-decoration: none; }
     a:hover { text-decoration: underline; }
 
@@ -79,6 +80,8 @@
     }
 
     .topbar-right { display: flex; align-items: center; gap: 12px; }
+    .topbar-account { font-size: 0.86rem; font-weight: 600; color: var(--text-muted); padding: 0 6px; }
+    .topbar-account:hover { color: var(--text); text-decoration: none; }
 
     .search-btn {
       display: inline-flex;
@@ -136,10 +139,10 @@
     /* Layout */
     .layout {
       display: grid;
-      grid-template-columns: 270px minmax(0, 1fr);
+      grid-template-columns: 274px minmax(0, 1fr);
       padding-top: 62px;
       min-height: 100vh;
-      max-width: 1360px;
+      max-width: 1380px;
       margin: 0 auto;
     }
 
@@ -148,11 +151,11 @@
       top: 62px;
       height: calc(100vh - 62px);
       overflow-y: auto;
-      padding: 28px 18px 40px;
+      padding: 32px 18px 44px;
       border-right: 1px solid var(--border);
     }
 
-    .nav-group { margin-bottom: 24px; }
+    .nav-group { margin-bottom: 26px; }
     .nav-group-label {
       font-family: var(--font-mono);
       font-size: 0.66rem;
@@ -187,13 +190,15 @@
 
     /* Content */
     .content {
-      padding: 44px 56px 96px;
-      max-width: 880px;
+      padding: 52px 64px 104px;
+      max-width: 920px;
+      min-width: 0;
+      width: 100%;
     }
 
     .doc-section {
-      padding-bottom: 48px;
-      margin-bottom: 48px;
+      padding-bottom: 56px;
+      margin-bottom: 56px;
       border-bottom: 1px solid var(--border);
     }
 
@@ -201,19 +206,19 @@
 
     .doc-section h1 {
       font-family: var(--font-display);
-      font-size: 2.5rem;
+      font-size: 2.6rem;
       font-weight: 700;
       letter-spacing: -0.035em;
-      margin-bottom: 12px;
+      margin-bottom: 16px;
       line-height: 1.08;
     }
 
     .doc-section h2 {
       font-family: var(--font-display);
-      font-size: 1.65rem;
+      font-size: 1.7rem;
       font-weight: 700;
       letter-spacing: -0.025em;
-      margin-bottom: 12px;
+      margin-bottom: 14px;
       color: var(--text);
     }
 
@@ -221,13 +226,13 @@
       font-family: var(--font-display);
       font-size: 1.12rem;
       font-weight: 600;
-      margin: 24px 0 8px;
+      margin: 28px 0 10px;
       color: var(--gold);
     }
 
-    .doc-section p { color: var(--text-muted); margin-bottom: 14px; font-size: 0.96rem; }
-    .doc-section ul, .doc-section ol { color: var(--text-muted); padding-left: 22px; margin-bottom: 16px; font-size: 0.95rem; }
-    .doc-section li { margin-bottom: 6px; }
+    .doc-section p { color: var(--text-muted); margin-bottom: 16px; font-size: 0.97rem; }
+    .doc-section ul, .doc-section ol { color: var(--text-muted); padding-left: 22px; margin-bottom: 18px; font-size: 0.95rem; }
+    .doc-section li { margin-bottom: 8px; }
     .doc-section strong { color: var(--text); }
 
     code {
@@ -241,7 +246,7 @@
 
     .code-wrap {
       position: relative;
-      margin: 16px 0 20px;
+      margin: 18px 0 22px;
       border-radius: 12px;
       background: var(--bg-code);
       border: 1px solid var(--border-hi);
@@ -275,23 +280,23 @@
     .copy-btn:hover { color: var(--text); border-color: var(--gold); }
 
     pre {
-      padding: 16px;
+      padding: 16px 18px;
       overflow-x: auto;
       font-family: var(--font-mono);
       font-size: 0.82rem;
-      line-height: 1.65;
+      line-height: 1.68;
       color: #e2e8f0;
     }
 
     pre code { background: transparent; color: inherit; padding: 0; font-size: inherit; }
 
     .callout {
-      margin: 18px 0;
-      padding: 14px 18px;
+      margin: 22px 0;
+      padding: 16px 20px;
       border-radius: 12px;
       border: 1px solid rgba(255, 212, 59, 0.3);
       background: rgba(255, 212, 59, 0.07);
-      font-size: 0.9rem;
+      font-size: 0.92rem;
       color: #fef3c7;
     }
 
@@ -302,7 +307,7 @@
     }
 
     .shot {
-      margin: 18px 0 22px;
+      margin: 24px 0 28px;
       border-radius: 12px;
       overflow: hidden;
       border: 1px solid var(--border-hi);
@@ -313,13 +318,13 @@
     table {
       width: 100%;
       border-collapse: collapse;
-      margin: 16px 0 20px;
-      font-size: 0.88rem;
+      margin: 20px 0 24px;
+      font-size: 0.89rem;
       border: 1px solid var(--border);
       border-radius: 10px;
       overflow: hidden;
     }
-    th, td { padding: 10px 14px; text-align: left; border-bottom: 1px solid var(--border); }
+    th, td { padding: 11px 14px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: top; }
     th { background: var(--bg-panel); font-family: var(--font-display); font-weight: 600; color: var(--text); }
     td { color: var(--text-muted); }
 
@@ -380,7 +385,7 @@
         position: fixed;
         left: 0;
         top: 62px;
-        width: 270px;
+        width: 274px;
         background: var(--bg-shell);
         transform: translateX(-100%);
         transition: transform 0.25s ease;
@@ -388,7 +393,31 @@
       }
       .sidebar.open { transform: translateX(0); }
       .menu-toggle { display: inline-flex; align-items: center; justify-content: center; }
-      .content { padding: 32px 22px 80px; }
+      .content { padding: 36px 24px 80px; }
+    }
+
+    @media (max-width: 720px) {
+      .topbar { padding: 0 12px; gap: 8px; height: 56px; }
+      .topbar-left { gap: 10px; min-width: 0; }
+      .doc-pill { display: none; }
+      .topbar-right { gap: 8px; }
+      .search-btn { height: 34px; padding: 0 10px; font-size: 0.78rem; gap: 6px; }
+      .search-btn .kbd { display: none; }
+      .topbar-account { font-size: 0.8rem; padding: 0 4px; }
+      .dl-link { height: 32px; padding: 0 10px; font-size: 0.76rem; }
+      .layout { padding-top: 56px; }
+      .sidebar { top: 56px; }
+      .content { padding: 24px 16px 64px; }
+      .doc-section h1 { font-size: 2rem; }
+      .doc-section h2 { font-size: 1.45rem; }
+      .doc-section p, .doc-section ul, .doc-section ol, .callout { overflow-wrap: anywhere; }
+      table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    }
+
+    @media (max-width: 440px) {
+      .brand span { letter-spacing: 0.08em; font-size: 0.82rem; }
+      .search-btn .search-label-full { display: none; }
+      .search-btn::before { content: "Search"; }
     }
   </style>
 </head>
@@ -409,14 +438,15 @@
         </svg>
         <span>DUCKS</span>
       </a>
-      <span class="doc-pill">DOCS</span>
+      <span class="doc-pill"><span data-ducks-version>v0.10.5</span> DOCS</span>
     </div>
 
     <div class="topbar-right">
       <button class="search-btn" id="open-search" type="button">
-        <span>Search docs…</span>
+        <span class="search-label-full">Search docs…</span>
         <span class="kbd">Ctrl K</span>
       </button>
+      <a href="account.html" class="topbar-account">Account</a>
       <a href="https://github.com/duhruh/ducks/releases/latest/download/Ducks-win-Setup.exe" class="dl-link">Download</a>
     </div>
   </header>
@@ -426,24 +456,29 @@
       <div class="nav-group">
         <div class="nav-group-label">Start</div>
         <a class="side-link active" href="#getting-started">Getting Started</a>
-        <a class="side-link" href="#audio-engine">Audio Engine &amp; Config</a>
-        <a class="side-link" href="#plugins-asio">Plugins &amp; ASIO</a>
+        <a class="side-link" href="#audio-engine">Audio Engine &amp; Hardware</a>
+        <a class="side-link" href="#virtual-driver">Virtual Audio Driver</a>
       </div>
       <div class="nav-group">
-        <div class="nav-group-label">Features</div>
-        <a class="side-link" href="#dsp-graph">Visual DSP Graph Editor</a>
-        <a class="side-link" href="#soundboard">Soundboard &amp; Hotkeys</a>
-        <a class="side-link" href="#cloud-sharing">Cloud Sync &amp; Sharing</a>
+        <div class="nav-group-label">Studio Tools</div>
+        <a class="side-link" href="#studio-mixer">Studio Mixer</a>
+        <a class="side-link" href="#audio-decks">Audio Decks &amp; Mic Check</a>
+        <a class="side-link" href="#dsp-patchbay">DSP Patchbay &amp; Nodes</a>
+        <a class="side-link" href="#soundboard">Soundboard &amp; Starter Pads</a>
+        <a class="side-link" href="#midi-controls">MIDI &amp; Global Hotkeys</a>
       </div>
       <div class="nav-group">
         <div class="nav-group-label">System</div>
-        <a class="side-link" href="#auto-updates">Auto-Updates (Velopack)</a>
+        <a class="side-link" href="#cloud-accounts">Cloud Accounts &amp; Discover</a>
+        <a class="side-link" href="#auto-updates">Auto-Updates &amp; Release Notes</a>
         <a class="side-link" href="#building-from-source">Building from Source</a>
         <a class="side-link" href="#troubleshooting">Troubleshooting</a>
       </div>
       <div class="nav-group">
         <div class="nav-group-label">Links</div>
-        <a class="side-link" href="index.html">← Marketing Home</a>
+        <a class="side-link" href="index.html">← Overview</a>
+        <a class="side-link" href="account.html">Account</a>
+        <a class="side-link" href="https://github.com/duhruh/ducks/releases/latest" target="_blank" rel="noopener">Releases</a>
         <a class="side-link" href="https://github.com/duhruh/ducks" target="_blank" rel="noopener">GitHub Repository</a>
       </div>
     </aside>
@@ -451,35 +486,42 @@
     <main class="content">
       <section class="doc-section" id="getting-started">
         <h1>Getting Started</h1>
-        <p>Welcome to the <strong>Ducks</strong> manual. Ducks pairs an Electron desktop studio UI with a bundled native C++20 / JUCE 8 audio engine so you can chain VST3 plugins, monitor live FFT output, and trigger global-hotkey soundboard clips.</p>
+        <p>Welcome to the <strong>Ducks <span data-ducks-version>v0.10.5</span></strong> manual. Ducks is a Windows desktop audio studio that bundles an Electron interface with a native C++20 audio engine so you can mix hardware and app audio, process your mic with built-in AI DSP or VST3 plugins, trigger soundboard cues, and control everything from MIDI hardware or global hotkeys.</p>
 
         <h3>1. Install Ducks for Windows</h3>
-        <p>Grab the latest installer from <a href="https://github.com/duhruh/ducks/releases/latest/download/Ducks-win-Setup.exe">Ducks-win-Setup.exe</a> and run it. Ducks installs per-user via Velopack — no admin prompt or manual engine setup required.</p>
+        <p>Download the latest installer from <a href="https://github.com/duhruh/ducks/releases/latest/download/Ducks-win-Setup.exe">Ducks-win-Setup.exe</a> and run it. Ducks installs per-user via Velopack with no admin prompt or manual engine setup required.</p>
         <div class="callout">
           <strong>Unsigned build notice:</strong> Windows SmartScreen may show a warning on first run. Click <strong>More info → Run anyway</strong> to continue.
         </div>
 
-        <h3>2. Pick Your Mode on First Launch</h3>
+        <h3>2. Guided Setup &amp; Tray Mode</h3>
         <ul>
-          <li><strong>Continue Offline (Local Mode):</strong> Use the full DSP graph editor, audio engine, and soundboard with zero login or backend required.</li>
-          <li><strong>Explore Demo Mode:</strong> Preview sample audio decks, plugin graphs, and the live simulated FFT spectrum analyzer before connecting audio hardware.</li>
-          <li><strong>Sign In / Register:</strong> Connect to a Ducks sharing backend to save and discover chains across devices.</li>
+          <li><strong>Setup Wizard:</strong> On first launch, Ducks walks you through selecting your microphone, monitoring output, and a starter voice chain (such as <em>Broadcast Voice</em> or <em>Clean Calls &amp; Discord</em>).</li>
+          <li><strong>Auto-Start &amp; Startup:</strong> Ducks can auto-start the audio engine on launch, launch with Windows, and start minimized to the system tray.</li>
+          <li><strong>System Tray Popover:</strong> Click the Ducks tray icon for one-click access to Engine Live/Standby, Mic Mute, FX Bypass, and quick preset switching.</li>
+          <li><strong>Offline First:</strong> Production builds run locally with no account required. All graphs, mixer layouts, MIDI maps, and soundboard pads persist on disk.</li>
         </ul>
       </section>
 
       <section class="doc-section" id="audio-engine">
-        <h2>Audio Engine &amp; <code>ducks.toml</code></h2>
-        <p>The native audio engine binary (<code>ducks-engine.exe</code>) ships inside the desktop app package. On first launch, Ducks seeds a writable default configuration at:</p>
+        <h2>Audio Engine &amp; Hardware</h2>
+        <p>Ducks ships with the <strong>Native Ducks Engine</strong> (<code>//audio/native</code>) as the default audio backend for both development and production builds. Both the Native C++20 engine (<code>ducks-engine.exe</code>) and the legacy JUCE 8 engine (<code>ducks-engine-legacy.exe</code>) are bundled inside the installer.</p>
+
+        <h3>Native Ducks C++20 Engine Highlights</h3>
+        <ul>
+          <li><strong>Lock-Free Mixing &amp; Graph Swaps:</strong> Structural edits rebuild immutable render plans off the audio thread and swap them atomically, with automatic Plugin Delay Compensation (PDC).</li>
+          <li><strong>Shared Full-Duplex ASIO Clock:</strong> Drivers that enforce single-client exclusive access (like Yamaha Steinberg USB ASIO) share one full-duplex PortAudio ASIO stream inside Studio Mixer in 1:1 callback lockstep.</li>
+          <li><strong>Dynamic Sample Rate &amp; Buffer Size:</strong> Inspect and change hardware sample rate and buffer size directly from <strong>Settings → Audio &amp; Devices</strong>.</li>
+          <li><strong>Developer Mode &amp; Engine Switcher:</strong> Click the Ducks logo in the top bar 10 times to toggle secret Developer Mode, exposing live engine switching between Native Ducks Engine and the legacy JUCE backend, raw logs, and custom TOML overrides.</li>
+        </ul>
+
+        <h3><code>ducks.toml</code> Configuration</h3>
+        <p>On first launch, Ducks seeds a writable config file at:</p>
         <div class="code-wrap">
           <div class="code-head"><span>Path</span><button class="copy-btn" type="button">Copy</button></div>
           <pre><code>%APPDATA%\Ducks\ducks.toml</code></pre>
         </div>
 
-        <p>In <strong>Settings → Engine &amp; Logs</strong>, leave <em>Executable Path</em> and <em>Config TOML Path</em> blank to use the bundled engine and user config automatically, or point them at custom paths during development.</p>
-
-        <div class="shot"><img src="assets/settings.png" alt="Ducks Engine and Logs Settings"></div>
-
-        <h3>Configuration Reference</h3>
         <div class="code-wrap">
           <div class="code-head"><span>ducks.toml</span><button class="copy-btn" type="button">Copy</button></div>
           <pre><code>[server]
@@ -492,7 +534,7 @@ directories = [
 extensions = [".vst3"]
 
 [log]
-level = "debug"</code></pre>
+level = "info"</code></pre>
         </div>
 
         <table>
@@ -506,82 +548,158 @@ level = "debug"</code></pre>
         </table>
       </section>
 
-      <section class="doc-section" id="plugins-asio">
-        <h2>Plugins &amp; ASIO Hardware</h2>
+      <section class="doc-section" id="virtual-driver">
+        <h2>Virtual Audio Driver (Ducks VAC)</h2>
+        <p>Ducks includes a first-party WaveRT virtual audio driver (<code>driver/ducks_vac/</code>) and a bundled SetupAPI installer (<code>ducks-vac-installer.exe</code>). Manage installation directly from the <strong>Virtual Audio &amp; App Routing</strong> panel at the bottom of the Studio Mixer.</p>
         <ul>
-          <li><strong>VST3 (<code>.vst3</code>):</strong> Native bundle scanning via JUCE 8 using the bundled MIT-licensed VST3 SDK, with no external SDK needed.</li>
-          <li><strong>ASIO:</strong> Compiled on Windows using JUCE 8's bundled GPLv3-dual-licensed ASIO headers for ultra-low-latency audio interfaces alongside standard Windows Audio devices.</li>
+          <li><strong>Dedicated Virtual Endpoints:</strong> Exposes <code>Mic</code>, <code>Game</code>, <code>Chat</code>, <code>Media</code>, and <code>Stream</code> endpoints over shared memory so apps can route cleanly without third-party cables.</li>
+          <li><strong>Zero-Cable Option:</strong> Even without installing the virtual driver, Studio Mixer can capture any running Windows app directly via native WASAPI Process Loopback.</li>
+          <li><strong>Voicemeeter Insert Support:</strong> If you already run Voicemeeter, expand the setup guide inside <strong>Settings → Audio &amp; Devices</strong> to use Ducks as an insert processor.</li>
         </ul>
-        <p>Start the engine in <strong>Settings → Engine &amp; Logs</strong>, then switch to <strong>Settings → Audio Hardware</strong> to list and activate your interface.</p>
       </section>
 
-      <section class="doc-section" id="dsp-graph">
-        <h2>Visual DSP Graph Editor</h2>
-        <p>Open the <strong>Graph Editor</strong> tab in the left rail to build live processing chains.</p>
-        <div class="shot"><img src="assets/graph-editor.png" alt="Ducks DSP Graph Editor"></div>
-        <ol>
-          <li>Filter and drag plugins from the <strong>Plugin Rack</strong> on the right onto the canvas.</li>
-          <li>Connect output pins to input pins across stereo audio and optional <strong>MIDI I/O</strong> nodes.</li>
-          <li>Click the editor icon on any plugin node to open its native VST GUI window directly.</li>
-          <li>Save the graph and hit <strong>Start</strong> (or toggle it live from Audio Decks) to route real audio through the chain.</li>
-        </ol>
+      <section class="doc-section" id="studio-mixer">
+        <h2>Studio Mixer</h2>
+        <p>Open <strong>Mixer</strong> in the left rail to route microphones, running Windows apps, and soundboard audio across up to 8 compact input strips and 4 master output buses (<code>A1</code>, <code>A2</code>, <code>B1</code>, <code>B2</code>).</p>
+        <div class="shot"><img src="assets/mixer.png" alt="Ducks Studio Mixer with +12 dB faders, stereo VU meters, WASAPI per-app capture, and A1/A2/B1/B2 buses"></div>
+        <ul>
+          <li><strong>Source Modes:</strong> Toggle each strip between <strong>Dev</strong> (hardware mic/line), <strong>App</strong> (WASAPI Process Loopback), and <strong>Sfx</strong> (dedicated Soundboard bus).</li>
+          <li><strong>+12 dB Fader Range:</strong> Smooth per-sample ramped faders span from <code>-60 dB</code> up to <code>+12 dB</code> with live stereo VU metering, Mono, Solo, and Mute buttons.</li>
+          <li><strong>Per-Strip DSP Chains:</strong> Assign any saved Patchbay graph directly to an input strip, toggle <strong>FX Active</strong> / bypass live, and click the edit icon to tweak parameters without stopping audio.</li>
+          <li><strong>Master Buses:</strong> Route strips independently to local monitoring (<code>A1</code>/<code>A2</code>) and virtual/broadcast outputs (<code>B1</code>/<code>B2</code>).</li>
+        </ul>
+      </section>
+
+      <section class="doc-section" id="audio-decks">
+        <h2>Audio Decks &amp; Mic Check</h2>
+        <p>The <strong>Home</strong> screen gives you a hardware-inspired LED FFT spectrum analyzer, Quick Voice Controls, saved Audio Decks, and the 5-second Mic Check &amp; Auto-Calibration workflow.</p>
+        <div class="shot"><img src="assets/dashboard.png" alt="Ducks Audio Decks, Spectrum Analyzer, Quick Voice Controls, and 5s Mic Check"></div>
+        <ul>
+          <li><strong>Selectable Spectrum Tap:</strong> When Studio Mixer is active, pick which strip (<code>strip:&lt;id&gt;</code>), bus (<code>bus:&lt;id&gt;</code>), or automatic tap feeds the live PocketFFT analyzer.</li>
+          <li><strong>Quick Voice Controls:</strong> Adjust <em>Noise Removal</em>, <em>Voice Clarity</em>, and <em>Vocal Level</em> without leaving Home, or A/B toggle <strong>Bypass FX</strong>.</li>
+          <li><strong>5s Mic Check &amp; Auto-Calibration:</strong> Click <strong>Record 5s</strong>, loop playback to hear your voice dry or processed, then click <strong>Auto-Calibrate Mic</strong> to set gate threshold, compressor threshold/makeup, and denoise strength based on measured noise floor and speech RMS.</li>
+        </ul>
+      </section>
+
+      <section class="doc-section" id="dsp-patchbay">
+        <h2>DSP Patchbay &amp; Built-In Nodes</h2>
+        <p>Open <strong>Patch</strong> to build real-time processing chains using 7 built-in Ducks DSP nodes or any installed VST3 plugin. Changes sync live to both standalone graphs and active Studio Mixer strips.</p>
+        <div class="shot"><img src="assets/graph-editor.png" alt="Ducks Visual DSP Patchbay with Ducks Comp gain reduction inspector"></div>
+
+        <h3>7 Built-In Ducks DSP Nodes</h3>
+        <table>
+          <thead><tr><th>Node</th><th>Category</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Ducks Denoise</strong></td><td>Restoration</td><td>Dual-mode denoiser with neural <strong>AI (RNNoise)</strong> for keyboards/clicks and <strong>Studio Spectral</strong> subtraction for steady fans and hiss, plus high-pass filter.</td></tr>
+            <tr><td><strong>Ducks Gate</strong></td><td>Dynamics</td><td>Smooth downward expander/gate with threshold, range, ratio, attack, hold, and release.</td></tr>
+            <tr><td><strong>Ducks EQ</strong></td><td>EQ</td><td>Voice-shaping biquad EQ with high-pass rumble cut, low warmth shelf, parametric mid cut, and high air shelf.</td></tr>
+            <tr><td><strong>Ducks Comp</strong></td><td>Dynamics</td><td>Soft-knee stereo compressor with threshold, ratio, attack, release, makeup gain, wet/dry mix, and live gain reduction metering.</td></tr>
+            <tr><td><strong>Ducks De-Esser</strong></td><td>Dynamics</td><td>Dynamic split-band sibilance controller that tames harsh S and T peaks.</td></tr>
+            <tr><td><strong>Ducks Limiter</strong></td><td>Dynamics</td><td>3 ms lookahead brickwall safety limiter with input drive, ceiling, and release.</td></tr>
+            <tr><td><strong>Ducks Utility</strong></td><td>Utility</td><td>Gain, constant-power pan, stereo/mono/channel copy modes, and phase invert.</td></tr>
+          </tbody>
+        </table>
+
+        <h3>Free VST3 Plugin Store</h3>
+        <p>Switch to <strong>Plugins</strong> in the left rail to browse, verify (SHA-256), and install curated free VST3 plugins straight into your user VST3 directory.</p>
+        <div class="shot"><img src="assets/plugins.png" alt="Ducks Free VST3 Plugin Store"></div>
+        <ul>
+          <li><strong>Patchbay Workflow:</strong> Full undo/redo history, drop-to-splice node insertion directly onto cables, duplicate-edge cleanup, native Win32 VST3 editor windows, and portable <code>.ducks</code> preset import/export.</li>
+        </ul>
       </section>
 
       <section class="doc-section" id="soundboard">
-        <h2>Soundboard &amp; Global Hotkeys</h2>
-        <p>Load WAV/MP3 clips into the <strong>Soundboard</strong> deck, dial in per-clip gain, pick a dedicated output device, and assign keyboard shortcuts.</p>
-        <div class="shot"><img src="assets/soundboard.png" alt="Ducks Soundboard Deck"></div>
-        <div class="callout info">
-          <strong>Native ABI-stable hotkeys:</strong> Ducks compiles <code>libuiohook</code> as an N-API addon (<code>uiohook.node</code>) bundled inside <code>resources/native/uiohook/</code>, so your trigger keys and <strong>Stop All</strong> hotkey fire globally even while full-screen games have focus.
-        </div>
+        <h2>Soundboard &amp; Starter Pads</h2>
+        <p>Open <strong>Sounds</strong> to fire audio cues from your desk or anywhere on Windows. Ducks supports <code>WAV</code>, <code>MP3</code>, <code>FLAC</code>, <code>OGG</code>, <code>M4A</code>, <code>AAC</code>, <code>OPUS</code>, and <code>WEBM</code> files (decoded by <code>dr_libs</code>, <code>stb_vorbis</code>, and Windows Media Foundation in the native engine).</p>
+        <div class="shot"><img src="assets/soundboard.png" alt="Ducks Soundboard Deck with 6 built-in default pads routed via Studio Mixer"></div>
+
+        <h3>6 Built-In Default Pads</h3>
+        <p>Ducks ships with the exact same 6 starter sounds featured on the <a href="index.html#soundboard">marketing page</a>, bundled on disk as 48 kHz WAVs inside the installer so they work immediately in both standalone mode and Studio Mixer routing:</p>
+        <ul>
+          <li><strong>Sub Drop</strong> (<code>sub-drop.wav</code>)</li>
+          <li><strong>Quack Alert</strong> (<code>quack-alert.wav</code>)</li>
+          <li><strong>Rimshot</strong> (<code>rimshot.wav</code>)</li>
+          <li><strong>Stab Hit</strong> (<code>stab-hit.wav</code>)</li>
+          <li><strong>Swoosh</strong> (<code>swoosh.wav</code>)</li>
+          <li><strong>Ping</strong> (<code>ping.wav</code>)</li>
+        </ul>
+        <p>If you delete any default pad, click <strong>Restore Defaults</strong> in the top toolbar to bring back only the missing starter pads without touching your custom clips. When a Soundboard strip is active in Studio Mixer, pads display a live <strong>Mixed via Studio Mixer</strong> badge and stay accurately highlighted with real-time playback progress even when triggered from another screen or while unfocused.</p>
       </section>
 
-      <section class="doc-section" id="cloud-sharing">
-        <h2>Cloud Sync &amp; Chain Sharing</h2>
-        <p>When signed in, Ducks communicates with the Go gRPC + REST gateway (<code>backend/</code>) backed by PostgreSQL to store personal graphs, publish chains, and clone setups from the <strong>Discover</strong> feed.</p>
-        <p>To point Ducks at a self-hosted backend, open <strong>Settings → Backend &amp; Network</strong> and update the <em>Auth Service URL</em> and <em>Graph Service URL</em> (default <code>http://127.0.0.1:8081</code>).</p>
+      <section class="doc-section" id="midi-controls">
+        <h2>MIDI &amp; Global Hotkeys</h2>
+        <p>Click <strong>Controls</strong> in the top bar (or press the MIDI button) to open the unified <strong>Controls &amp; Hotkeys</strong> drawer for both hardware MIDI controllers and global keyboard shortcuts.</p>
+        <div class="shot"><img src="assets/controls.png" alt="Ducks unified MIDI and Keyboard Controls panel"></div>
+        <ul>
+          <li><strong>Native OS WinMM MIDI Streaming:</strong> The audio engine streams live MIDI inputs directly over WinMM and pushes port diagnostics to the UI, ensuring reliable reconnects and coexistence alongside multi-client Windows 11 MidiSrv apps.</li>
+          <li><strong>MIDI Learn Everywhere:</strong> Click any highlighted fader, mute, solo, mono, FX bypass, bus send, or soundboard pad to bind a CC knob/fader, 14-bit pitch bend, or pad note. Supports <strong>Toggle</strong> and <strong>Hold</strong> (Push-to-Talk / Push-to-Mute) modes plus polarity inversion.</li>
+          <li><strong>Native ABI-Stable Global Hotkeys:</strong> Ducks compiles <code>libuiohook</code> as an N-API addon (<code>uiohook.node</code>) inside <code>resources/native/uiohook/</code>, so your Soundboard triggers, Voice Mute, FX Bypass, Preset Cycle, and <strong>Stop All</strong> hotkey fire globally even inside fullscreen games.</li>
+        </ul>
+      </section>
+
+      <section class="doc-section" id="cloud-accounts">
+        <h2>Cloud Accounts &amp; Community Discover</h2>
+        <p>Sign in with a free Ducks cloud account (backed by Firebase Authentication and Cloud Run) to customize your profile, sync your audio chains and favorites across PCs, and publish your best routing chains for other creators.</p>
+        <div class="shot"><img src="assets/account.png" alt="Ducks Cloud Account profile with avatar, editable username, and Cloud Sync card"></div>
+        <ul>
+          <li><strong>Custom Profile Pictures ($0/mo):</strong> Pick from 8 Ducks Studio avatar presets (rendered offline as crisp vector icons), pull your Gravatar with one click, or link any direct <code>https://</code> image URL. Avatars appear on the Account page, sidebar navigation rail, and shared chains in Discover.</li>
+          <li><strong>Full Account Management:</strong> Edit your display name, change your password, enable TOTP two-factor authentication (Google Authenticator, 1Password, Authy), resend branded verification or reset emails, or delete your account anytime.</li>
+          <li><strong>Cloud Sync &amp; Publishing:</strong> Custom chains sync automatically when signed in. Toggle any chain between <strong>Private</strong> and <strong>Published</strong> directly from the Account page or the Patchbay toolbar.</li>
+        </ul>
+        <div class="shot"><img src="assets/search.png" alt="Ducks Discover Chains browser with creator avatars and favorites"></div>
+        <p>Browse community chains in <strong>Discover</strong>, filter by tag or favorites, search by creator or plugin name, and click <strong>Load in Editor</strong> to pull any chain straight into your visual DSP patchbay.</p>
       </section>
 
       <section class="doc-section" id="auto-updates">
-        <h2>Auto-Updates (Velopack)</h2>
+        <h2>Auto-Updates &amp; Release Notes</h2>
         <p>Ducks uses <strong>Velopack</strong> on the <code>win</code> channel to ship fast, atomic delta updates from GitHub Releases (<code>releases.win.json</code>):</p>
+        <div class="shot"><img src="assets/settings.png" alt="Ducks Settings Audio and Devices view"></div>
         <ul>
           <li>On launch, a compact splash screen checks for updates with a short timeout so offline launches never stall.</li>
-          <li>While running, Ducks checks hourly and shows a subtle pulsing update pill in the top bar when a new version is ready.</li>
-          <li>Choose <strong>Restart &amp; Install</strong> to swap immediately (the audio engine closes cleanly first so no files stay locked), or <strong>Apply on Quit</strong> to upgrade automatically next time you exit.</li>
-          <li>Your user config at <code>%APPDATA%\Ducks\ducks.toml</code> and saved settings remain untouched across updates.</li>
+          <li>While running, Ducks checks hourly and displays a pulsing update pill in the top bar when a new version is ready.</li>
+          <li>Choose <strong>Restart &amp; Install</strong> to update immediately (the audio engine shuts down cleanly first so no files stay locked), or <strong>Apply on Quit</strong> to upgrade next time you exit.</li>
+          <li>Visit <strong>Settings → Updates &amp; About</strong> to check manually, read formatted GitHub <strong>Release Notes</strong> directly inside the app, or preview the update splash animation.</li>
+          <li>Your config at <code>%APPDATA%\Ducks\ducks.toml</code>, mixer layouts, MIDI maps, and soundboard clips remain intact across updates.</li>
         </ul>
-        <p>Visit <strong>Settings → Updates &amp; About</strong> to check manually or preview the update splash animation anytime.</p>
       </section>
 
       <section class="doc-section" id="building-from-source">
         <h2>Building from Source</h2>
         <p>Everything in the Ducks monorepo builds and tests with <strong>Bazel 8 (Bzlmod)</strong>.</p>
         <div class="code-wrap">
-          <div class="code-head"><span>PowerShell — Windows Env (if needed)</span><button class="copy-btn" type="button">Copy</button></div>
+          <div class="code-head"><span>PowerShell: Windows Env (if needed)</span><button class="copy-btn" type="button">Copy</button></div>
           <pre><code>$env:BAZEL_SH = "C:\Program Files\Git\bin\bash.exe"
 $env:BAZEL_VS = "C:\Program Files\Microsoft Visual Studio\18\Community"
 $env:BAZEL_VC = "C:\Program Files\Microsoft Visual Studio\18\Community\VC"</code></pre>
         </div>
 
         <div class="code-wrap">
-          <div class="code-head"><span>PowerShell — Test &amp; Build All</span><button class="copy-btn" type="button">Copy</button></div>
+          <div class="code-head"><span>PowerShell: Test &amp; Build All</span><button class="copy-btn" type="button">Copy</button></div>
           <pre><code>bazel test --test_output=errors //backend/... //audio/... //ui/...
-bazel build //backend/cmd:main //audio/ducks:main //third_party/javascript/uiohook:uiohook_js //ui:build //ui:package</code></pre>
+bazel build //audio/native:main //audio/ducks:main //tools/ducks_vac_installer:ducks-vac-installer //third_party/javascript/uiohook:uiohook_js //ui:build //ui:package</code></pre>
         </div>
 
         <div class="code-wrap">
-          <div class="code-head"><span>PowerShell — Local UI Dev</span><button class="copy-btn" type="button">Copy</button></div>
-          <pre><code>bazel run //ui:electron_dev</code></pre>
+          <div class="code-head"><span>PowerShell: Local Dev Stack</span><button class="copy-btn" type="button">Copy</button></div>
+          <pre><code>bazel run //:dev
+# or UI only:
+bazel run //ui:electron_dev</code></pre>
+        </div>
+
+        <div class="code-wrap">
+          <div class="code-head"><span>PowerShell: Regenerate Default Soundboard WAVs</span><button class="copy-btn" type="button">Copy</button></div>
+          <pre><code>node tools/generate-default-sounds.mjs</code></pre>
         </div>
       </section>
 
       <section class="doc-section" id="troubleshooting">
         <h2>Troubleshooting</h2>
         <ul>
-          <li><strong>Engine stops immediately:</strong> Open <strong>Settings → Engine &amp; Logs</strong> and inspect the Live Engine Console. Common causes are malformed TOML syntax or an occupied gRPC port (<code>50051</code>).</li>
-          <li><strong>Plugins missing after scan:</strong> Double-check that your plugin directories are listed under <code>[plugin] directories</code> in <code>%APPDATA%\Ducks\ducks.toml</code> with escaped backslashes (<code>\\</code>).</li>
-          <li><strong>Update check fails offline:</strong> Ducks automatically opens your rack after a short timeout and remains fully usable offline.</li>
+          <li><strong>Engine stops immediately:</strong> Enable Developer Mode (click the top-bar Ducks logo 10 times) and inspect the Live Engine Console under <strong>Settings → Advanced &amp; Logs</strong>. Common causes are malformed TOML syntax or an occupied gRPC port (<code>50051</code>).</li>
+          <li><strong>ASIO driver busy or silent:</strong> Studio Mixer opens one shared full-duplex ASIO stream per driver. Make sure your input strip and output bus use the same ASIO driver and sample rate; Ducks suspends standalone I/O automatically while Mixer owns ASIO.</li>
+          <li><strong>Plugins missing after scan:</strong> Double-check that your plugin folders are listed under <code>[plugin] directories</code> in <code>%APPDATA%\Ducks\ducks.toml</code> with escaped backslashes (<code>\\</code>).</li>
+          <li><strong>MIDI controller not responding:</strong> Open the <strong>Controls</strong> drawer and check the native WinMM port status row. Unplugging and reconnecting refreshes ports automatically; close exclusive legacy MIDI apps if a port reports busy.</li>
+          <li><strong>Update check fails offline:</strong> Ducks automatically enters your workspace after a short timeout and remains fully usable offline.</li>
         </ul>
       </section>
     </main>
@@ -671,5 +789,6 @@ bazel build //backend/cmd:main //audio/ducks:main //third_party/javascript/uioho
       }
     });
   </script>
+  <script src="version.js" defer></script>
 </body>
 </html>

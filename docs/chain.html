@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Shared Audio Chain — Ducks</title>
+  <meta name="description" content="Open and inspect a shared Ducks VST3 &amp; DSP audio routing chain.">
+  <meta property="og:title" content="Shared Audio Chain — Ducks">
+  <meta property="og:description" content="Inspect nodes, routing, and creator notes, then open this chain directly in Ducks for Windows.">
+  <meta property="og:image" content="https://duhruh.me/ducks/assets/search.png">
+  <meta property="og:type" content="website">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-void: #05080f;
+      --bg-shell: #0a101d;
+      --bg-deck: #0f172a;
+      --bg-panel: #152038;
+      --bg-panel-hi: #1b2947;
+      --border: rgba(148, 163, 184, 0.16);
+      --border-hi: rgba(148, 163, 184, 0.3);
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --text-dim: #64748b;
+      --gold: #ffd43b;
+      --gold-hi: #ffea70;
+      --cobalt: #2979ff;
+      --cobalt-hi: #60a5fa;
+      --red: #ff1744;
+      --green: #22c55e;
+      --font-display: "Space Grotesk", sans-serif;
+      --font-body: "Plus Jakarta Sans", sans-serif;
+      --font-mono: "JetBrains Mono", monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      min-height: 100%;
+      background:
+        radial-gradient(900px 420px at 15% -5%, rgba(41, 121, 255, 0.18), transparent 65%),
+        radial-gradient(700px 360px at 90% 10%, rgba(255, 212, 59, 0.1), transparent 60%),
+        var(--bg-void);
+      color: var(--text);
+      font-family: var(--font-body);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: inherit; text-decoration: none; }
+
+    .container {
+      width: 100%;
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    .nav {
+      margin: 18px auto 0;
+      width: calc(100% - 32px);
+      max-width: 960px;
+      height: 60px;
+      padding: 0 18px 0 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      border-radius: 999px;
+      background: rgba(10, 16, 29, 0.82);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(16px);
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 1.05rem;
+      letter-spacing: -0.01em;
+    }
+    .brand img {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+    }
+    .brand-tag {
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      font-weight: 700;
+      color: var(--gold);
+      background: rgba(255, 212, 59, 0.12);
+      border: 1px solid rgba(255, 212, 59, 0.3);
+      letter-spacing: 0.06em;
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      font-size: 0.88rem;
+      color: var(--text-muted);
+    }
+    .nav-links a:hover { color: var(--text); }
+
+    main.container {
+      padding: 32px 24px 64px;
+    }
+
+    .card {
+      background: linear-gradient(165deg, rgba(21, 32, 56, 0.96), rgba(10, 16, 29, 0.96));
+      border: 1px solid var(--border-hi);
+      border-radius: 20px;
+      padding: 32px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    }
+
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--cobalt-hi);
+      margin-bottom: 10px;
+    }
+
+    h1 {
+      font-family: var(--font-display);
+      font-size: clamp(1.75rem, 3.2vw, 2.4rem);
+      line-height: 1.15;
+      letter-spacing: -0.02em;
+      margin-bottom: 14px;
+    }
+
+    .meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .creator {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 12px 6px 6px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.08);
+      border: 1px solid var(--border);
+      font-size: 0.88rem;
+      color: #e2e8f0;
+    }
+    .avatar-img, .avatar-initials {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      object-fit: cover;
+      flex-shrink: 0;
+    }
+    .avatar-initials {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(135deg, var(--cobalt), #1d4ed8);
+      color: #ffffff;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 700;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      background: rgba(41, 121, 255, 0.12);
+      color: #bfdbfe;
+      border: 1px solid rgba(96, 165, 250, 0.25);
+    }
+    .pill-gold {
+      background: rgba(255, 212, 59, 0.12);
+      color: var(--gold-hi);
+      border-color: rgba(255, 212, 59, 0.3);
+    }
+
+    .description {
+      color: var(--text-muted);
+      font-size: 1rem;
+      margin-bottom: 20px;
+      max-width: 72ch;
+    }
+
+    .tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 26px;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 30px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      height: 44px;
+      padding: 0 20px;
+      border-radius: 11px;
+      font-family: var(--font-body);
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease;
+    }
+    .btn:hover { transform: translateY(-1px); }
+    .btn-primary {
+      background: var(--cobalt);
+      color: #ffffff;
+      box-shadow: 0 8px 24px rgba(41, 121, 255, 0.32);
+    }
+    .btn-primary:hover { background: #3b82f6; }
+    .btn-secondary {
+      background: rgba(148, 163, 184, 0.08);
+      color: #e2e8f0;
+      border-color: var(--border-hi);
+    }
+    .btn-secondary:hover {
+      background: rgba(148, 163, 184, 0.16);
+      border-color: var(--cobalt-hi);
+    }
+    .btn-gold {
+      background: rgba(255, 212, 59, 0.12);
+      color: var(--gold-hi);
+      border-color: rgba(255, 212, 59, 0.35);
+    }
+    .btn-gold:hover { background: rgba(255, 212, 59, 0.2); }
+
+    .section-title {
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--text-dim);
+      margin-bottom: 14px;
+    }
+
+    .signal-path {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      padding: 18px;
+      border-radius: 14px;
+      background: rgba(5, 8, 15, 0.7);
+      border: 1px solid var(--border);
+    }
+    .node-box {
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: var(--bg-panel);
+      border: 1px solid rgba(96, 165, 250, 0.28);
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      color: #e2e8f0;
+    }
+    .node-sub {
+      display: block;
+      margin-top: 2px;
+      font-size: 0.66rem;
+      color: var(--text-dim);
+    }
+    .node-arrow {
+      color: var(--gold);
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 0.9rem;
+    }
+
+    .state-box {
+      text-align: center;
+      padding: 48px 24px;
+    }
+    .state-box h2 {
+      font-family: var(--font-display);
+      font-size: 1.5rem;
+      margin-bottom: 10px;
+    }
+    .state-box p {
+      color: var(--text-muted);
+      max-width: 460px;
+      margin: 0 auto 22px;
+    }
+
+    .spinner {
+      width: 34px;
+      height: 34px;
+      margin: 0 auto 16px;
+      border-radius: 50%;
+      border: 3px solid rgba(96, 165, 250, 0.22);
+      border-top-color: var(--cobalt-hi);
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .hidden { display: none !important; }
+
+    footer {
+      text-align: center;
+      color: var(--text-dim);
+      font-size: 0.82rem;
+      padding: 8px 20px 40px;
+      line-height: 1.55;
+      max-width: 720px;
+      margin: 0 auto;
+    }
+
+    @media (max-width: 680px) {
+      main.container { padding: 20px 16px 48px; }
+      .nav {
+        width: calc(100% - 24px);
+        margin: 12px auto 0;
+        height: auto;
+        padding: 12px 16px;
+        border-radius: 18px;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+      }
+      .nav-links {
+        width: 100%;
+        padding-top: 10px;
+        border-top: 1px solid var(--border);
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 6px 10px;
+        font-size: 0.84rem;
+      }
+      .nav-links a { padding: 4px 2px; }
+      .card { padding: 22px 18px; border-radius: 16px; }
+      .actions { flex-direction: column; }
+      .actions .btn { width: 100%; }
+      .signal-path { padding: 14px; gap: 8px; }
+      .node-box { padding: 8px 12px; font-size: 0.76rem; }
+      .state-box { padding: 32px 18px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="nav">
+    <a class="brand" href="./">
+      <img src="assets/favicon.svg" alt="Ducks logo">
+      <span>Ducks</span>
+      <span class="brand-tag">CHAIN VIEWER</span>
+    </a>
+    <nav class="nav-links">
+      <a href="./">Overview</a>
+      <a href="docs.html">Docs</a>
+      <a href="account.html">Account</a>
+      <a href="https://github.com/duhruh/ducks/releases/latest">Releases</a>
+    </nav>
+  </header>
+
+  <main class="container">
+    <section id="loading-state" class="card state-box" aria-live="polite">
+      <div class="spinner" aria-hidden="true"></div>
+      <h2>Loading shared chain...</h2>
+      <p>Fetching public routing details from Ducks Cloud.</p>
+    </section>
+
+    <section id="error-state" class="card state-box hidden" aria-live="polite">
+      <h2 id="error-title">Chain not found</h2>
+      <p id="error-message">This share link may be invalid, private, or removed by its creator.</p>
+      <div class="actions" style="justify-content:center;margin-bottom:0;">
+        <a class="btn btn-primary" href="https://github.com/duhruh/ducks/releases/latest">Download Ducks for Windows</a>
+        <a class="btn btn-secondary" href="./">Back to Ducks</a>
+      </div>
+    </section>
+
+    <article id="chain-card" class="card hidden">
+      <div class="eyebrow">Public Audio Chain</div>
+      <h1 id="chain-title">Untitled Chain</h1>
+
+      <div class="meta-row">
+        <a id="creator-badge" class="creator hidden" href="#">
+          <span id="creator-avatar-slot"></span>
+          <span id="creator-name"></span>
+        </a>
+        <span id="fav-pill" class="pill pill-gold hidden"></span>
+        <span id="stats-pill" class="pill"></span>
+      </div>
+
+      <p id="chain-description" class="description hidden"></p>
+      <div id="chain-tags" class="tags hidden"></div>
+
+      <div class="actions">
+        <a id="open-in-ducks-btn" class="btn btn-primary" href="#">Open in Ducks</a>
+        <button id="copy-link-btn" class="btn btn-secondary" type="button">Copy Share Link</button>
+        <a class="btn btn-gold" href="https://github.com/duhruh/ducks/releases/latest">Download Ducks for Windows</a>
+      </div>
+
+      <div class="section-title">Signal Path</div>
+      <div id="signal-path" class="signal-path"></div>
+    </article>
+  </main>
+
+  <footer>
+    Ducks — Hardware-inspired Windows studio mixer, AI denoise, and VST3 patchbay.
+  </footer>
+
+  <script>
+    (function () {
+      var API_BASE = "https://api.ducks.duhruh.dev";
+      var ID_RE = /^[a-zA-Z0-9_-]{3,64}$/;
+
+      var loadingState = document.getElementById("loading-state");
+      var errorState = document.getElementById("error-state");
+      var errorTitle = document.getElementById("error-title");
+      var errorMessage = document.getElementById("error-message");
+      var chainCard = document.getElementById("chain-card");
+      var chainTitle = document.getElementById("chain-title");
+      var creatorBadge = document.getElementById("creator-badge");
+      var creatorAvatarSlot = document.getElementById("creator-avatar-slot");
+      var creatorName = document.getElementById("creator-name");
+      var favPill = document.getElementById("fav-pill");
+      var statsPill = document.getElementById("stats-pill");
+      var chainDescription = document.getElementById("chain-description");
+      var chainTags = document.getElementById("chain-tags");
+      var openInDucksBtn = document.getElementById("open-in-ducks-btn");
+      var copyLinkBtn = document.getElementById("copy-link-btn");
+      var signalPath = document.getElementById("signal-path");
+
+      function showError(title, message) {
+        loadingState.classList.add("hidden");
+        chainCard.classList.add("hidden");
+        errorTitle.textContent = title;
+        errorMessage.textContent = message;
+        errorState.classList.remove("hidden");
+      }
+
+      function getInitials(name) {
+        var cleaned = String(name || "D").trim();
+        var parts = cleaned.split(/\s+/).filter(Boolean);
+        if (parts.length >= 2) {
+          return (parts[0][0] + parts[1][0]).toUpperCase();
+        }
+        return cleaned.slice(0, 2).toUpperCase();
+      }
+
+      function isSafeHttpsUrl(url) {
+        return typeof url === "string" && /^https:\/\/[^\s]+$/i.test(url.trim());
+      }
+
+      function renderChain(owned, chainId) {
+        var title = owned.name || (owned.graph && owned.graph.id) || "Untitled Chain";
+        chainTitle.textContent = title;
+        document.title = title + " — Ducks Chain";
+
+        var author = owned.ownerUsername || "";
+        if (author) {
+          creatorAvatarSlot.textContent = "";
+          if (isSafeHttpsUrl(owned.ownerPhotoUrl)) {
+            var img = document.createElement("img");
+            img.className = "avatar-img";
+            img.src = owned.ownerPhotoUrl.trim();
+            img.alt = author + " avatar";
+            img.referrerPolicy = "no-referrer";
+            creatorAvatarSlot.appendChild(img);
+          } else {
+            var badge = document.createElement("span");
+            badge.className = "avatar-initials";
+            badge.textContent = getInitials(author);
+            creatorAvatarSlot.appendChild(badge);
+          }
+          creatorName.textContent = "by " + author;
+          var creatorHref = owned.owner
+            ? "creator.html?id=" + encodeURIComponent(owned.owner)
+            : "creator.html?u=" + encodeURIComponent(author);
+          creatorBadge.setAttribute("href", creatorHref);
+          creatorBadge.classList.remove("hidden");
+        }
+
+        var favCount = Number(owned.favoriteCount || 0);
+        if (favCount > 0) {
+          favPill.textContent = "★ " + favCount + (favCount === 1 ? " favorite" : " favorites");
+          favPill.classList.remove("hidden");
+        }
+
+        var nodes = (owned.graph && Array.isArray(owned.graph.nodes)) ? owned.graph.nodes : [];
+        var conns = (owned.graph && Array.isArray(owned.graph.connections)) ? owned.graph.connections : [];
+        statsPill.textContent = nodes.length + (nodes.length === 1 ? " node" : " nodes") +
+          " · " + conns.length + (conns.length === 1 ? " connection" : " connections");
+
+        if (owned.description) {
+          chainDescription.textContent = owned.description;
+          chainDescription.classList.remove("hidden");
+        }
+
+        var tags = Array.isArray(owned.tags) ? owned.tags : [];
+        if (tags.length > 0) {
+          chainTags.textContent = "";
+          tags.forEach(function (tag) {
+            var pill = document.createElement("span");
+            pill.className = "pill pill-gold";
+            pill.textContent = String(tag);
+            chainTags.appendChild(pill);
+          });
+          chainTags.classList.remove("hidden");
+        }
+
+        var deepLink = "ducks://chain/" + encodeURIComponent(chainId);
+        openInDucksBtn.setAttribute("href", deepLink);
+
+        copyLinkBtn.addEventListener("click", function () {
+          var shareUrl = window.location.origin + window.location.pathname + "?id=" + encodeURIComponent(chainId);
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(shareUrl).then(function () {
+              copyLinkBtn.textContent = "Copied!";
+              window.setTimeout(function () {
+                copyLinkBtn.textContent = "Copy Share Link";
+              }, 2000);
+            }).catch(function () {
+              copyLinkBtn.textContent = "Copy failed";
+            });
+          }
+        });
+
+        signalPath.textContent = "";
+        if (nodes.length === 0) {
+          var empty = document.createElement("span");
+          empty.style.color = "#94a3b8";
+          empty.textContent = "No nodes stored in this chain.";
+          signalPath.appendChild(empty);
+        } else {
+          var sorted = nodes.slice().sort(function (a, b) {
+            var ax = (a && a.position && typeof a.position.x === "number") ? a.position.x : 0;
+            var bx = (b && b.position && typeof b.position.x === "number") ? b.position.x : 0;
+            return ax - bx;
+          });
+          sorted.forEach(function (node, index) {
+            if (index > 0) {
+              var arrow = document.createElement("span");
+              arrow.className = "node-arrow";
+              arrow.textContent = "→";
+              arrow.setAttribute("aria-hidden", "true");
+              signalPath.appendChild(arrow);
+            }
+            var box = document.createElement("div");
+            box.className = "node-box";
+            var label = (node && node.instance && node.instance.name) ||
+              (node && node.type) ||
+              (node && node.id) ||
+              "Node";
+            var titleSpan = document.createElement("span");
+            titleSpan.textContent = String(label);
+            box.appendChild(titleSpan);
+
+            if (node && node.instance && node.instance.pluginFormat) {
+              var sub = document.createElement("span");
+              sub.className = "node-sub";
+              sub.textContent = String(node.instance.pluginFormat);
+              box.appendChild(sub);
+            }
+            signalPath.appendChild(box);
+          });
+        }
+
+        loadingState.classList.add("hidden");
+        errorState.classList.add("hidden");
+        chainCard.classList.remove("hidden");
+      }
+
+      var params = new URLSearchParams(window.location.search);
+      var chainId = (params.get("id") || "").trim();
+      if (!ID_RE.test(chainId)) {
+        showError(
+          "Invalid share link",
+          "The link is missing a valid chain ID. Double-check the URL and try again."
+        );
+        return;
+      }
+
+      fetch(API_BASE + "/v1/public/graphs/" + encodeURIComponent(chainId), {
+        method: "GET"
+      })
+        .then(function (res) {
+          if (res.status === 404) {
+            throw new Error("NOT_FOUND");
+          }
+          if (!res.ok) {
+            throw new Error("HTTP_" + res.status);
+          }
+          return res.json();
+        })
+        .then(function (payload) {
+          if (!payload || !payload.graph) {
+            throw new Error("EMPTY");
+          }
+          renderChain(payload.graph, chainId);
+        })
+        .catch(function (err) {
+          if (err && err.message === "NOT_FOUND") {
+            showError(
+              "Chain not found",
+              "This audio chain is either private, removed, or does not exist."
+            );
+            return;
+          }
+          showError(
+            "Could not load chain",
+            "Unable to reach Ducks Cloud right now. Please try again in a moment."
+          );
+        });
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ducks Account Action</title>
+  <meta name="description" content="Verify your Ducks email address or reset your password.">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-void: #05080f;
+      --bg-shell: #0a101d;
+      --bg-deck: #0f172a;
+      --bg-panel: #152038;
+      --border: rgba(148, 163, 184, 0.16);
+      --border-hi: rgba(148, 163, 184, 0.3);
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --text-dim: #64748b;
+      --gold: #ffd43b;
+      --gold-hi: #ffea70;
+      --cobalt: #2979ff;
+      --cobalt-hi: #60a5fa;
+      --green: #22c55e;
+      --red: #f43f5e;
+      --font-display: "Space Grotesk", sans-serif;
+      --font-body: "Plus Jakarta Sans", sans-serif;
+      --font-mono: "JetBrains Mono", monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      min-height: 100%;
+      overflow-x: clip;
+      background:
+        radial-gradient(900px 420px at 15% -5%, rgba(41, 121, 255, 0.18), transparent 65%),
+        radial-gradient(700px 360px at 90% 10%, rgba(255, 212, 59, 0.1), transparent 60%),
+        var(--bg-void);
+      color: var(--text);
+      font-family: var(--font-body);
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: inherit; text-decoration: none; }
+    button, input { font-family: inherit; }
+
+    .container {
+      width: 100%;
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    .nav {
+      margin: 18px auto 0;
+      width: calc(100% - 32px);
+      max-width: 960px;
+      height: 60px;
+      padding: 0 18px 0 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      border-radius: 999px;
+      background: rgba(10, 16, 29, 0.82);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(16px);
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 1.05rem;
+    }
+    .brand img { width: 28px; height: 28px; border-radius: 8px; }
+    .brand-tag {
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      font-weight: 700;
+      color: var(--gold);
+      background: rgba(255, 212, 59, 0.12);
+      border: 1px solid rgba(255, 212, 59, 0.3);
+      letter-spacing: 0.06em;
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      font-size: 0.88rem;
+      color: var(--text-muted);
+    }
+    .nav-links a:hover { color: var(--text); }
+
+    main.container {
+      padding: 40px 24px 64px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .card {
+      width: 100%;
+      max-width: 480px;
+      background: linear-gradient(165deg, rgba(21, 32, 56, 0.96), rgba(10, 16, 29, 0.96));
+      border: 1px solid var(--border-hi);
+      border-radius: 20px;
+      padding: 32px 28px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+      text-align: center;
+    }
+    .card.form-mode { text-align: left; }
+
+    .status-icon {
+      width: 58px;
+      height: 58px;
+      margin: 0 auto 18px;
+      border-radius: 16px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.6rem;
+      font-weight: 700;
+      border: 1px solid rgba(96, 165, 250, 0.38);
+      background: rgba(41, 121, 255, 0.14);
+      color: var(--cobalt-hi);
+    }
+    .status-icon.success {
+      border-color: rgba(34, 197, 94, 0.45);
+      background: rgba(34, 197, 94, 0.14);
+      color: #4ade80;
+    }
+    .status-icon.error {
+      border-color: rgba(244, 63, 94, 0.45);
+      background: rgba(244, 63, 94, 0.14);
+      color: #fda4af;
+    }
+
+    h1 {
+      font-family: var(--font-display);
+      font-size: 1.6rem;
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+      margin-bottom: 10px;
+    }
+    .subtitle {
+      color: var(--text-muted);
+      font-size: 0.94rem;
+      margin-bottom: 22px;
+      overflow-wrap: anywhere;
+    }
+    .email-pill {
+      display: inline-block;
+      margin-bottom: 18px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: #bfdbfe;
+      background: rgba(41, 121, 255, 0.14);
+      border: 1px solid rgba(96, 165, 250, 0.3);
+      word-break: break-all;
+    }
+
+    .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+    .field label { font-size: 0.8rem; font-weight: 600; color: #cbd5e1; }
+    .input {
+      width: 100%;
+      padding: 11px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border-hi);
+      background: rgba(5, 8, 15, 0.78);
+      color: #f8fafc;
+      font-size: 0.94rem;
+      outline: none;
+      transition: border-color 0.15s ease;
+    }
+    .input:focus { border-color: var(--cobalt-hi); }
+
+    .alert {
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 0.86rem;
+      margin-bottom: 16px;
+      border: 1px solid rgba(244, 63, 94, 0.38);
+      background: rgba(244, 63, 94, 0.12);
+      color: #fda4af;
+      text-align: left;
+    }
+
+    .actions {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 6px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+      height: 44px;
+      padding: 0 18px;
+      border-radius: 11px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: transform 0.1s ease, opacity 0.15s ease, background-color 0.15s ease;
+    }
+    .btn:disabled { opacity: 0.68; cursor: not-allowed; transform: none; }
+    .btn:hover:not(:disabled) { transform: translateY(-1px); }
+    .btn-primary {
+      background: var(--cobalt);
+      color: #ffffff;
+      box-shadow: 0 8px 22px rgba(41, 121, 255, 0.28);
+    }
+    .btn-primary:hover:not(:disabled) { background: #3b82f6; }
+    .btn-secondary {
+      background: rgba(148, 163, 184, 0.08);
+      color: #e2e8f0;
+      border-color: var(--border-hi);
+    }
+    .btn-secondary:hover:not(:disabled) {
+      background: rgba(148, 163, 184, 0.16);
+      border-color: var(--cobalt-hi);
+    }
+
+    .spinner, .btn-spinner {
+      border-radius: 50%;
+      border-style: solid;
+      border-color: rgba(255, 255, 255, 0.28);
+      border-top-color: #ffffff;
+      animation: spin 0.75s linear infinite;
+      flex-shrink: 0;
+    }
+    .spinner {
+      width: 34px;
+      height: 34px;
+      margin: 0 auto 16px;
+      border-width: 3px;
+      border-color: rgba(96, 165, 250, 0.22);
+      border-top-color: var(--cobalt-hi);
+    }
+    .btn-spinner {
+      width: 15px;
+      height: 15px;
+      border-width: 2px;
+      display: inline-block;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .hidden { display: none !important; }
+
+    footer {
+      text-align: center;
+      color: var(--text-dim);
+      font-size: 0.82rem;
+      padding: 8px 20px 40px;
+      line-height: 1.55;
+      max-width: 720px;
+      margin: 0 auto;
+    }
+
+    @media (max-width: 680px) {
+      main.container { padding: 20px 16px 48px; }
+      .nav {
+        width: calc(100% - 24px);
+        margin: 12px auto 0;
+        height: auto;
+        padding: 12px 16px;
+        border-radius: 18px;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+      }
+      .nav-links {
+        width: 100%;
+        padding-top: 10px;
+        border-top: 1px solid var(--border);
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 6px 10px;
+        font-size: 0.84rem;
+      }
+      .nav-links a { padding: 4px 2px; }
+      .card { padding: 24px 18px; border-radius: 16px; }
+      .input { font-size: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="nav">
+    <a class="brand" href="./">
+      <img src="assets/favicon.svg" alt="Ducks logo">
+      <span>Ducks</span>
+      <span class="brand-tag">SECURITY</span>
+    </a>
+    <nav class="nav-links">
+      <a href="./">Overview</a>
+      <a href="docs.html">Docs</a>
+      <a href="account.html">Account</a>
+      <a href="https://github.com/duhruh/ducks/releases/latest">Releases</a>
+    </nav>
+  </header>
+
+  <main class="container">
+    <section id="action-card" class="card" aria-live="polite">
+      <div class="spinner" aria-hidden="true"></div>
+      <h1>Checking your link...</h1>
+      <p class="subtitle">Please wait a moment while we verify this request.</p>
+    </section>
+  </main>
+
+  <footer>
+    Ducks — Hardware-inspired Windows studio mixer, AI denoise, and VST3 patchbay.
+  </footer>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import {
+      applyActionCode,
+      checkActionCode,
+      confirmPasswordReset,
+      getAuth,
+      verifyPasswordResetCode,
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+
+    const FIREBASE_CONFIG = {
+      apiKey: "AIzaSyCYYmPeBS48a0yoDkIkOk7SvVzSBupuZrM",
+      authDomain: "ducks-duhruh.firebaseapp.com",
+      projectId: "ducks-duhruh",
+    };
+
+    const app = initializeApp(FIREBASE_CONFIG);
+    const auth = getAuth(app);
+    const card = document.getElementById("action-card");
+
+    function clearCard(isForm = false) {
+      card.textContent = "";
+      card.classList.toggle("form-mode", isForm);
+    }
+
+    function setButtonBusy(btn, busy, label) {
+      btn.disabled = busy;
+      btn.textContent = "";
+      if (busy) {
+        const spin = document.createElement("span");
+        spin.className = "btn-spinner";
+        spin.setAttribute("aria-hidden", "true");
+        btn.appendChild(spin);
+      }
+      btn.appendChild(document.createTextNode(label));
+    }
+
+    function appendIcon(kind, symbol) {
+      const icon = document.createElement("div");
+      icon.className = "status-icon" + (kind ? ` ${kind}` : "");
+      icon.textContent = symbol;
+      icon.setAttribute("aria-hidden", "true");
+      card.appendChild(icon);
+    }
+
+    function appendHeading(title, subtitle) {
+      const h1 = document.createElement("h1");
+      h1.textContent = title;
+      card.appendChild(h1);
+      if (subtitle) {
+        const p = document.createElement("p");
+        p.className = "subtitle";
+        p.textContent = subtitle;
+        card.appendChild(p);
+      }
+    }
+
+    function appendLinkActions(items) {
+      const wrap = document.createElement("div");
+      wrap.className = "actions";
+      items.forEach(({ label, href, primary }) => {
+        const a = document.createElement("a");
+        a.className = "btn " + (primary ? "btn-primary" : "btn-secondary");
+        a.href = href;
+        a.textContent = label;
+        wrap.appendChild(a);
+      });
+      card.appendChild(wrap);
+    }
+
+    function renderError(title, message, primaryLabel = "Go to My Account") {
+      clearCard(false);
+      appendIcon("error", "!");
+      appendHeading(title, message);
+      appendLinkActions([
+        { label: primaryLabel, href: "account.html", primary: true },
+        { label: "Back to Ducks", href: "./", primary: false },
+      ]);
+    }
+
+    function renderSuccess(title, message, primaryLabel = "Open My Account") {
+      clearCard(false);
+      appendIcon("success", "✓");
+      appendHeading(title, message);
+      appendLinkActions([
+        { label: primaryLabel, href: "account.html", primary: true },
+        { label: "Back to Ducks", href: "./", primary: false },
+      ]);
+    }
+
+    function describeActionError(err, fallback) {
+      const code = err?.code || "";
+      if (code === "auth/expired-action-code") {
+        return "This link has expired. Open your Ducks account to request a fresh one.";
+      }
+      if (code === "auth/invalid-action-code") {
+        return "This link has already been used or is no longer valid. If you already completed this step, you can sign in now.";
+      }
+      if (code === "auth/weak-password") {
+        return "Password must be at least 8 characters long.";
+      }
+      return err?.message || fallback;
+    }
+
+    function handleVerifyEmail(oobCode) {
+      clearCard(false);
+      appendIcon("", "✉");
+      appendHeading(
+        "Verify your email",
+        "Confirm your email address to secure your Ducks account and unlock cloud sync."
+      );
+
+      const errorBox = document.createElement("div");
+      errorBox.className = "alert hidden";
+      card.appendChild(errorBox);
+
+      const actions = document.createElement("div");
+      actions.className = "actions";
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn btn-primary";
+      btn.textContent = "Complete Verification";
+      let inFlight = false;
+
+      btn.addEventListener("click", async () => {
+        if (inFlight) return;
+        inFlight = true;
+        errorBox.classList.add("hidden");
+        setButtonBusy(btn, true, "Verifying...");
+        try {
+          await applyActionCode(auth, oobCode);
+          renderSuccess(
+            "Email verified",
+            "Your email address is confirmed. You're all set to use Ducks Cloud across web and desktop."
+          );
+        } catch (err) {
+          const code = err?.code || "";
+          if (code === "auth/expired-action-code" || code === "auth/invalid-action-code") {
+            renderError("Verification link expired or used", describeActionError(err, "Please request a new verification email."));
+            return;
+          }
+          errorBox.textContent = describeActionError(err, "Could not verify email. Please try again.");
+          errorBox.classList.remove("hidden");
+          setButtonBusy(btn, false, "Complete Verification");
+          inFlight = false;
+        }
+      });
+
+      actions.appendChild(btn);
+      const back = document.createElement("a");
+      back.className = "btn btn-secondary";
+      back.href = "account.html";
+      back.textContent = "Go to My Account";
+      actions.appendChild(back);
+      card.appendChild(actions);
+    }
+
+    async function handleResetPassword(oobCode) {
+      let email = "";
+      try {
+        email = await verifyPasswordResetCode(auth, oobCode);
+      } catch (err) {
+        renderError(
+          "Reset link expired or used",
+          describeActionError(err, "This password reset link is no longer valid."),
+          "Request a New Reset Link"
+        );
+        return;
+      }
+
+      clearCard(true);
+      const title = document.createElement("h1");
+      title.textContent = "Reset your password";
+      title.style.textAlign = "center";
+      card.appendChild(title);
+
+      const emailWrap = document.createElement("div");
+      emailWrap.style.textAlign = "center";
+      const pill = document.createElement("span");
+      pill.className = "email-pill";
+      pill.textContent = email;
+      emailWrap.appendChild(pill);
+      card.appendChild(emailWrap);
+
+      const errorBox = document.createElement("div");
+      errorBox.className = "alert hidden";
+      card.appendChild(errorBox);
+
+      const form = document.createElement("form");
+      const f1 = document.createElement("div");
+      f1.className = "field";
+      const l1 = document.createElement("label");
+      l1.setAttribute("for", "new-password");
+      l1.textContent = "New Password";
+      const i1 = document.createElement("input");
+      i1.id = "new-password";
+      i1.className = "input";
+      i1.type = "password";
+      i1.minLength = 8;
+      i1.required = true;
+      i1.placeholder = "At least 8 characters";
+      f1.appendChild(l1);
+      f1.appendChild(i1);
+
+      const f2 = document.createElement("div");
+      f2.className = "field";
+      const l2 = document.createElement("label");
+      l2.setAttribute("for", "confirm-password");
+      l2.textContent = "Confirm New Password";
+      const i2 = document.createElement("input");
+      i2.id = "confirm-password";
+      i2.className = "input";
+      i2.type = "password";
+      i2.minLength = 8;
+      i2.required = true;
+      i2.placeholder = "Re-enter new password";
+      f2.appendChild(l2);
+      f2.appendChild(i2);
+
+      const btn = document.createElement("button");
+      btn.type = "submit";
+      btn.className = "btn btn-primary";
+      btn.textContent = "Update Password";
+
+      form.appendChild(f1);
+      form.appendChild(f2);
+      form.appendChild(btn);
+
+      let inFlight = false;
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (inFlight) return;
+        errorBox.classList.add("hidden");
+        const nextPw = i1.value;
+        const confirmPw = i2.value;
+        if (nextPw.length < 8) {
+          errorBox.textContent = "Password must be at least 8 characters long.";
+          errorBox.classList.remove("hidden");
+          return;
+        }
+        if (nextPw !== confirmPw) {
+          errorBox.textContent = "Passwords do not match.";
+          errorBox.classList.remove("hidden");
+          return;
+        }
+        inFlight = true;
+        i1.disabled = true;
+        i2.disabled = true;
+        setButtonBusy(btn, true, "Updating password...");
+        try {
+          await confirmPasswordReset(auth, oobCode, nextPw);
+          renderSuccess(
+            "Password updated",
+            "Your Ducks password has been changed. Sign in with your new password to continue.",
+            "Sign In to Account"
+          );
+        } catch (err) {
+          const code = err?.code || "";
+          if (code === "auth/expired-action-code" || code === "auth/invalid-action-code") {
+            renderError("Reset link expired or used", describeActionError(err, "Please request a new reset link."), "Request a New Reset Link");
+            return;
+          }
+          errorBox.textContent = describeActionError(err, "Could not update password.");
+          errorBox.classList.remove("hidden");
+          i1.disabled = false;
+          i2.disabled = false;
+          setButtonBusy(btn, false, "Update Password");
+          inFlight = false;
+        }
+      });
+
+      card.appendChild(form);
+    }
+
+    async function handleRecoverEmail(oobCode) {
+      let restoredEmail = "";
+      try {
+        const info = await checkActionCode(auth, oobCode);
+        restoredEmail = info?.data?.email || "";
+      } catch (err) {
+        renderError("Recovery link expired or used", describeActionError(err, "This recovery link is no longer valid."));
+        return;
+      }
+
+      clearCard(false);
+      appendIcon("", "↺");
+      appendHeading(
+        "Restore your email",
+        restoredEmail
+          ? `Undo the email change and restore ${restoredEmail} on your Ducks account.`
+          : "Undo the recent email address change on your Ducks account."
+      );
+      const actions = document.createElement("div");
+      actions.className = "actions";
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn btn-primary";
+      btn.textContent = "Restore Email Address";
+      let inFlight = false;
+      btn.addEventListener("click", async () => {
+        if (inFlight) return;
+        inFlight = true;
+        setButtonBusy(btn, true, "Restoring...");
+        try {
+          await applyActionCode(auth, oobCode);
+          renderSuccess("Email restored", "Your original email address has been restored. Consider resetting your password if you did not make the change.");
+        } catch (err) {
+          renderError("Could not restore email", describeActionError(err, "Please try again or contact support."));
+        }
+      });
+      actions.appendChild(btn);
+      card.appendChild(actions);
+    }
+
+    const params = new URLSearchParams(window.location.search);
+    const mode = (params.get("mode") || "").trim();
+    const oobCode = (params.get("oobCode") || "").trim();
+
+    if (!mode || !oobCode) {
+      renderError("Invalid link", "This link is missing required verification details. Please use the latest email from Ducks.");
+    } else if (mode === "verifyEmail") {
+      handleVerifyEmail(oobCode);
+    } else if (mode === "resetPassword") {
+      void handleResetPassword(oobCode);
+    } else if (mode === "recoverEmail") {
+      void handleRecoverEmail(oobCode);
+    } else {
+      renderError("Unsupported action", "This link action isn't supported here. Please open your Ducks account to continue.");
+    }
+  </script>
+</body>
+</html>

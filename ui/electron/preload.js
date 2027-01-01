@@ -110,6 +110,8 @@ const ducksApi = {
     setLoginItem: (options) => ipcRenderer.invoke("app.setLoginItem", options),
     openWindowsSoundSettings: (page = "sound") =>
       ipcRenderer.invoke("app.openWindowsSoundSettings", page),
+    consumePendingDeepLink: () => ipcRenderer.invoke("app.consumePendingDeepLink"),
+    onDeepLink: (cb) => subscribe("app.deepLink", cb),
   },
   virtualDriver: {
     getStatus: () => ipcRenderer.invoke("virtualDriver.getStatus"),

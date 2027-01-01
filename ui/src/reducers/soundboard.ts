@@ -1,5 +1,9 @@
 import { createAsyncThunk, createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import { generateSoundKey } from "../components/soundboard/utils";
+import {
+  createDefaultSoundboardSounds,
+  DEFAULT_SOUNDBOARD_SOUNDS,
+} from "../data/defaultSounds";
 import { DEMO_SOUNDS } from "../data/demoData";
 import type { ThunkExtra } from "../store/types";
 import type { KeyBinding, PlaybackDeviceInfo, SoundItem } from "../types/models";
@@ -7,17 +11,29 @@ import { continueOffline, enterDemoMode, logoutUser } from "./auth";
 
 export interface SoundboardState {
   sounds: SoundItem[];
+  defaultsSeeded?: boolean;
   keyMap: Record<string, KeyBinding>;
   playbackDevice: string;
   devices: PlaybackDeviceInfo[];
 }
 
 const initialState: SoundboardState = {
-  sounds: [],
+  sounds: createDefaultSoundboardSounds(),
+  defaultsSeeded: true,
   keyMap: {},
   playbackDevice: "",
   devices: [],
 };
+
+function appendMissingDefaultSounds(state: SoundboardState): void {
+  const existingUuids = new Set(state.sounds.map((s) => s.uuid));
+  const existingPaths = new Set(state.sounds.map((s) => s.path));
+  for (const def of DEFAULT_SOUNDBOARD_SOUNDS) {
+    if (!existingUuids.has(def.uuid) && !existingPaths.has(def.path)) {
+      state.sounds.push({ ...def });
+    }
+  }
+}
 
 function clearDemoSoundboardState(state: SoundboardState): void {
   const demoUuids = new Set(
@@ -85,6 +101,16 @@ const soundboardSlice = createSlice({
         target.volume = action.payload.volume;
       }
     },
+    seedDefaultSoundsIfNeeded: (state) => {
+      if (!state.defaultsSeeded) {
+        appendMissingDefaultSounds(state);
+        state.defaultsSeeded = true;
+      }
+    },
+    restoreDefaultSounds: (state) => {
+      appendMissingDefaultSounds(state);
+      state.defaultsSeeded = true;
+    },
   },
   extraReducers: (builder) => {
     builder
@@ -121,6 +147,8 @@ export const {
   setPlaybackDevice,
   setPlaybackDevices,
   setSoundVolume,
+  seedDefaultSoundsIfNeeded,
+  restoreDefaultSounds,
 } = soundboardSlice.actions;
 
 export default soundboardSlice.reducer;

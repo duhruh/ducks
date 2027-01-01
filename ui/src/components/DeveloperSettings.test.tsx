@@ -8,9 +8,11 @@ import type { DucksState } from "../reducers/ducks";
 import type { SettingsState } from "../reducers/settings";
 import configureTheme from "../theme";
 import type { EngineDefaults } from "../types/ducksApi";
-import DuckSettings, { type DuckSettingsProps } from "./DuckSettings";
+import DeveloperSettings, {
+  type DeveloperSettingsProps,
+} from "./DeveloperSettings";
 
-const baseSettings: SettingsState = {
+const devSettings: SettingsState = {
   ducks: {
     exe: "C:/dev/audio/ducks/main.exe",
     configPath: "C:/dev/audio/ducks.toml",
@@ -19,24 +21,16 @@ const baseSettings: SettingsState = {
     onboardingCompleted: true,
     launchAtStartup: false,
     startMinimized: false,
-    developerMode: false,
+    developerMode: true,
     logs: [],
     endpoints: {
       audio: "127.0.0.1:50051",
-      auth: "http://127.0.0.1:8081",
-      graph: "http://127.0.0.1:8081",
+      auth: "",
+      graph: "",
     },
   },
   auth: {
     refreshBeforeTokenExpire: 60_000,
-  },
-};
-
-const devSettings: SettingsState = {
-  ...baseSettings,
-  ducks: {
-    ...baseSettings.ducks,
-    developerMode: true,
   },
 };
 
@@ -86,16 +80,33 @@ function stubEngineDefaults(defaults: EngineDefaults) {
       unregisterAll: vi.fn(),
       onEvent: vi.fn(() => () => {}),
     },
+    updater: {
+      previewSplash: vi.fn(async () => ({ ok: true })),
+      check: vi.fn(async () => ({
+        phase: "idle" as const,
+        currentVersion: "0.10.0",
+        message: "Ready",
+      })),
+      getStatus: vi.fn(async () => ({
+        phase: "idle" as const,
+        currentVersion: "0.10.0",
+        message: "Ready",
+      })),
+      download: vi.fn(async () => ({ ok: true })),
+      apply: vi.fn(async () => ({ ok: true })),
+      onStatus: vi.fn(() => () => {}),
+    } as never,
   };
 }
 
-function renderDuckSettings(overrides: Partial<DuckSettingsProps> = {}) {
-  const props: DuckSettingsProps = {
-    settings: baseSettings,
+function renderDeveloperSettings(
+  overrides: Partial<DeveloperSettingsProps> = {}
+) {
+  const props: DeveloperSettingsProps = {
+    settings: devSettings,
     ducks: baseDucks,
-    onClearDucksLogs: vi.fn(),
-    onStart: vi.fn(),
-    onStop: vi.fn(),
+    cloudAccountsEnabled: true,
+    onTurnOffDeveloperMode: vi.fn(),
     onRestart: vi.fn(),
     updateProcessConfig: vi.fn(),
     initializeClient: vi.fn(),
@@ -103,6 +114,9 @@ function renderDuckSettings(overrides: Partial<DuckSettingsProps> = {}) {
     onSetConfigPath: vi.fn(),
     onSelectEngineVariant: vi.fn(),
     onSetAudioEndpoint: vi.fn(),
+    onSetAuthEndpoint: vi.fn(),
+    onSetGraphEndpoint: vi.fn(),
+    onResetBackendEndpoints: vi.fn(),
     ...overrides,
   };
 
@@ -114,7 +128,7 @@ function renderDuckSettings(overrides: Partial<DuckSettingsProps> = {}) {
   render(
     <Provider store={store}>
       <ThemeProvider theme={configureTheme()}>
-        <DuckSettings {...props} />
+        <DeveloperSettings {...props} />
       </ThemeProvider>
     </Provider>
   );
@@ -122,12 +136,13 @@ function renderDuckSettings(overrides: Partial<DuckSettingsProps> = {}) {
   return props;
 }
 
-describe("DuckSettings Engine Backend switcher", () => {
+describe("DeveloperSettings", () => {
   afterEach(() => {
     delete window.ducksApi;
+    vi.unstubAllEnvs();
   });
 
-  it("hides the engine backend switcher when developerMode is false even when both engines exist", () => {
+  it("switches to native engine, updates executable path, and restarts when running", () => {
     stubEngineDefaults({
       exe: "C:/dev/audio/ducks/main.exe",
       configPath: "C:/dev/audio/ducks.toml",
@@ -139,43 +154,12 @@ describe("DuckSettings Engine Backend switcher", () => {
       },
     });
 
-    renderDuckSettings({
-      settings: baseSettings,
-      ducks: { ...baseDucks, isStarted: true, isRunning: true },
-    });
-
-    expect(
-      screen.queryByTestId("engine-variant-switcher")
-    ).not.toBeInTheDocument();
-    expect(screen.queryByTestId("engine-variant-juce")).not.toBeInTheDocument();
-    expect(
-      screen.queryByTestId("engine-variant-native")
-    ).not.toBeInTheDocument();
-  });
-
-  it("switches to native engine, updates executable path, and restarts when running (developerMode on)", () => {
-    stubEngineDefaults({
-      exe: "C:/dev/audio/ducks/main.exe",
-      configPath: "C:/dev/audio/ducks.toml",
-      isBundled: false,
-      engines: {
-        juce: "C:/dev/audio/ducks/main.exe",
-        native: "C:/dev/audio/native/main.exe",
-        activeDefault: "juce",
-      },
-    });
-
-    const props = renderDuckSettings({
-      settings: devSettings,
+    const props = renderDeveloperSettings({
       ducks: { ...baseDucks, isStarted: true, isRunning: true },
     });
 
     expect(screen.getByTestId("engine-variant-switcher")).toBeInTheDocument();
-    expect(screen.getByTestId("engine-variant-juce")).toBeInTheDocument();
-    const nativeButton = screen.getByTestId("engine-variant-native");
-    expect(nativeButton).toBeInTheDocument();
-
-    fireEvent.click(nativeButton);
+    fireEvent.click(screen.getByTestId("engine-variant-native"));
 
     expect(props.onSelectEngineVariant).toHaveBeenCalledWith("native");
     expect(props.onSetExe).toHaveBeenCalledWith("C:/dev/audio/native/main.exe");
@@ -198,10 +182,7 @@ describe("DuckSettings Engine Backend switcher", () => {
       },
     });
 
-    const props = renderDuckSettings({
-      settings: devSettings,
-      ducks: { ...baseDucks, isStarted: false, isRunning: false },
-    });
+    const props = renderDeveloperSettings();
 
     fireEvent.click(screen.getByTestId("engine-variant-native"));
 
@@ -214,7 +195,7 @@ describe("DuckSettings Engine Backend switcher", () => {
     expect(props.onRestart).not.toHaveBeenCalled();
   });
 
-  it("shows the engine backend switcher in packaged production builds when developerMode is on and both engines are bundled", () => {
+  it("shows the engine backend switcher in packaged production builds when both engines are bundled", () => {
     stubEngineDefaults({
       exe: "C:/Program Files/Ducks/resources/bin/ducks-engine.exe",
       configPath: "C:/Users/dev/AppData/Roaming/Ducks/ducks.toml",
@@ -226,7 +207,7 @@ describe("DuckSettings Engine Backend switcher", () => {
       },
     });
 
-    const props = renderDuckSettings({
+    const props = renderDeveloperSettings({
       settings: {
         ...devSettings,
         ducks: {
@@ -259,11 +240,69 @@ describe("DuckSettings Engine Backend switcher", () => {
       isBundled: true,
     });
 
-    renderDuckSettings({ settings: devSettings });
+    renderDeveloperSettings();
 
     expect(screen.queryByTestId("engine-variant-juce")).not.toBeInTheDocument();
     expect(
       screen.queryByTestId("engine-variant-native")
     ).not.toBeInTheDocument();
+  });
+
+  it("shows build default placeholders and resets custom backend endpoint overrides", () => {
+    vi.stubEnv("VITE_AUTH_URL", "https://api.ducks.duhruh.dev");
+    vi.stubEnv("VITE_GRAPH_URL", "https://api.ducks.duhruh.dev");
+
+    const props = renderDeveloperSettings({
+      settings: {
+        ...devSettings,
+        ducks: {
+          ...devSettings.ducks,
+          endpoints: {
+            audio: "127.0.0.1:50051",
+            auth: "https://custom.example.com",
+            graph: "",
+          },
+        },
+      },
+    });
+
+    expect(screen.getByTestId("backend-network-card")).toBeInTheDocument();
+    expect(screen.getByLabelText("Auth Service URL")).toHaveAttribute(
+      "placeholder",
+      "https://api.ducks.duhruh.dev"
+    );
+    expect(screen.getByLabelText("Graph Service URL")).toHaveAttribute(
+      "placeholder",
+      "https://api.ducks.duhruh.dev"
+    );
+    expect(
+      screen.getByTestId("effective-backend-endpoints")
+    ).toHaveTextContent("Effective Auth: https://custom.example.com");
+    expect(
+      screen.getByTestId("effective-backend-endpoints")
+    ).toHaveTextContent("Effective Graph: https://api.ducks.duhruh.dev");
+
+    fireEvent.click(screen.getByTestId("reset-backend-endpoints-button"));
+    expect(props.onResetBackendEndpoints).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByTestId("developer-mode-turn-off"));
+    expect(props.onTurnOffDeveloperMode).toHaveBeenCalledTimes(1);
+  });
+
+  it("hides Backend & Network card when cloud accounts are disabled and invokes previewSplash", () => {
+    stubEngineDefaults({
+      exe: "C:/Program Files/Ducks/resources/bin/ducks-engine.exe",
+      configPath: "C:/Users/dev/AppData/Roaming/Ducks/ducks.toml",
+      isBundled: true,
+    });
+
+    renderDeveloperSettings({ cloudAccountsEnabled: false });
+
+    expect(
+      screen.queryByTestId("backend-network-card")
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("preview-splash-button"));
+    expect(window.ducksApi?.updater?.previewSplash).toHaveBeenCalledTimes(1);
   });
 });

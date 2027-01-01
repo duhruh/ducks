@@ -1,4 +1,3 @@
-import AutoAwesomeRoundedIcon from "@mui/icons-material/AutoAwesomeRounded";
 import EqualizerRoundedIcon from "@mui/icons-material/EqualizerRounded";
 import HubRoundedIcon from "@mui/icons-material/HubRounded";
 import TuneRoundedIcon from "@mui/icons-material/TuneRounded";
@@ -16,15 +15,19 @@ import {
 import { styled } from "@mui/material/styles";
 import { useState, type FormEvent } from "react";
 import { shallowEqual, useSelector } from "react-redux";
-import { Navigate, useNavigate } from "react-router-dom";
+import { Navigate } from "react-router-dom";
 import DuckSvg from "../components/ducksStroke.svg?react";
+import { isFirebaseAuthEnabled } from "../config/firebase";
 import {
   clearAuthError,
+  clearMfaChallenge,
+  completeMfaLogin,
   continueOffline,
-  enterDemoMode,
   loginUser,
   registerUser,
+  sendPasswordReset,
 } from "../reducers/auth";
+import { clearPendingMfaResolver } from "../services/FirebaseAuthService";
 import { selectAuth, useAppDispatch } from "../store/hooks";
 import { DECK_COLORS } from "../theme";
 
@@ -79,17 +82,34 @@ async function digestPassword(password: string): Promise<string> {
 
 const LoginRegister = () => {
   const [isRegister, setIsRegister] = useState(false);
+  const [isForgotPassword, setIsForgotPassword] = useState(false);
+  const firebaseEnabled = isFirebaseAuthEnabled();
   const auth = useSelector(selectAuth, shallowEqual);
   const dispatch = useAppDispatch();
-  const navigate = useNavigate();
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
+
+    if (auth.mfaRequired) {
+      const code = String(formData.get("mfaCode") ?? "").trim();
+      const hintUid = auth.mfaHints?.[0]?.uid;
+      await dispatch(completeMfaLogin({ code, hintUid }));
+      return;
+    }
+
     const email = String(formData.get("email") ?? "").trim();
+
+    if (isForgotPassword) {
+      await dispatch(sendPasswordReset(email));
+      return;
+    }
+
     const username = String(formData.get("username") ?? "").trim();
     const rawPassword = String(formData.get("password") ?? "");
-    const password = await digestPassword(rawPassword);
+    const password = firebaseEnabled
+      ? rawPassword
+      : await digestPassword(rawPassword);
 
     if (isRegister) {
       await dispatch(registerUser({ email, username, password }));
@@ -100,12 +120,18 @@ const LoginRegister = () => {
 
   const toggleForm = () => {
     dispatch(clearAuthError());
+    setIsForgotPassword(false);
     setIsRegister((prev) => !prev);
   };
 
-  const handleEnterDemo = () => {
-    dispatch(enterDemoMode());
-    navigate("/dashboard");
+  const toggleForgotPassword = () => {
+    dispatch(clearAuthError());
+    setIsForgotPassword((prev) => !prev);
+  };
+
+  const handleCancelMfa = () => {
+    clearPendingMfaResolver();
+    dispatch(clearMfaChallenge());
   };
 
   if (auth.isLoggedIn) {
@@ -210,10 +236,20 @@ const LoginRegister = () => {
                 data-testid="login-register-text"
                 sx={{ color: "#f8fafc", mb: 0.5 }}
               >
-                {isRegister ? "Register" : "Login"}
+                {auth.mfaRequired
+                  ? "Two-Factor Verification"
+                  : isForgotPassword
+                  ? "Reset Password"
+                  : isRegister
+                  ? "Register"
+                  : "Login"}
               </Typography>
               <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-                {isRegister
+                {auth.mfaRequired
+                  ? "Enter the 6-digit code from your authenticator app."
+                  : isForgotPassword
+                  ? "Enter your email and we'll send you a password reset link."
+                  : isRegister
                   ? "Create an account to sync and share audio chains."
                   : "Sign in to access shared graphs and cloud presets."}
               </Typography>
@@ -222,39 +258,66 @@ const LoginRegister = () => {
                   {auth.error}
                 </Alert>
               )}
-              <TextField
-                label="Email"
-                autoComplete="email"
-                name="email"
-                required
-                fullWidth
-                autoFocus
-                size="small"
-                margin="normal"
-                inputProps={{ "data-testid": "email-textbox" }}
-              />
-              {isRegister && (
+              {auth.passwordResetSent && (
+                <Alert severity="success" sx={{ my: 1.5 }}>
+                  Password reset email sent. Check your inbox.
+                </Alert>
+              )}
+              {auth.mfaRequired ? (
                 <TextField
-                  label="Username"
+                  label="Authenticator Code"
+                  name="mfaCode"
                   required
                   fullWidth
+                  autoFocus
                   size="small"
-                  name="username"
                   margin="normal"
-                  inputProps={{ "data-testid": "username-textbox" }}
+                  inputProps={{
+                    "data-testid": "mfa-code-textbox",
+                    inputMode: "numeric",
+                    maxLength: 6,
+                    autoComplete: "one-time-code",
+                  }}
                 />
+              ) : (
+                <>
+                  <TextField
+                    label="Email"
+                    autoComplete="email"
+                    name="email"
+                    required
+                    fullWidth
+                    autoFocus
+                    size="small"
+                    margin="normal"
+                    inputProps={{ "data-testid": "email-textbox" }}
+                  />
+                  {!isForgotPassword && isRegister && (
+                    <TextField
+                      label="Username"
+                      required
+                      fullWidth
+                      size="small"
+                      name="username"
+                      margin="normal"
+                      inputProps={{ "data-testid": "username-textbox" }}
+                    />
+                  )}
+                  {!isForgotPassword && (
+                    <TextField
+                      label="Password"
+                      required
+                      fullWidth
+                      size="small"
+                      name="password"
+                      type="password"
+                      autoComplete={isRegister ? "new-password" : "current-password"}
+                      margin="normal"
+                      inputProps={{ "data-testid": "password-textbox" }}
+                    />
+                  )}
+                </>
               )}
-              <TextField
-                label="Password"
-                required
-                fullWidth
-                size="small"
-                name="password"
-                type="password"
-                autoComplete={isRegister ? "new-password" : "current-password"}
-                margin="normal"
-                inputProps={{ "data-testid": "password-textbox" }}
-              />
 
               <Button
                 type="submit"
@@ -265,49 +328,64 @@ const LoginRegister = () => {
                 data-testid="login-register-button"
                 sx={{ mt: 2, mb: 1 }}
               >
-                {isRegister ? "Register" : "Login"}
+                {auth.mfaRequired
+                  ? "Verify Code"
+                  : isForgotPassword
+                  ? "Send Reset Email"
+                  : isRegister
+                  ? "Register"
+                  : "Login"}
               </Button>
             </Box>
 
-            <Button
-              type="button"
-              onClick={toggleForm}
-              size="small"
-              sx={{ color: DECK_COLORS.blueLight }}
-              data-testid="login-register-switch-button"
-            >
-              {isRegister
-                ? "Have an account? Login."
-                : "Don't have an account? Register."}
-            </Button>
+            <Box sx={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 0.5 }}>
+              {auth.mfaRequired ? (
+                <Button
+                  type="button"
+                  onClick={handleCancelMfa}
+                  size="small"
+                  sx={{ color: DECK_COLORS.blueLight }}
+                  data-testid="mfa-cancel-button"
+                >
+                  Back to Login
+                </Button>
+              ) : (
+                <>
+                  <Button
+                    type="button"
+                    onClick={isForgotPassword ? toggleForgotPassword : toggleForm}
+                    size="small"
+                    sx={{ color: DECK_COLORS.blueLight }}
+                    data-testid="login-register-switch-button"
+                  >
+                    {isForgotPassword
+                      ? "Back to Login"
+                      : isRegister
+                      ? "Have an account? Login."
+                      : "Don't have an account? Register."}
+                  </Button>
+                  {firebaseEnabled && !isRegister && !isForgotPassword && (
+                    <Button
+                      type="button"
+                      onClick={toggleForgotPassword}
+                      size="small"
+                      sx={{ color: DECK_COLORS.blueLight }}
+                      data-testid="forgot-password-button"
+                    >
+                      Forgot password?
+                    </Button>
+                  )}
+                </>
+              )}
+            </Box>
 
             <Divider sx={{ my: 2 }}>
               <Typography variant="caption" color="text.secondary">
-                or try instantly
+                or continue offline
               </Typography>
             </Divider>
 
             <Box sx={{ display: "flex", flexDirection: "column", gap: 1.25 }}>
-              <Button
-                type="button"
-                fullWidth
-                variant="contained"
-                color="secondary"
-                startIcon={<AutoAwesomeRoundedIcon />}
-                onClick={handleEnterDemo}
-                data-testid="demo-account-button"
-                sx={{
-                  color: DECK_COLORS.shell,
-                  fontWeight: 700,
-                  boxShadow: "0 4px 16px rgba(255, 212, 59, 0.25)",
-                  "&:hover": {
-                    backgroundColor: DECK_COLORS.yellowLight,
-                    boxShadow: "0 6px 22px rgba(255, 212, 59, 0.36)",
-                  },
-                }}
-              >
-                Explore Demo Account (Sample Data)
-              </Button>
               <Button
                 type="button"
                 fullWidth

@@ -11,7 +11,8 @@ const {
 initVelopackApp();
 
 if (process.platform === "win32") {
-  app.setAppUserModelId("dev.ducksapp");
+  // Must match Velopack's Start Menu shortcut AUMID (`velopack.<packId>`, from `--packId Ducks`).
+  app.setAppUserModelId("velopack.Ducks");
 }
 
 const { enableWindowEvents, attachWindowListeners } = require("../electron/window");
@@ -33,7 +34,46 @@ let trayWindow = null;
 let lastTrayBlurAt = 0;
 let appTray = null;
 let isQuitting = false;
+let pendingDeepLinkUrl = extractDeepLinkFromArgv(process.argv);
 let stopProcess = () => {};
+
+function extractDeepLinkFromArgv(argv) {
+  if (!Array.isArray(argv)) {
+    return null;
+  }
+  for (const arg of argv) {
+    if (typeof arg === "string" && arg.toLowerCase().startsWith("ducks://")) {
+      return arg.trim();
+    }
+  }
+  return null;
+}
+
+function dispatchDeepLink(rawUrl) {
+  if (typeof rawUrl !== "string" || !rawUrl.toLowerCase().startsWith("ducks://")) {
+    return;
+  }
+  const trimmed = rawUrl.trim();
+  if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isLoading()) {
+    mainWindow.webContents.send("app.deepLink", trimmed);
+    return;
+  }
+  pendingDeepLinkUrl = trimmed;
+}
+
+function registerDeepLinkProtocol() {
+  try {
+    if (process.defaultApp && process.argv.length >= 2) {
+      app.setAsDefaultProtocolClient("ducks", process.execPath, [
+        path.resolve(process.argv[1]),
+      ]);
+    } else {
+      app.setAsDefaultProtocolClient("ducks");
+    }
+  } catch {
+    // Ignore protocol registration errors in restricted dev environments.
+  }
+}
 let stopKeybinding = () => {};
 let closeDucksClient = () => {};
 let handlersRegistered = false;
@@ -195,10 +235,20 @@ const gotSingleInstanceLock = app.requestSingleInstanceLock();
 if (!gotSingleInstanceLock) {
   app.quit();
 } else {
-  app.on("second-instance", () => {
+  app.on("second-instance", (_event, argv) => {
+    const deepLink = extractDeepLinkFromArgv(argv);
     showMainWindow();
+    if (deepLink) {
+      dispatchDeepLink(deepLink);
+    }
   });
 }
+
+app.on("open-url", (event, rawUrl) => {
+  event.preventDefault();
+  showMainWindow();
+  dispatchDeepLink(rawUrl);
+});
 
 function broadcastUpdateStatus(status) {
   const targets = [splashWindow, mainWindow];
@@ -533,6 +583,12 @@ function registerAppStartupHandlers() {
       return { ok: false, error: err?.message || String(err) };
     }
   });
+
+  ipcMain.handle("app.consumePendingDeepLink", () => {
+    const url = pendingDeepLinkUrl;
+    pendingDeepLinkUrl = null;
+    return url;
+  });
 }
 
 function registerIpcAndProtocols() {
@@ -622,6 +678,7 @@ if (gotSingleInstanceLock) {
       }
     );
 
+    registerDeepLinkProtocol();
     registerIpcAndProtocols();
 
     const shouldShowSplash =

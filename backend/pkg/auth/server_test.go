@@ -468,3 +468,88 @@ func Test_authServer_GetUser(t *testing.T) {
 		})
 	}
 }
+
+func Test_authServer_FirebaseMode(t *testing.T) {
+	uid := uuid.New()
+	repo := &FakeUserRepo{
+		usersByUuid:  map[uuid.UUID]*models.User{},
+		usersByEmail: map[string]*models.User{},
+	}
+	srv := NewServerWithOptions(repo, nil, true)
+
+	t.Run("LoginUser returns Unimplemented", func(t *testing.T) {
+		if _, err := srv.LoginUser(context.Background(), &as.LoginUserRequest{}); err == nil {
+			t.Fatal("expected Unimplemented error for LoginUser in firebase mode")
+		}
+	})
+
+	t.Run("CreateUser requires authenticated context", func(t *testing.T) {
+		if _, err := srv.CreateUser(context.Background(), &as.CreateUserRequest{
+			User: &as.User{Email: "fb@example.com", Username: "fb"},
+		}); err == nil {
+			t.Fatal("expected Unauthenticated error when context has no user UUID")
+		}
+	})
+
+	t.Run("CreateUser creates profile for authenticated firebase user", func(t *testing.T) {
+		resp, err := srv.CreateUser(WithUserUUID(context.Background(), uid), &as.CreateUserRequest{
+			User: &as.User{Email: "fb@example.com", Username: "FB Duck"},
+		})
+		if err != nil {
+			t.Fatalf("CreateUser() error = %v", err)
+		}
+		if resp.GetUser().GetUuid() != uid.String() {
+			t.Errorf("Uuid = %q, want %q", resp.GetUser().GetUuid(), uid.String())
+		}
+		if resp.GetUser().GetUsername() != "FB Duck" {
+			t.Errorf("Username = %q, want FB Duck", resp.GetUser().GetUsername())
+		}
+	})
+
+	t.Run("CreateUser updates existing profile idempotently", func(t *testing.T) {
+		repo.usersByUuid[uid] = &models.User{
+			UUID:     uid,
+			Email:    "old@example.com",
+			Username: "Old",
+			Role:     models.UserRole,
+		}
+		resp, err := srv.CreateUser(WithUserUUID(context.Background(), uid), &as.CreateUserRequest{
+			User: &as.User{Email: "new@example.com", Username: "New Name", PhotoUrl: "https://example.com/a.png"},
+		})
+		if err != nil {
+			t.Fatalf("CreateUser() error = %v", err)
+		}
+		if resp.GetUser().GetEmail() != "new@example.com" || resp.GetUser().GetUsername() != "New Name" || resp.GetUser().GetPhotoUrl() != "https://example.com/a.png" {
+			t.Errorf("unexpected updated profile: %+v", resp.GetUser())
+		}
+	})
+
+	t.Run("UpdateUser upserts missing profile and clears photo_url", func(t *testing.T) {
+		missingUID := uuid.New()
+		resp, err := srv.UpdateUser(WithUserUUID(context.Background(), missingUID), &as.UpdateUserRequest{
+			User: &as.User{Email: "upserted@example.com", Username: "Upserted Duck", PhotoUrl: "https://example.com/duck.png"},
+		})
+		if err != nil {
+			t.Fatalf("UpdateUser(upsert) error = %v", err)
+		}
+		if resp.GetUser().GetUuid() != missingUID.String() || resp.GetUser().GetUsername() != "Upserted Duck" || resp.GetUser().GetPhotoUrl() != "https://example.com/duck.png" {
+			t.Errorf("unexpected upserted user: %+v", resp.GetUser())
+		}
+
+		cleared, err := srv.UpdateUser(WithUserUUID(context.Background(), uid), &as.UpdateUserRequest{
+			User: &as.User{Username: "Cleared Duck", PhotoUrl: ""},
+		})
+		if err != nil {
+			t.Fatalf("UpdateUser(clear photo) error = %v", err)
+		}
+		if cleared.GetUser().GetUsername() != "Cleared Duck" || cleared.GetUser().GetPhotoUrl() != "" {
+			t.Errorf("expected cleared photo_url, got %+v", cleared.GetUser())
+		}
+	})
+
+	t.Run("DeleteUser succeeds when profile doc does not exist", func(t *testing.T) {
+		if _, err := srv.DeleteUser(WithUserUUID(context.Background(), uuid.New()), &as.DeleteUserRequest{}); err != nil {
+			t.Fatalf("DeleteUser(missing) error = %v", err)
+		}
+	})
+}

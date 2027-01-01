@@ -60,27 +60,43 @@ const DragRegion = styled(Box)({
 });
 
 const StyledDucksLogo = styled(DuckSvg, {
-  shouldForwardProp: (prop) => prop !== "active",
-})<{ active?: boolean }>(({ active }) => ({
-  overflow: "visible",
-  height: "24px",
-  width: "24px",
-  flexShrink: 0,
-  transition: "filter 0.25s ease",
-  ".duck": {
-    stroke: active ? DECK_COLORS.yellowLight : "#64748b",
-    transition: "stroke 0.25s ease",
-  },
-  filter: active ? "drop-shadow(0 0 8px rgba(255, 212, 59, 0.85))" : "none",
-  ".duck-body,.duck-wing": {
-    strokeWidth: "33px",
-  },
-  ".duck-eye": {
-    fill: active ? DECK_COLORS.yellowLight : "#64748b",
-    strokeWidth: "0",
-    transition: "fill 0.25s ease",
-  },
-}));
+  shouldForwardProp: (prop) => prop !== "active" && prop !== "developerMode",
+})<{ active?: boolean; developerMode?: boolean }>(({ active, developerMode }) => {
+  const color = developerMode
+    ? active
+      ? "#00e5ff"
+      : "#38bdf8"
+    : active
+    ? DECK_COLORS.yellowLight
+    : "#64748b";
+  const filter = developerMode
+    ? active
+      ? "drop-shadow(0 0 8px rgba(0, 229, 255, 0.95)) drop-shadow(0 0 16px rgba(41, 121, 255, 0.65))"
+      : "drop-shadow(0 0 6px rgba(56, 189, 248, 0.8))"
+    : active
+    ? "drop-shadow(0 0 8px rgba(255, 212, 59, 0.85))"
+    : "none";
+  return {
+    overflow: "visible",
+    height: "24px",
+    width: "24px",
+    flexShrink: 0,
+    transition: "filter 0.25s ease",
+    ".duck": {
+      stroke: color,
+      transition: "stroke 0.25s ease",
+    },
+    filter,
+    ".duck-body,.duck-wing": {
+      strokeWidth: "33px",
+    },
+    ".duck-eye": {
+      fill: color,
+      strokeWidth: "0",
+      transition: "fill 0.25s ease",
+    },
+  };
+});
 
 const WindowControlButton = styled(IconButton, {
   shouldForwardProp: (prop) => prop !== "isClose",
@@ -224,13 +240,13 @@ const TopBar = ({
         <Box
           data-testid="topbar-duck-logo"
           onClick={handleDuckLogoClick}
-          title={
+          title={`${
             ducks.isRunning
               ? "Engine Running"
               : isDemoActive
               ? "Demo Mode Active"
               : "Engine Stopped"
-          }
+          }${developerMode ? " · Developer Mode" : ""}`}
           sx={{
             ["WebkitAppRegion" as string]: "no-drag",
             cursor: "default",
@@ -242,7 +258,12 @@ const TopBar = ({
             flexShrink: 0,
           }}
         >
-          <StyledDucksLogo active={isEngineLit} />
+          <StyledDucksLogo
+            active={isEngineLit}
+            developerMode={developerMode}
+            data-testid="topbar-duck-svg"
+            data-developer-mode={developerMode ? "true" : "false"}
+          />
         </Box>
 
         {(!cloudAccountsEnabled || auth.isLoggedIn) && (
@@ -532,10 +553,10 @@ const TopBar = ({
             px: 1.5,
             borderRadius: "10px",
             bgcolor: "#09172e",
-            color: devToast.enabled ? DECK_COLORS.yellowLight : "#cbd5e1",
+            color: devToast.enabled ? "#00e5ff" : "#cbd5e1",
             border: `1px solid ${
               devToast.enabled
-                ? "rgba(255, 212, 59, 0.45)"
+                ? "rgba(0, 229, 255, 0.45)"
                 : "rgba(148, 163, 184, 0.3)"
             }`,
             boxShadow: "0 10px 28px rgba(0, 0, 0, 0.5)",

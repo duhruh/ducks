@@ -18,6 +18,9 @@ import { shallowEqual, useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import BuiltinNodeInspector from "../components/BuiltinNodeInspector";
 import PluginParamInspector from "../components/PluginParamInspector";
+import PublishChainDialog, {
+  type PublishChainPayload,
+} from "../components/PublishChainDialog";
 import ConnectionLine from "../components/graph/ConnectionLine";
 import {
   edgeTypeNames,
@@ -30,6 +33,7 @@ import {
 } from "../components/graph/types";
 import GraphToolbar from "../components/GraphToolbar";
 import PluginList from "../components/PluginList";
+import { isCloudAccountsEnabled } from "../config/features";
 import { deepCopy, generateId } from "../core/utils";
 import { isBuiltinDucksPlugin } from "../data/builtinPlugins";
 import { STARTER_PRESETS, type StarterPreset } from "../data/starterPresets";
@@ -37,12 +41,14 @@ import {
   runGraph,
   setCurrentlyRunningGraph,
   stopGraph,
+  toggleCloudGraphPublished,
   upsertSavedGraph,
 } from "../reducers/dashboard";
 import {
   addGraphConnection,
   addGraphMessage,
   addMidiNodes,
+  copyActiveAbSlot,
   deleteGraph,
   deleteGraphNode,
   deleteMidiNodes,
@@ -56,6 +62,7 @@ import {
   setOwnedGraphName,
   setPluginParameter,
   spliceGraphConnections,
+  switchAbSlot,
   toggleGraphNodeLock,
   undoGraph,
   updateGraphNodePosition,
@@ -1228,6 +1235,82 @@ const GraphEditor = () => {
     event.dataTransfer.effectAllowed = "move";
   };
 
+  const [publishDialogOpen, setPublishDialogOpen] = useState(false);
+  const [publishBusy, setPublishBusy] = useState(false);
+
+  const canPublishGraph =
+    isCloudAccountsEnabled() &&
+    auth.isLoggedIn &&
+    !auth.isOffline &&
+    !auth.isDemo &&
+    Boolean(auth.token);
+
+  const matchingCloudGraph = useMemo(
+    () =>
+      dashboard.cloudGraphs.find(
+        (g) =>
+          (graph.ownedGraph.uuid && g.uuid === graph.ownedGraph.uuid) ||
+          (graph.editGraph.id && g.graph?.id === graph.editGraph.id)
+      ),
+    [dashboard.cloudGraphs, graph.ownedGraph.uuid, graph.editGraph.id]
+  );
+
+  const handleTogglePublish = () => {
+    setPublishDialogOpen(true);
+  };
+
+  const handleSubmitPublishListing = async (payload: PublishChainPayload) => {
+    setPublishBusy(true);
+    try {
+      const localProto = graphToProto(graph.editGraph);
+      await dispatch(
+        toggleCloudGraphPublished({
+          uuid: matchingCloudGraph?.uuid ?? graph.ownedGraph.uuid,
+          localGraph: localProto,
+          published: payload.published,
+          name: payload.name,
+          description: payload.description,
+          tags: payload.tags,
+        })
+      ).unwrap();
+      dispatch(
+        addGraphMessage({
+          severity: "success",
+          text: payload.published
+            ? "Chain published to Discover."
+            : "Chain listing saved as private.",
+        })
+      );
+    } finally {
+      setPublishBusy(false);
+    }
+  };
+
+  const handleSwitchAbSlot = (slot: "A" | "B") => {
+    dispatch(switchAbSlot(slot));
+    const nextGraph = store.getState().graph.editGraph;
+    if (isCurrentGraphRunning()) {
+      void services.audio.CreateGraph({ graph: graphToProto(nextGraph) });
+    }
+    dispatch(
+      addGraphMessage({
+        severity: "info",
+        text: `Switched to Compare Slot ${slot}.`,
+      })
+    );
+  };
+
+  const handleCopyAbSlot = () => {
+    dispatch(copyActiveAbSlot());
+    const active = graph.abCompare?.activeSlot ?? "A";
+    dispatch(
+      addGraphMessage({
+        severity: "success",
+        text: `Copied Slot ${active} to Slot ${active === "A" ? "B" : "A"}.`,
+      })
+    );
+  };
+
   return (
     <StyledGraphEditor data-testid="graph">
       {graph.messages.map((message, i) => (
@@ -1255,6 +1338,11 @@ const GraphEditor = () => {
         runGraph={onRunGraph}
         onStopGraph={onStopGraph}
         onShareGraph={onShareGraph}
+        canPublish={canPublishGraph}
+        isPublished={Boolean(
+          matchingCloudGraph?.published ?? graph.ownedGraph.published
+        )}
+        onTogglePublish={handleTogglePublish}
         isRunning={running}
         liveLabel={liveLabel}
         isBuiltInDefault={isEditingBuiltInDefault}
@@ -1270,8 +1358,29 @@ const GraphEditor = () => {
         canRedo={canRedo}
         onUndo={onUndo}
         onRedo={onRedo}
+        abSlot={graph.abCompare?.activeSlot ?? "A"}
+        onSwitchAbSlot={handleSwitchAbSlot}
+        onCopyAbSlot={handleCopyAbSlot}
         onExportGraph={onExportGraph}
         onImportGraph={onImportGraph}
+      />
+      <PublishChainDialog
+        open={publishDialogOpen}
+        initialName={
+          matchingCloudGraph?.name || graph.ownedGraph.name || graph.editGraph.id
+        }
+        initialDescription={
+          matchingCloudGraph?.description ?? graph.ownedGraph.description ?? ""
+        }
+        initialTags={
+          matchingCloudGraph?.tags ?? graph.ownedGraph.tags ?? []
+        }
+        initialPublished={Boolean(
+          matchingCloudGraph?.published ?? graph.ownedGraph.published ?? true
+        )}
+        busy={publishBusy}
+        onClose={() => setPublishDialogOpen(false)}
+        onSubmit={handleSubmitPublishListing}
       />
       {activeMixerStrips.length > 0 && (
         <Box

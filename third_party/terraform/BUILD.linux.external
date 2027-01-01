@@ -1,0 +1,7 @@
+exports_files(["terraform"], visibility = ["//visibility:public"])
+
+filegroup(
+    name = "binary",
+    srcs = ["terraform"],
+    visibility = ["//visibility:public"],
+)

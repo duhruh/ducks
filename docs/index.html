@@ -12,10 +12,10 @@
 
     gtag('config', 'G-35P9S11PFM');
   </script>
-  <title>Ducks — Studio Audio Mixer, AI Denoise &amp; VST3 Patchbay</title>
-  <meta name="description" content="A hardware-inspired Windows studio audio mixer with A1/A2/B1/B2 buses, zero-cable WASAPI per-app capture, 7 built-in Ducks DSP nodes including AI RNNoise, VST3 hosting, live FFT metering, and global-hotkey soundboards.">
-  <meta property="og:title" content="Ducks v0.7.0 — Studio Audio Mixer, AI Denoise &amp; VST3 Patchbay">
-  <meta property="og:description" content="Multi-channel studio mixer, Windows per-app audio capture, AI RNNoise &amp; Spectral Denoise, VST3 DSP patchbay, and global-hotkey soundboard.">
+  <title>Ducks: Studio Audio Mixer, AI Denoise &amp; VST3 Patchbay</title>
+  <meta name="description" content="A hardware-inspired Windows studio audio mixer with A1/A2/B1/B2 buses, Ducks Virtual Audio Driver, WASAPI per-app capture, native C++20 engine, 7 built-in DSP nodes including AI RNNoise, native WinMM MIDI, VST3 hosting, and global-hotkey soundboards.">
+  <meta property="og:title" content="Ducks v0.10.5: Studio Audio Mixer, AI Denoise &amp; VST3 Patchbay">
+  <meta property="og:description" content="Multi-channel studio mixer, Windows per-app audio capture, Ducks Virtual Audio Driver, native C++20 engine, AI RNNoise, native WinMM MIDI, VST3 DSP patchbay, and a built-in soundboard deck.">
   <meta property="og:image" content="https://duhruh.me/ducks/assets/mixer.png">
   <meta property="og:type" content="website">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -57,7 +57,7 @@
       color: var(--text);
       overflow-x: hidden;
       -webkit-font-smoothing: antialiased;
-      line-height: 1.5;
+      line-height: 1.6;
     }
 
     /* Subtle machined metal grain */
@@ -77,26 +77,26 @@
 
     .container {
       width: 100%;
-      max-width: 1200px;
+      max-width: 1220px;
       margin: 0 auto;
-      padding: 0 24px;
+      padding: 0 32px;
     }
 
     /* Navigation */
     .nav {
       position: fixed;
-      top: 16px;
+      top: 18px;
       left: 50%;
       transform: translateX(-50%);
-      width: calc(100% - 32px);
-      max-width: 1160px;
-      height: 60px;
-      padding: 0 18px 0 20px;
+      width: calc(100% - 36px);
+      max-width: 1180px;
+      height: 62px;
+      padding: 0 18px 0 22px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       border-radius: 999px;
-      background: rgba(10, 16, 29, 0.72);
+      background: rgba(10, 16, 29, 0.78);
       backdrop-filter: blur(18px) saturate(140%);
       -webkit-backdrop-filter: blur(18px) saturate(140%);
       border: 1px solid var(--border-hi);
@@ -127,7 +127,7 @@
     .nav-links {
       display: flex;
       align-items: center;
-      gap: 28px;
+      gap: 30px;
       font-size: 0.88rem;
       font-weight: 500;
       color: var(--text-muted);
@@ -160,7 +160,7 @@
       align-items: center;
       gap: 8px;
       height: 36px;
-      padding: 0 16px;
+      padding: 0 18px;
       border-radius: 999px;
       background: var(--gold);
       color: var(--bg-void);
@@ -178,11 +178,39 @@
       box-shadow: 0 6px 26px rgba(255, 212, 59, 0.45);
     }
 
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .nav-account {
+      display: inline-flex;
+      align-items: center;
+      height: 36px;
+      padding: 0 14px;
+      border-radius: 999px;
+      border: 1px solid var(--border-hi);
+      background: rgba(148, 163, 184, 0.08);
+      color: var(--text);
+      font-family: var(--font-display);
+      font-size: 0.82rem;
+      font-weight: 600;
+      transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s var(--ease-out);
+    }
+
+    .nav-account:hover {
+      background: rgba(148, 163, 184, 0.16);
+      border-color: var(--cobalt-hi);
+      transform: translateY(-1px);
+    }
+
     /* Hero Stage */
     .hero {
       position: relative;
       min-height: 100vh;
-      padding: 132px 0 88px;
+      padding: 156px 0 116px;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -224,7 +252,7 @@
       display: inline-flex;
       align-items: center;
       gap: 10px;
-      padding: 6px 14px;
+      padding: 7px 16px;
       border-radius: 999px;
       background: rgba(15, 23, 42, 0.78);
       border: 1px solid var(--border-hi);
@@ -234,7 +262,7 @@
       letter-spacing: 0.08em;
       text-transform: uppercase;
       color: var(--text-muted);
-      margin-bottom: 26px;
+      margin-bottom: 32px;
       animation: fadeSlideUp 0.7s var(--ease-out) both;
     }
 
@@ -249,12 +277,12 @@
 
     .hero h1 {
       font-family: var(--font-display);
-      font-size: clamp(3.1rem, 7.6vw, 6.4rem);
+      font-size: clamp(3.1rem, 7.6vw, 6.2rem);
       font-weight: 700;
-      line-height: 0.96;
+      line-height: 1.02;
       letter-spacing: -0.045em;
       max-width: 960px;
-      margin-bottom: 22px;
+      margin-bottom: 28px;
       animation: fadeSlideUp 0.8s 0.08s var(--ease-out) both;
     }
 
@@ -265,10 +293,11 @@
     }
 
     .hero-sub {
-      font-size: clamp(1.02rem, 1.8vw, 1.25rem);
+      font-size: clamp(1.04rem, 1.8vw, 1.24rem);
+      line-height: 1.65;
       color: var(--text-muted);
-      max-width: 560px;
-      margin-bottom: 36px;
+      max-width: 680px;
+      margin-bottom: 44px;
       animation: fadeSlideUp 0.8s 0.16s var(--ease-out) both;
     }
 
@@ -277,8 +306,8 @@
       flex-wrap: wrap;
       align-items: center;
       justify-content: center;
-      gap: 14px;
-      margin-bottom: 56px;
+      gap: 16px;
+      margin-bottom: 72px;
       animation: fadeSlideUp 0.8s 0.24s var(--ease-out) both;
     }
 
@@ -287,7 +316,7 @@
       display: inline-flex;
       align-items: center;
       gap: 12px;
-      padding: 15px 28px;
+      padding: 16px 30px;
       border-radius: 14px;
       background: linear-gradient(135deg, #ffe066 0%, #ffd43b 60%, #f59e0b 100%);
       color: #060911;
@@ -316,9 +345,9 @@
       display: inline-flex;
       align-items: center;
       gap: 8px;
-      padding: 15px 24px;
+      padding: 16px 26px;
       border-radius: 14px;
-      background: rgba(15, 23, 42, 0.7);
+      background: rgba(15, 23, 42, 0.72);
       border: 1px solid var(--border-hi);
       color: var(--text);
       font-family: var(--font-display);
@@ -337,14 +366,14 @@
     /* Hero App Window Stage */
     .hero-stage {
       width: 100%;
-      max-width: 1040px;
+      max-width: 1080px;
       perspective: 1600px;
       animation: fadeSlideUp 1s 0.32s var(--ease-out) both;
     }
 
     .hardware-frame {
       position: relative;
-      border-radius: 14px;
+      border-radius: 16px;
       padding: 0;
       overflow: hidden;
       background: var(--oled);
@@ -373,8 +402,13 @@
 
     /* Section Commons */
     .section {
-      padding: 112px 0;
+      padding: 148px 0;
       position: relative;
+      border-top: 1px solid rgba(148, 163, 184, 0.08);
+    }
+
+    .section.alt {
+      background: linear-gradient(180deg, rgba(10, 16, 29, 0.55) 0%, rgba(5, 8, 15, 0) 100%);
     }
 
     .section-eyebrow {
@@ -387,22 +421,23 @@
       letter-spacing: 0.16em;
       text-transform: uppercase;
       color: var(--gold);
-      margin-bottom: 14px;
+      margin-bottom: 18px;
     }
 
     .section-title {
       font-family: var(--font-display);
-      font-size: clamp(2rem, 4.2vw, 3.4rem);
+      font-size: clamp(2.1rem, 4.2vw, 3.5rem);
       font-weight: 700;
       letter-spacing: -0.035em;
-      line-height: 1.05;
-      margin-bottom: 14px;
+      line-height: 1.08;
+      margin-bottom: 20px;
     }
 
     .section-lead {
       color: var(--text-muted);
-      font-size: 1.05rem;
-      max-width: 560px;
+      font-size: 1.08rem;
+      line-height: 1.68;
+      max-width: 600px;
     }
 
     .reveal {
@@ -422,8 +457,8 @@
       flex-wrap: wrap;
       align-items: flex-end;
       justify-content: space-between;
-      gap: 24px;
-      margin-bottom: 36px;
+      gap: 32px;
+      margin-bottom: 48px;
     }
 
     .deck-tabs {
@@ -480,8 +515,8 @@
 
     .deck-viewport {
       position: relative;
-      aspect-ratio: 16 / 9.4;
-      border-radius: 14px;
+      aspect-ratio: 1422 / 800;
+      border-radius: 16px;
       overflow: hidden;
       background: var(--oled);
       border: 1px solid rgba(255, 255, 255, 0.1);
@@ -492,7 +527,7 @@
       position: absolute;
       inset: 0;
       opacity: 0;
-      transform: scale(1.035) translateY(10px);
+      transform: scale(1.03) translateY(10px);
       transition: opacity 0.48s var(--ease-out), transform 0.55s var(--ease-out);
       pointer-events: none;
     }
@@ -515,21 +550,23 @@
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 16px;
-      padding: 20px 4px 0;
+      gap: 20px;
+      padding: 28px 6px 0;
     }
 
     .deck-caption {
       font-family: var(--font-display);
-      font-size: 1.05rem;
+      font-size: 1.06rem;
       font-weight: 600;
+      line-height: 1.5;
       color: var(--text);
+      max-width: 720px;
     }
 
     .deck-pills {
       display: flex;
       flex-wrap: wrap;
-      gap: 8px;
+      gap: 10px;
     }
 
     .pill {
@@ -537,8 +574,8 @@
       font-size: 0.7rem;
       font-weight: 700;
       letter-spacing: 0.08em;
-      padding: 5px 10px;
-      border-radius: 6px;
+      padding: 6px 12px;
+      border-radius: 7px;
       background: var(--oled);
       border: 1px solid var(--border-hi);
       color: var(--cobalt-hi);
@@ -546,9 +583,9 @@
 
     /* Interactive Patchbay Section */
     .patchbay-wrap {
-      margin-top: 40px;
+      margin-top: 52px;
       border-radius: 22px;
-      padding: 32px 24px;
+      padding: 44px 36px;
       background:
         radial-gradient(rgba(148,163,184,0.14) 1px, transparent 1px),
         linear-gradient(180deg, #0b1220 0%, #070b14 100%);
@@ -600,12 +637,12 @@
     }
 
     .pb-hint {
-      margin-top: 14px;
+      margin-top: 24px;
       display: flex;
       justify-content: space-between;
       align-items: center;
       flex-wrap: wrap;
-      gap: 10px;
+      gap: 12px;
       font-family: var(--font-mono);
       font-size: 0.72rem;
       color: var(--text-dim);
@@ -614,17 +651,17 @@
 
     /* Soundboard Pad Strip */
     .pad-grid {
-      margin-top: 38px;
+      margin-top: 52px;
       display: grid;
       grid-template-columns: repeat(6, 1fr);
-      gap: 14px;
+      gap: 20px;
     }
 
     .pad-btn {
       position: relative;
-      height: 128px;
-      padding: 16px;
-      border-radius: 16px;
+      height: 144px;
+      padding: 20px;
+      border-radius: 18px;
       border: 1px solid var(--border-hi);
       background: linear-gradient(165deg, #18233a 0%, #0d1526 100%);
       color: var(--text);
@@ -677,7 +714,7 @@
     .pad-key {
       font-family: var(--font-mono);
       font-size: 0.62rem;
-      padding: 2px 6px;
+      padding: 2px 7px;
       border-radius: 5px;
       background: rgba(4, 7, 12, 0.72);
       border: 1px solid rgba(148,163,184,0.2);
@@ -686,7 +723,7 @@
 
     .pad-name {
       font-family: var(--font-display);
-      font-size: 0.96rem;
+      font-size: 0.98rem;
       font-weight: 700;
       letter-spacing: -0.01em;
     }
@@ -709,21 +746,21 @@
 
     /* Feature Highlights Grid */
     .feature-grid {
-      margin-top: 38px;
+      margin-top: 52px;
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 16px;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 24px;
     }
 
     .feature-card {
       position: relative;
-      padding: 22px 20px;
-      border-radius: 16px;
+      padding: 30px 28px;
+      border-radius: 18px;
       background: linear-gradient(165deg, rgba(21, 32, 56, 0.85) 0%, rgba(10, 16, 29, 0.92) 100%);
       border: 1px solid var(--border);
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 14px;
       transition: transform 0.25s var(--ease-out), border-color 0.25s ease, box-shadow 0.25s ease;
     }
 
@@ -731,11 +768,6 @@
       transform: translateY(-3px);
       border-color: var(--border-hi);
       box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
-    }
-
-    .feature-card.upcoming {
-      border-color: rgba(255, 212, 59, 0.28);
-      background: linear-gradient(165deg, rgba(35, 32, 22, 0.72) 0%, rgba(10, 16, 29, 0.94) 100%);
     }
 
     .feature-tag {
@@ -748,14 +780,14 @@
       font-weight: 700;
       letter-spacing: 0.09em;
       text-transform: uppercase;
-      padding: 3px 8px;
+      padding: 4px 10px;
       border-radius: 6px;
       background: rgba(41, 121, 255, 0.14);
       border: 1px solid rgba(96, 165, 250, 0.28);
       color: var(--cobalt-hi);
     }
 
-    .feature-card.upcoming .feature-tag {
+    .feature-tag.gold {
       background: rgba(255, 212, 59, 0.12);
       border-color: rgba(255, 212, 59, 0.36);
       color: var(--gold);
@@ -763,25 +795,25 @@
 
     .feature-card h3 {
       font-family: var(--font-display);
-      font-size: 1.02rem;
+      font-size: 1.12rem;
       font-weight: 700;
       letter-spacing: -0.015em;
       color: var(--text);
-      line-height: 1.25;
+      line-height: 1.28;
     }
 
     .feature-card p {
-      font-size: 0.87rem;
+      font-size: 0.91rem;
       color: var(--text-muted);
-      line-height: 1.48;
+      line-height: 1.62;
     }
 
     .feature-card code {
       font-family: var(--font-mono);
-      font-size: 0.76rem;
+      font-size: 0.78rem;
       color: var(--gold-hi);
       background: rgba(4, 7, 12, 0.65);
-      padding: 1px 5px;
+      padding: 2px 6px;
       border-radius: 4px;
     }
 
@@ -790,16 +822,16 @@
       border-top: 1px solid var(--border);
       border-bottom: 1px solid var(--border);
       background: var(--bg-shell);
-      padding: 20px 0;
+      padding: 24px 0;
       overflow: hidden;
       position: relative;
     }
 
     .spec-track {
       display: flex;
-      gap: 44px;
+      gap: 48px;
       width: max-content;
-      animation: marquee 28s linear infinite;
+      animation: marquee 32s linear infinite;
       font-family: var(--font-mono);
       font-size: 0.8rem;
       font-weight: 700;
@@ -811,7 +843,7 @@
     .spec-track span {
       display: inline-flex;
       align-items: center;
-      gap: 44px;
+      gap: 48px;
     }
 
     .spec-track span::after {
@@ -822,9 +854,10 @@
 
     /* Closing CTA */
     .closing {
-      padding: 120px 0 96px;
+      padding: 156px 0 132px;
       text-align: center;
       position: relative;
+      border-top: 1px solid rgba(148, 163, 184, 0.08);
       background:
         radial-gradient(ellipse 60% 55% at 50% 60%, rgba(255, 212, 59, 0.12) 0%, transparent 65%),
         radial-gradient(ellipse 50% 45% at 50% 30%, rgba(41, 121, 255, 0.12) 0%, transparent 65%),
@@ -833,32 +866,34 @@
 
     .closing h2 {
       font-family: var(--font-display);
-      font-size: clamp(2.4rem, 5.5vw, 4.4rem);
+      font-size: clamp(2.4rem, 5.4vw, 4.4rem);
       font-weight: 700;
       letter-spacing: -0.04em;
-      line-height: 1.02;
-      margin-bottom: 18px;
+      line-height: 1.06;
+      margin-bottom: 24px;
     }
 
     .closing p {
       color: var(--text-muted);
       font-size: 1.08rem;
-      margin-bottom: 36px;
+      line-height: 1.68;
+      max-width: 620px;
+      margin: 0 auto 44px;
     }
 
     .closing-note {
-      margin-top: 18px;
+      margin-top: 28px;
       font-family: var(--font-mono);
       font-size: 0.72rem;
       color: var(--text-dim);
-      letter-spacing: 0.06em;
+      letter-spacing: 0.08em;
     }
 
     /* Footer */
     footer {
       border-top: 1px solid var(--border);
-      padding: 32px 0;
-      font-size: 0.85rem;
+      padding: 44px 0;
+      font-size: 0.86rem;
       color: var(--text-dim);
     }
 
@@ -867,12 +902,12 @@
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 16px;
+      gap: 20px;
     }
 
     .footer-links {
       display: flex;
-      gap: 24px;
+      gap: 28px;
     }
 
     .footer-links a:hover { color: var(--text); }
@@ -897,18 +932,33 @@
       to { transform: translateX(-50%); }
     }
 
-    @media (max-width: 980px) {
+    @media (max-width: 1024px) {
       .pad-grid { grid-template-columns: repeat(3, 1fr); }
       .feature-grid { grid-template-columns: repeat(2, 1fr); }
       .nav-links { display: none; }
     }
 
-    @media (max-width: 600px) {
-      .pad-grid { grid-template-columns: repeat(2, 1fr); }
-      .feature-grid { grid-template-columns: 1fr; }
-      .hero { padding-top: 112px; }
-      .section { padding: 76px 0; }
+    @media (max-width: 640px) {
+      .container { padding: 0 20px; }
+      .nav { width: calc(100% - 20px); top: 12px; height: 54px; padding: 0 10px 0 14px; }
+      .nav-brand { gap: 7px; font-size: 0.86rem; letter-spacing: 0.12em; }
+      .nav-brand svg { width: 22px; height: 22px; }
+      .status-chip { font-size: 0.64rem; padding: 6px 12px; gap: 6px; flex-wrap: wrap; justify-content: center; margin-bottom: 24px; }
+      .hero { padding: 104px 0 72px; min-height: auto; }
+      .hero h1 { font-size: clamp(2.25rem, 11vw, 3.1rem); }
+      .hero-actions { flex-direction: column; width: 100%; gap: 12px; margin-bottom: 48px; }
+      .hero-actions a { width: 100%; justify-content: center; }
+      .closing .hero-actions { margin-bottom: 0; }
+      .pad-grid { grid-template-columns: repeat(2, 1fr); gap: 14px; }
+      .feature-grid { grid-template-columns: 1fr; gap: 18px; }
+      .section { padding: 80px 0; }
+      .closing { padding: 88px 0 72px; }
+      .patchbay-wrap { padding: 28px 18px; }
       .hardware-frame { transform: none; }
+      .nav-account, .nav-cta { height: 32px; padding: 0 11px; font-size: 0.76rem; }
+      .nav-actions { gap: 6px; }
+      .footer-inner { flex-direction: column; align-items: center; text-align: center; gap: 14px; }
+      .footer-links { flex-wrap: wrap; justify-content: center; gap: 14px 20px; }
     }
 
     @media (prefers-reduced-motion: reduce) {
@@ -948,10 +998,13 @@
       <a href="https://github.com/duhruh/ducks" target="_blank" rel="noopener">GitHub</a>
     </nav>
 
-    <a href="https://github.com/duhruh/ducks/releases/latest/download/Ducks-win-Setup.exe" class="nav-cta">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-      Download
-    </a>
+    <div class="nav-actions">
+      <a href="account.html" class="nav-account">Account</a>
+      <a href="https://github.com/duhruh/ducks/releases/latest/download/Ducks-win-Setup.exe" class="nav-cta">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        Download
+      </a>
+    </div>
   </header>
 
   <!-- Hero Stage -->
@@ -962,20 +1015,20 @@
     <div class="container hero-inner">
       <div class="status-chip">
         <span class="status-dot"></span>
-        <span>v0.7.0 · STUDIO SUITE</span>
-        <span id="hero-version" style="color: var(--gold);">v0.7.0</span>
+        <span>NATIVE C++20 ENGINE · STUDIO SUITE</span>
+        <span id="hero-version" data-ducks-version style="color: var(--gold);">v0.10.5</span>
       </div>
 
       <h1>Your whole studio.<br><span class="accent">Zero cables.</span></h1>
       <p class="hero-sub">
-        Multi-channel mixer buses, per-app WASAPI capture, 7 built-in Ducks DSP nodes with AI RNNoise, VST3 hosting, and global-hotkey soundboards — built for Windows.
+        Multi-channel mixer buses, Ducks Virtual Audio Driver, WASAPI per-app capture, native WinMM MIDI, 7 built-in DSP nodes with AI RNNoise, VST3 hosting, and a ready-to-play soundboard built for Windows.
       </p>
 
       <div class="hero-actions">
         <a href="https://github.com/duhruh/ducks/releases/latest/download/Ducks-win-Setup.exe" class="btn-download" id="primary-download">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           <span>Download for Windows</span>
-          <span class="ver-tag" id="download-version-tag">v0.7.0</span>
+          <span class="ver-tag" id="download-version-tag" data-ducks-version>v0.10.5</span>
         </a>
         <a href="docs.html" class="btn-ghost">
           Read the Docs
@@ -985,7 +1038,7 @@
 
       <div class="hero-stage">
         <div class="hardware-frame" id="hero-tilt">
-          <img src="assets/mixer.png" alt="Ducks Studio Mixer with per-input faders, stereo VU meters, WASAPI per-app capture, and A1/A2/B1/B2 buses">
+          <img src="assets/mixer.png" alt="Ducks Studio Mixer with +12 dB faders, stereo VU meters, WASAPI per-app capture, Soundboard strip, and A1/A2/B1/B2 buses">
         </div>
       </div>
     </div>
@@ -994,22 +1047,26 @@
   <!-- Spec Marquee -->
   <div class="spec-strip" aria-hidden="true">
     <div class="spec-track">
+      <span>Native C++20 Engine</span>
+      <span>Shared Full-Duplex ASIO</span>
       <span>A1/A2/B1/B2 Studio Mixer</span>
+      <span>Ducks Virtual Audio Driver</span>
       <span>WASAPI Per-App Capture</span>
+      <span>Native WinMM MIDI</span>
       <span>AI RNNoise + Spectral Denoise</span>
       <span>7 Built-In Ducks DSP Nodes</span>
-      <span>5s Mic Check &amp; Auto-Cal</span>
-      <span>Undo/Redo &amp; .ducks Presets</span>
-      <span>Global Hotkey Soundboard</span>
-      <span>C++20 / JUCE 8 · VST3 &amp; ASIO</span>
+      <span>Free VST3 Plugin Store</span>
+      <span>6 Default Soundboard Pads</span>
+      <span>Native C++20 Engine</span>
+      <span>Shared Full-Duplex ASIO</span>
       <span>A1/A2/B1/B2 Studio Mixer</span>
+      <span>Ducks Virtual Audio Driver</span>
       <span>WASAPI Per-App Capture</span>
+      <span>Native WinMM MIDI</span>
       <span>AI RNNoise + Spectral Denoise</span>
       <span>7 Built-In Ducks DSP Nodes</span>
-      <span>5s Mic Check &amp; Auto-Cal</span>
-      <span>Undo/Redo &amp; .ducks Presets</span>
-      <span>Global Hotkey Soundboard</span>
-      <span>C++20 / JUCE 8 · VST3 &amp; ASIO</span>
+      <span>Free VST3 Plugin Store</span>
+      <span>6 Default Soundboard Pads</span>
     </div>
   </div>
 
@@ -1019,8 +1076,8 @@
       <div class="deck-header reveal">
         <div>
           <div class="section-eyebrow">Live Workspace</div>
-          <h2 class="section-title">Five views. Zero clutter.</h2>
-          <p class="section-lead">Switch between the real Ducks interface modules. Every studio tool runs on one lightweight desktop shell with the native JUCE 8 engine bundled right inside.</p>
+          <h2 class="section-title">Eight views. Zero clutter.</h2>
+          <p class="section-lead">Switch between the real Ducks interface modules. Every tool runs inside one lightweight desktop app powered by the bundled Native Ducks C++20 engine.</p>
         </div>
 
         <div class="deck-tabs" role="tablist" aria-label="App feature views">
@@ -1031,41 +1088,59 @@
             <span class="tab-led"></span>Audio Decks
           </button>
           <button class="deck-tab" role="tab" aria-selected="false" data-slide="2">
-            <span class="tab-led"></span>DSP Graph
+            <span class="tab-led"></span>DSP Patchbay
           </button>
           <button class="deck-tab" role="tab" aria-selected="false" data-slide="3">
             <span class="tab-led"></span>Soundboard
           </button>
           <button class="deck-tab" role="tab" aria-selected="false" data-slide="4">
-            <span class="tab-led"></span>System &amp; Tray
+            <span class="tab-led"></span>MIDI &amp; Controls
+          </button>
+          <button class="deck-tab" role="tab" aria-selected="false" data-slide="5">
+            <span class="tab-led"></span>Settings
+          </button>
+          <button class="deck-tab" role="tab" aria-selected="false" data-slide="6">
+            <span class="tab-led"></span>Discover
+          </button>
+          <button class="deck-tab" role="tab" aria-selected="false" data-slide="7">
+            <span class="tab-led"></span>Cloud Account
           </button>
         </div>
       </div>
 
       <div class="deck-stage reveal">
         <div class="deck-viewport">
-          <div class="deck-slide active" data-caption="Mix up to 8 input strips with per-input faders, stereo VU meters, WASAPI per-app capture, per-strip DSP chains, and A1/A2/B1/B2 master buses." data-pills="PER-INPUT FADERS,A1/A2/B1/B2 BUSES,WASAPI LOOPBACK">
-            <img src="assets/mixer.png" alt="Ducks Studio Mixer with per-input faders and A1/A2/B1/B2 buses">
+          <div class="deck-slide active" data-caption="Mix up to 8 input strips with +12 dB faders, stereo VU meters, WASAPI per-app capture, Ducks Virtual Audio Driver routing, and A1/A2/B1/B2 master buses." data-pills="+12 DB FADERS,A1/A2/B1/B2 BUSES,DUCKS VAC">
+            <img src="assets/mixer.png" alt="Ducks Studio Mixer with +12 dB faders and A1/A2/B1/B2 buses">
           </div>
-          <div class="deck-slide" data-caption="Monitor your live LED FFT spectrum, tweak Quick Voice Controls (Noise Removal, Clarity, Vocal Level), and run the 5s Mic Check &amp; Auto-Calibration loop." data-pills="SPECTRUM ANALYZER,QUICK CONTROLS,5S MIC CHECK">
+          <div class="deck-slide" data-caption="Monitor your live LED FFT spectrum with selectable Mixer tap sources, tweak Quick Voice Controls, and run the 5s Mic Check &amp; Auto-Calibration loop." data-pills="SPECTRUM TAP,QUICK CONTROLS,5S MIC CHECK">
             <img src="assets/dashboard.png" alt="Ducks Audio Decks, Spectrum Analyzer, and Quick Voice Controls">
           </div>
-          <div class="deck-slide" data-caption="Build chains with 7 built-in Ducks DSP nodes or any VST3 plugin — complete with live gain reduction metering, undo/redo history, and drop-to-splice wiring." data-pills="7 BUILT-IN DSP,LIVE GR METERS,DROP-TO-SPLICE">
-            <img src="assets/graph-editor.png" alt="Ducks Visual DSP Graph Editor with Ducks Comp gain reduction inspector">
+          <div class="deck-slide" data-caption="Build chains with 7 built-in Ducks DSP nodes or any VST3 plugin, complete with live gain reduction metering, undo/redo history, and instant Mixer sync." data-pills="7 BUILT-IN DSP,LIVE GR METERS,DROP-TO-SPLICE">
+            <img src="assets/graph-editor.png" alt="Ducks Visual DSP Patchbay with Ducks Comp gain reduction inspector">
           </div>
-          <div class="deck-slide" data-caption="Route soundboard clips natively straight into your mixer buses and fire cues from any game or stream with global voice hotkeys." data-pills="MIXER ROUTING,GLOBAL HOTKEYS,PER-CLIP GAIN">
-            <img src="assets/soundboard.png" alt="Ducks Soundboard Deck routed via Studio Mixer">
+          <div class="deck-slide" data-caption="Start instantly with the 6 default pads from this page, routed straight through your Studio Mixer buses with live progress sync and global hotkeys." data-pills="6 DEFAULT PADS,LIVE CLIP SYNC,GLOBAL HOTKEYS">
+            <img src="assets/soundboard.png" alt="Ducks Soundboard Deck with 6 built-in default pads routed via Studio Mixer">
           </div>
-          <div class="deck-slide" data-caption="Configure Audio &amp; Devices cleanly with the Setup Wizard, auto-start engine, Start with Windows, and an instant system tray popover." data-pills="AUDIO &amp; DEVICES,SETUP WIZARD,AUTO-START">
+          <div class="deck-slide" data-caption="Bind hardware MIDI faders, knobs, and pads or global keyboard shortcuts in one unified panel, streamed straight over native OS WinMM MIDI." data-pills="WINMM MIDI,TOGGLE &amp; HOLD,MIDI LEARN">
+            <img src="assets/controls.png" alt="Ducks unified MIDI and Keyboard Controls drawer over Studio Mixer">
+          </div>
+          <div class="deck-slide" data-caption="Pick your driver, adjust sample rate and buffer size on the fly, run the Setup Wizard, and keep Ducks updated with Velopack delta releases." data-pills="SAMPLE RATE,SETUP WIZARD,AUTO-UPDATES">
             <img src="assets/settings.png" alt="Ducks Settings Audio and Devices view">
+          </div>
+          <div class="deck-slide" data-caption="Browse published community audio chains, search by creator or plugin name, star favorites, and load any chain directly into your DSP Patchbay." data-pills="CREATOR AVATARS,TAG FILTERS,CLOUD FAVORITES">
+            <img src="assets/search.png" alt="Ducks Discover Chains browser with creator avatars and favorites">
+          </div>
+          <div class="deck-slide" data-caption="Manage your free Ducks cloud profile with custom avatars, editable display names, password and TOTP 2FA controls, Cloud Sync, and one-click publishing." data-pills="FIREBASE AUTH,8 AVATAR PRESETS,CLOUD SYNC">
+            <img src="assets/account.png" alt="Ducks Cloud Account profile with avatar, editable username, and Cloud Sync">
           </div>
         </div>
         <div class="deck-meta">
-          <div class="deck-caption" id="deck-caption">Mix up to 8 input strips with per-input faders, stereo VU meters, WASAPI per-app capture, per-strip DSP chains, and A1/A2/B1/B2 master buses.</div>
+          <div class="deck-caption" id="deck-caption">Mix up to 8 input strips with +12 dB faders, stereo VU meters, WASAPI per-app capture, Ducks Virtual Audio Driver routing, and A1/A2/B1/B2 master buses.</div>
           <div class="deck-pills" id="deck-pills">
-            <span class="pill">PER-INPUT FADERS</span>
+            <span class="pill">+12 DB FADERS</span>
             <span class="pill">A1/A2/B1/B2 BUSES</span>
-            <span class="pill">WASAPI LOOPBACK</span>
+            <span class="pill">DUCKS VAC</span>
           </div>
         </div>
       </div>
@@ -1073,12 +1148,12 @@
   </section>
 
   <!-- Interactive Signal Path Patchbay -->
-  <section class="section" id="patchbay" style="padding-top: 24px;">
+  <section class="section alt" id="patchbay">
     <div class="container">
       <div class="reveal">
         <div class="section-eyebrow">Built-In Ducks DSP Rack</div>
         <h2 class="section-title">Patch it how you hear it.</h2>
-        <p class="section-lead">Click any built-in Ducks DSP node below to toggle it live or bypassed — complete with real-time gain reduction metering inside the desktop app.</p>
+        <p class="section-lead">Click any built-in Ducks DSP node below to toggle it live or bypassed. Inside the desktop app, every dynamics stage shows real-time gain reduction metering.</p>
       </div>
 
       <div class="patchbay-wrap reveal">
@@ -1161,13 +1236,13 @@
             <rect class="node-body" x="1014" y="65" width="132" height="120" rx="14" fill="#132038" stroke="#00e639" stroke-width="2"/>
             <circle cx="1014" cy="125" r="7" fill="#00e639" stroke="#05080f" stroke-width="3"/>
             <text x="1028" y="96" fill="#00e639" font-family="JetBrains Mono" font-size="10.5" font-weight="700" letter-spacing="1">MIX BUSES</text>
-            <text x="1028" y="128" fill="#f8fafc" font-family="Space Grotesk" font-size="17" font-weight="700">A1–B2</text>
+            <text x="1028" y="128" fill="#f8fafc" font-family="Space Grotesk" font-size="17" font-weight="700">A1-B2</text>
             <text x="1028" y="156" fill="#94a3b8" font-family="JetBrains Mono" font-size="10.5">LIVE · -0.3 dB</text>
           </g>
         </svg>
 
         <div class="pb-hint">
-          <span id="pb-status">SIGNAL FLOW: INPUT → DUCKS DENOISE (AI) → DUCKS EQ → DUCKS COMP → DUCKS LIMITER → BUSES A1–B2</span>
+          <span id="pb-status">SIGNAL FLOW: INPUT → DUCKS DENOISE (AI) → DUCKS EQ → DUCKS COMP → DUCKS LIMITER → BUSES A1-B2</span>
           <span>CLICK DSP NODES TO TOGGLE</span>
         </div>
       </div>
@@ -1175,76 +1250,82 @@
   </section>
 
   <!-- Studio Suite Highlights -->
-  <section class="section" id="features" style="padding-top: 24px;">
+  <section class="section" id="features">
     <div class="container">
       <div class="reveal">
-        <div class="section-eyebrow">What’s Inside v0.7.0</div>
+        <div class="section-eyebrow"><span>What’s Inside <span data-ducks-version>v0.10.5</span></span></div>
         <h2 class="section-title">Everything a live desk needs.</h2>
-        <p class="section-lead">Built natively for streamers, creators, and voice-first players — without bloated drivers or paid add-ons.</p>
+        <p class="section-lead">Built natively for streamers, creators, and voice-first players, without bloated drivers or paid add-ons.</p>
       </div>
 
       <div class="feature-grid reveal">
         <article class="feature-card">
           <span class="feature-tag">Routing</span>
           <h3>Multi-Channel Studio Mixer</h3>
-          <p>Mix up to 8 independent strips with dedicated <code>A1</code>/<code>A2</code>/<code>B1</code>/<code>B2</code> monitor and broadcast bus routing.</p>
+          <p>Mix up to 8 compact strips with <code>+12 dB</code> faders, mono/solo/mute toggles, per-strip FX chains, and dedicated <code>A1</code>/<code>A2</code>/<code>B1</code>/<code>B2</code> buses.</p>
         </article>
 
         <article class="feature-card">
           <span class="feature-tag">Zero Cables</span>
           <h3>Windows Per-App Capture</h3>
-          <p>Grab audio straight from Discord, games, or browsers via native WASAPI Process Loopback — zero virtual cables required.</p>
+          <p>Pull audio straight from Discord, games, or browsers via native WASAPI Process Loopback. No third-party virtual cables needed.</p>
         </article>
 
         <article class="feature-card">
-          <span class="feature-tag">Built-In DSP</span>
-          <h3>7 Ducks Nodes + AI Denoise</h3>
-          <p>Includes AI RNNoise and in-house Studio Spectral Denoise alongside EQ, Comp, Gate, Limiter, and Gain — no third-party VST3 needed.</p>
+          <span class="feature-tag gold">Built-In Driver</span>
+          <h3>Ducks Virtual Audio Driver</h3>
+          <p>First-party WaveRT driver with a built-in SetupAPI installer exposing Mic, Game, Chat, Media, and Stream endpoints over shared memory.</p>
+        </article>
+
+        <article class="feature-card">
+          <span class="feature-tag gold">Engine</span>
+          <h3>Native Ducks C++20 Engine</h3>
+          <p>Lock-free audio graph with automatic delay compensation (PDC), shared full-duplex ASIO clock, and live sample rate and buffer controls.</p>
+        </article>
+
+        <article class="feature-card">
+          <span class="feature-tag">DSP &amp; Plugins</span>
+          <h3>7 Ducks Nodes &amp; VST3 Store</h3>
+          <p>Built-in AI RNNoise and Studio Spectral Denoise alongside Gate, EQ, Comp, De-Esser, Limiter, and Utility, plus an in-app free VST3 browser.</p>
+        </article>
+
+        <article class="feature-card">
+          <span class="feature-tag">Controls</span>
+          <h3>Native WinMM MIDI &amp; Hotkeys</h3>
+          <p>Stream hardware MIDI controllers over OS WinMM alongside Windows 11 MidiSrv apps. Map faders, buttons, pads, and global keys in one panel.</p>
         </article>
 
         <article class="feature-card">
           <span class="feature-tag">Calibration</span>
-          <h3>5s Mic Check &amp; Auto-Cal</h3>
-          <p>Record a quick 5-second voice check loop, auto-calibrate thresholds and gain, and watch live gain reduction meters dial it in.</p>
+          <h3>5s Mic Check &amp; Live Meters</h3>
+          <p>Record a dry 5-second voice check loop, auto-calibrate thresholds and gain, and monitor stereo VU, gain reduction, and selectable FFT taps.</p>
         </article>
 
         <article class="feature-card">
           <span class="feature-tag">Live Cues</span>
-          <h3>Soundboard → Mixer Routing</h3>
-          <p>Pipe clips natively into your mixer buses and trigger global voice hotkeys reliably even inside fullscreen games.</p>
+          <h3>Built-In Soundboard Deck</h3>
+          <p>Ships with the 6 default pads right below on this page. Route WAV, MP3, FLAC, OGG, M4A, or AAC clips into your mixer with live progress sync.</p>
         </article>
 
         <article class="feature-card">
           <span class="feature-tag">Desktop UX</span>
-          <h3>Onboarding &amp; Tray Popover</h3>
-          <p>Guided first-run setup, engine auto-start, Start with Windows, and a compact system tray popover for instant control.</p>
-        </article>
-
-        <article class="feature-card">
-          <span class="feature-tag">Workflow</span>
-          <h3>Undo/Redo &amp; .ducks Presets</h3>
-          <p>Full graph undo/redo history, drop-to-splice node insertion, and portable <code>.ducks</code> preset import and export.</p>
-        </article>
-
-        <article class="feature-card upcoming">
-          <span class="feature-tag">Upcoming · Phase 2</span>
-          <h3>Ducks Virtual Audio Driver</h3>
-          <p>First-party WaveRT driver kit in <code>driver/ducks_vac/</code> exposing Mic, Game, Chat, Media, and Stream endpoints over shared memory.</p>
+          <h3>Tray Popover &amp; Delta Updates</h3>
+          <p>Start quickly with the guided Setup Wizard, engine auto-start, Start with Windows, compact tray popover, Velopack delta updates, and in-app release notes.</p>
         </article>
       </div>
     </div>
   </section>
 
   <!-- Interactive Soundboard Pads -->
-  <section class="section" id="soundboard" style="padding-top: 24px;">
+  <section class="section alt" id="soundboard">
     <div class="container">
-      <div class="deck-header reveal" style="margin-bottom: 12px;">
+      <div class="deck-header reveal" style="margin-bottom: 16px;">
         <div>
           <div class="section-eyebrow">Global Hotkeys</div>
           <h2 class="section-title">Hit the pads. Anywhere.</h2>
-          <p class="section-lead">Tap a pad to hear a live Web Audio synth cue. In the desktop app, native N-API hooks fire your clips even when a game has focus.</p>
+          <p class="section-lead">Tap any pad to audition it live. These exact six sounds ship as built-in defaults inside the Ducks desktop Soundboard, ready to bind to global hotkeys or MIDI pads.</p>
         </div>
-        <div class="pill" style="color: var(--gold); border-color: rgba(255,212,59,0.35);">INTERACTIVE · CLICK TO PLAY</div>
+        <div class="pill" style="color: var(--gold); border-color: rgba(255,212,59,0.35);">BUILT-IN DEFAULTS · CLICK TO PLAY</div>
       </div>
 
       <div class="pad-grid reveal">
@@ -1287,23 +1368,25 @@
     <div class="container reveal">
       <div class="section-eyebrow">Ready to Go Live</div>
       <h2>One desk. Zero cables.<br>Built to run all day.</h2>
-      <p>The Studio Mixer, 7 Ducks DSP nodes, AI RNNoise, global soundboard, and Velopack updater ship inside one clean installer.</p>
+      <p>The Studio Mixer, Native Ducks C++20 Engine, Virtual Audio Driver, 7 built-in DSP nodes, WinMM MIDI controls, 6 default soundboard pads, and Velopack updater ship inside one clean installer.</p>
       <div class="hero-actions" style="margin-bottom: 0;">
         <a href="https://github.com/duhruh/ducks/releases/latest/download/Ducks-win-Setup.exe" class="btn-download">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           <span>Download Ducks Setup</span>
         </a>
         <a href="docs.html" class="btn-ghost">Open Documentation</a>
+        <a href="account.html" class="btn-ghost">Manage Account</a>
       </div>
-      <div class="closing-note">WINDOWS x64 · v0.7.0 STUDIO SUITE · AUTOMATIC DELTA UPDATES · NO ACCOUNT REQUIRED</div>
+      <div class="closing-note">WINDOWS x64 · <span data-ducks-version>v0.10.5</span> STUDIO SUITE · AUTOMATIC DELTA UPDATES · NO ACCOUNT REQUIRED</div>
     </div>
   </section>
 
   <footer>
     <div class="container footer-inner">
-      <div>DUCKS — Built by <a href="https://github.com/duhruh" style="color: var(--text-muted);">duhruh</a></div>
+      <div>DUCKS · Built by <a href="https://github.com/duhruh" style="color: var(--text-muted);">duhruh</a></div>
       <div class="footer-links">
         <a href="docs.html">Documentation</a>
+        <a href="account.html">Account</a>
         <a href="https://github.com/duhruh/ducks/releases" target="_blank" rel="noopener">Releases</a>
         <a href="https://github.com/duhruh/ducks" target="_blank" rel="noopener">GitHub</a>
       </div>
@@ -1471,11 +1554,11 @@
           document.getElementById(n.cable)?.classList.toggle("live", on);
           document.getElementById(n.pulse)?.classList.toggle("live", on);
         });
-        chain.push("BUSES A1–B2");
+        chain.push("BUSES A1-B2");
         if (statusEl) {
           statusEl.textContent = anyActive
             ? `SIGNAL FLOW: ${chain.join(" → ")}`
-            : "SIGNAL FLOW: INPUT → DIRECT BYPASS → BUSES A1–B2";
+            : "SIGNAL FLOW: INPUT → DIRECT BYPASS → BUSES A1-B2";
         }
       }
 
@@ -1602,18 +1685,7 @@
         });
       });
     })();
-
-    // 7. Live GitHub Release Version Tag (graceful fallback)
-    fetch("https://api.github.com/repos/duhruh/ducks/releases/latest")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (!data || !data.tag_name) return;
-        const heroVer = document.getElementById("hero-version");
-        const tag = document.getElementById("download-version-tag");
-        if (heroVer) heroVer.textContent = data.tag_name;
-        if (tag) tag.textContent = data.tag_name;
-      })
-      .catch(() => {});
   </script>
+  <script src="version.js" defer></script>
 </body>
 </html>

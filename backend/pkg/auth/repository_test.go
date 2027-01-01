@@ -77,7 +77,7 @@ func (v validArgument) Match(driver.Value) bool {
 }
 
 func expectUserSave(mock sqlmock.Sqlmock) *sqlmock.ExpectedExec {
-	return mock.ExpectExec("UPDATE \"users\" SET \"username\"=$1,\"email\"=$2,\"password\"=$3,\"role\"=$4,\"created_at\"=$5,\"updated_at\"=$6,\"deleted_at\"=$7 WHERE \"users\".\"deleted_at\" IS NULL AND \"uuid\" = $8")
+	return mock.ExpectExec("UPDATE \"users\" SET \"username\"=$1,\"email\"=$2,\"photo_url\"=$3,\"password\"=$4,\"role\"=$5,\"created_at\"=$6,\"updated_at\"=$7,\"deleted_at\"=$8 WHERE \"users\".\"deleted_at\" IS NULL AND \"uuid\" = $9")
 }
 
 func TestGORMUserRepository_Save(t *testing.T) {
@@ -103,6 +103,7 @@ func TestGORMUserRepository_Save(t *testing.T) {
 				expectUserSave(mock).
 					WithArgs(args.user.Username,
 						args.user.Email,
+						args.user.PhotoURL,
 						args.user.Password,
 						args.user.Role,
 						args.user.CreatedAt,
@@ -128,6 +129,7 @@ func TestGORMUserRepository_Save(t *testing.T) {
 				expectUserSave(mock).
 					WithArgs(args.user.Username,
 						args.user.Email,
+						args.user.PhotoURL,
 						args.user.Password,
 						args.user.Role,
 						args.user.CreatedAt,

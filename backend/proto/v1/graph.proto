@@ -76,6 +76,11 @@ message OwnedGraph {
   google.protobuf.Timestamp createdAt = 6;
   google.protobuf.Timestamp updatedAt = 7;
   google.protobuf.Timestamp deletedAt = 8;
+  string owner_username = 9;
+  string owner_photo_url = 10;
+  string description = 11;
+  repeated string tags = 12;
+  int32 favorite_count = 13;
 }
 
 message CreateGraphRequest { OwnedGraph graph = 1; }

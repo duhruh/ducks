@@ -31,6 +31,34 @@ export interface SettingsState {
   };
 }
 
+export const LEGACY_LOCAL_API_ENDPOINT = "http://127.0.0.1:8081";
+
+export function getDefaultAudioEndpoint(): string {
+  return String(import.meta.env.VITE_DUCKS_URL ?? "").trim() || "127.0.0.1:50051";
+}
+
+export function getDefaultAuthEndpoint(): string {
+  return (
+    String(import.meta.env.VITE_AUTH_URL ?? "").trim() ||
+    LEGACY_LOCAL_API_ENDPOINT
+  );
+}
+
+export function getDefaultGraphEndpoint(): string {
+  return (
+    String(import.meta.env.VITE_GRAPH_URL ?? "").trim() ||
+    LEGACY_LOCAL_API_ENDPOINT
+  );
+}
+
+export function resolveAuthEndpoint(override?: string | null): string {
+  return String(override ?? "").trim() || getDefaultAuthEndpoint();
+}
+
+export function resolveGraphEndpoint(override?: string | null): string {
+  return String(override ?? "").trim() || getDefaultGraphEndpoint();
+}
+
 const initialState: SettingsState = {
   ducks: {
     exe: "",
@@ -44,9 +72,9 @@ const initialState: SettingsState = {
     globalHotkeys: { ...DEFAULT_GLOBAL_HOTKEYS },
     logs: [],
     endpoints: {
-      audio: import.meta.env.VITE_DUCKS_URL ?? "127.0.0.1:50051",
-      auth: import.meta.env.VITE_AUTH_URL ?? "http://127.0.0.1:8081",
-      graph: import.meta.env.VITE_GRAPH_URL ?? "http://127.0.0.1:8081",
+      audio: getDefaultAudioEndpoint(),
+      auth: "",
+      graph: "",
     },
   },
   auth: {
@@ -112,6 +140,10 @@ const settingsSlice = createSlice({
     setGraphEndpoint: (state, action: PayloadAction<string>) => {
       state.ducks.endpoints.graph = action.payload;
     },
+    resetBackendEndpoints: (state) => {
+      state.ducks.endpoints.auth = "";
+      state.ducks.endpoints.graph = "";
+    },
     clearDucksLogs: (state) => {
       state.ducks.logs = [];
     },
@@ -141,6 +173,7 @@ export const {
   setAudioEndpoint,
   setAuthEndpoint,
   setGraphEndpoint,
+  resetBackendEndpoints,
   clearDucksLogs,
   addDucksLog,
   setRefreshBeforeTokenExpire,

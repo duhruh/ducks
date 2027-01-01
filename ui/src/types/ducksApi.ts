@@ -270,6 +270,8 @@ export interface DucksApi {
     openWindowsSoundSettings?: (
       page?: "sound" | "apps-volume" | "legacy"
     ) => Promise<{ ok: boolean; error?: string }>;
+    consumePendingDeepLink?: () => Promise<string | null>;
+    onDeepLink?: (cb: (url: string) => void) => () => void;
   };
   virtualDriver?: {
     getStatus: () => Promise<VirtualDriverInstallerStatus>;

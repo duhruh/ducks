@@ -88,28 +88,30 @@ describe("Root cloud feature gating", () => {
     }
   });
 
-  it("hides network tab and logout button and redirects /settings/network when disabled", async () => {
+  it("hides developer tab, network tab, and auth button and redirects /settings/network when disabled", async () => {
     vi.stubEnv("VITE_ENABLE_CLOUD_ACCOUNTS", "false");
-    renderRoot(["/settings/ducks"]);
+    const first = renderRoot(["/settings/general"]);
 
-    expect(await screen.findByTestId("ducks-settings")).toBeInTheDocument();
+    expect(await screen.findByTestId("general-settings")).toBeInTheDocument();
     expect(screen.getByTestId("audio-settings")).toBeInTheDocument();
+    expect(screen.queryByTestId("developer-settings")).not.toBeInTheDocument();
     expect(screen.queryByTestId("network-settings")).not.toBeInTheDocument();
     expect(screen.queryByTestId("logout-settings")).not.toBeInTheDocument();
+    first.unmount();
 
     renderRoot(["/settings/network"]);
-    expect(await screen.findAllByTestId("ducks-settings")).not.toHaveLength(0);
+    expect(await screen.findByTestId("system-startup-card")).toBeInTheDocument();
     expect(screen.queryByText("Backend & Network")).not.toBeInTheDocument();
   });
 
-  it("shows login gate and cloud UI when VITE_ENABLE_CLOUD_ACCOUNTS is true", async () => {
+  it("shows login gate and cloud UI when VITE_ENABLE_CLOUD_ACCOUNTS is true, keeping Backend & Network inside Developer Mode", async () => {
     vi.stubEnv("VITE_ENABLE_CLOUD_ACCOUNTS", "true");
-    const { unmount } = renderRoot(["/"]);
+    const loginView = renderRoot(["/"]);
 
     expect(await screen.findByTestId("login-register")).toBeInTheDocument();
-    unmount();
+    loginView.unmount();
 
-    renderRoot(["/settings/ducks"], {
+    const offlineView = renderRoot(["/settings/general"], {
       auth: {
         email: "dev@ducks.audio",
         token: "",
@@ -124,13 +126,60 @@ describe("Root cloud feature gating", () => {
 
     expect(await screen.findByRole("link", { name: "search" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "account" })).toBeInTheDocument();
-    expect(screen.getByTestId("network-settings")).toBeInTheDocument();
-    expect(screen.getByTestId("logout-settings")).toBeInTheDocument();
+    expect(screen.queryByTestId("network-settings")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("developer-settings")).not.toBeInTheDocument();
+    expect(screen.getByTestId("logout-settings")).toHaveTextContent("Sign In");
+    offlineView.unmount();
+
+    const futureJwtPayload = btoa(
+      JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600 })
+    )
+      .replace(/=+$/, "")
+      .replace(/\+/g, "-")
+      .replace(/\//g, "_");
+    const validFutureJwt = `eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.${futureJwtPayload}.sig`;
+
+    renderRoot(["/settings/developer"], {
+      auth: {
+        email: "dev@ducks.audio",
+        token: validFutureJwt,
+        user: { username: "Dev" },
+        isLoggedIn: true,
+        isOffline: false,
+        isDemo: false,
+        isUpdating: false,
+        error: null,
+      },
+      settings: {
+        ducks: {
+          exe: "",
+          configPath: "",
+          autoStartEngine: true,
+          onboardingCompleted: true,
+          launchAtStartup: false,
+          startMinimized: false,
+          developerMode: true,
+          logs: [],
+          endpoints: {
+            audio: "127.0.0.1:50051",
+            auth: "",
+            graph: "",
+          },
+        },
+        auth: {
+          refreshBeforeTokenExpire: 60_000,
+        },
+      },
+    });
+
+    expect(await screen.findByTestId("developer-settings")).toBeInTheDocument();
+    expect(screen.getByTestId("backend-network-card")).toBeInTheDocument();
+    expect(screen.getByTestId("logout-settings")).toHaveTextContent("Logout");
   });
 
   it("executes Toggle and Hold keyboard hotkeys, ignores single keys in inputs, and opens Controls from Settings", async () => {
     vi.stubEnv("VITE_ENABLE_CLOUD_ACCOUNTS", "");
-    const { store } = renderRoot(["/settings/ducks"]);
+    const { store } = renderRoot(["/settings/general"]);
 
     // Settings replaces buried Global Voice Hotkeys card with shortcut to Controls & Hotkeys
     expect(await screen.findByTestId("settings-controls-card")).toBeInTheDocument();

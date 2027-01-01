@@ -1,4 +1,35 @@
-import type { UserInfo } from "../types/models";
+import type {
+  HotkeyMapping,
+  MidiMapping,
+  MixerBusConfig,
+  MixerStripConfig,
+  UserInfo,
+} from "../types/models";
+
+export interface CloudWorkspacePreferences {
+  mixer?: {
+    enabled?: boolean;
+    strips?: MixerStripConfig[];
+    buses?: MixerBusConfig[];
+    spectrumTapSource?: string;
+  };
+  midi?: {
+    enabled?: boolean;
+    advancedMode?: boolean;
+    mappings?: Record<string, MidiMapping>;
+    hotkeys?: Record<string, HotkeyMapping>;
+  };
+  settings?: {
+    autoStartEngine?: boolean;
+    launchAtStartup?: boolean;
+    startMinimized?: boolean;
+  };
+}
+
+export interface UserPreferencesResponse {
+  preferences: CloudWorkspacePreferences | null;
+  updatedAt: string;
+}
 
 export interface AuthUserPayload {
   user: {
@@ -6,6 +37,7 @@ export interface AuthUserPayload {
     email?: string;
     username?: string;
     password?: string;
+    photoUrl?: string;
   };
 }
 
@@ -17,6 +49,16 @@ export interface LoginUserResponse {
 
 export interface UserResponse {
   user: UserInfo;
+}
+
+export class AuthApiError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = "AuthApiError";
+    this.status = status;
+  }
 }
 
 class AuthService {
@@ -36,7 +78,11 @@ class AuthService {
     this.token = token;
   };
 
-  private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  private async request<T>(
+    path: string,
+    init: RequestInit = {},
+    includeAuth = true
+  ): Promise<T> {
     if (!this.baseUrl) {
       throw new Error("Auth service endpoint is not configured");
     }
@@ -44,7 +90,7 @@ class AuthService {
       "Content-Type": "application/json",
       ...((init.headers as Record<string, string>) ?? {}),
     };
-    if (this.token) {
+    if (includeAuth && this.token) {
       headers.Authorization = `Bearer ${this.token}`;
     }
 
@@ -54,7 +100,10 @@ class AuthService {
     });
     if (!res.ok) {
       const text = await res.text();
-      throw new Error(`Auth API ${res.status}: ${text || res.statusText}`);
+      throw new AuthApiError(
+        res.status,
+        `Auth API ${res.status}: ${text || res.statusText}`
+      );
     }
     return (await res.json()) as T;
   }
@@ -79,10 +128,56 @@ class AuthService {
     });
   };
 
+  updateUser = async (
+    uuid: string,
+    payload: AuthUserPayload
+  ): Promise<UserResponse> => {
+    return this.request<UserResponse>(`/v1/user/${encodeURIComponent(uuid)}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    });
+  };
+
   deleteUser = async (): Promise<UserResponse> => {
     return this.request<UserResponse>("/v1/user", {
       method: "DELETE",
     });
+  };
+
+  sendVerificationEmail = async (): Promise<void> => {
+    await this.request<{ status: string }>("/v1/auth/send-verification-email", {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+  };
+
+  sendPasswordResetEmail = async (email: string): Promise<void> => {
+    await this.request<{ status: string }>(
+      "/v1/auth/send-password-reset",
+      {
+        method: "POST",
+        body: JSON.stringify({ email: email.trim() }),
+      },
+      false
+    );
+  };
+
+  getUserPreferences = async (): Promise<UserPreferencesResponse> => {
+    return this.request<UserPreferencesResponse>("/v1/user/preferences", {
+      method: "GET",
+    });
+  };
+
+  saveUserPreferences = async (
+    preferences: CloudWorkspacePreferences
+  ): Promise<{ status: string; updatedAt: string }> => {
+    return this.request<{ status: string; updatedAt: string }>(
+      "/v1/user/preferences",
+      {
+        method: "PUT",
+        body: JSON.stringify({ preferences }),
+      }
+    );
   };
 }
 

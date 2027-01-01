@@ -53,7 +53,15 @@ class GraphService {
     return (await res.json()) as T;
   }
 
-  createGraph = async (body: { graph: { graph: AudioGraphProto; name?: string } }): Promise<OwnedGraphResponse> => {
+  createGraph = async (body: {
+    graph: {
+      graph: AudioGraphProto;
+      name?: string;
+      published?: boolean;
+      description?: string;
+      tags?: string[];
+    };
+  }): Promise<OwnedGraphResponse> => {
     return this.request<OwnedGraphResponse>("/v1/graph", {
       method: "POST",
       body: JSON.stringify(body),
@@ -64,6 +72,21 @@ class GraphService {
     return this.request<OwnedGraphResponse>(`/v1/graph/${encodeURIComponent(uuid)}`, {
       method: "GET",
     });
+  };
+
+  readPublicGraph = async (uuid: string): Promise<OwnedGraphResponse> => {
+    if (!this.baseUrl) {
+      throw new Error("Graph service endpoint is not configured");
+    }
+    const res = await fetch(
+      `${this.baseUrl}/v1/public/graphs/${encodeURIComponent(uuid)}`,
+      { method: "GET" }
+    );
+    if (!res.ok) {
+      const text = await res.text();
+      throw new Error(`Public Graph API ${res.status}: ${text || res.statusText}`);
+    }
+    return (await res.json()) as OwnedGraphResponse;
   };
 
   updateGraph = async (

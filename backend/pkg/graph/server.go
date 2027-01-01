@@ -2,7 +2,9 @@ package graph
 
 import (
 	"context"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/duhruh/ducks/backend/pkg/auth"
 	"github.com/duhruh/ducks/backend/pkg/models"
@@ -16,6 +18,43 @@ type graphServer struct {
 	ps.UnimplementedGraphServer
 	graphRepository    GraphRepository
 	favoriteRepository FavoriteRepository
+	userRepository     auth.UserRepository
+}
+
+func (s *graphServer) enrichOwner(graphProto *ps.OwnedGraph, ownerID uuid.UUID, cache map[uuid.UUID]*models.User) {
+	if s.userRepository == nil || graphProto == nil || ownerID == uuid.Nil {
+		return
+	}
+	if cache != nil {
+		if cached, ok := cache[ownerID]; ok {
+			if cached != nil {
+				graphProto.OwnerUsername = cached.Username
+				graphProto.OwnerPhotoUrl = cached.PhotoURL
+			}
+			return
+		}
+	}
+	user, err := s.userRepository.Find(ownerID)
+	if cache != nil {
+		if err == nil {
+			cache[ownerID] = user
+		} else {
+			cache[ownerID] = nil
+		}
+	}
+	if err == nil && user != nil {
+		graphProto.OwnerUsername = user.Username
+		graphProto.OwnerPhotoUrl = user.PhotoURL
+	}
+}
+
+func sanitizeDescription(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if utf8.RuneCountInString(trimmed) > 300 {
+		runes := []rune(trimmed)
+		return string(runes[:300])
+	}
+	return trimmed
 }
 
 func (s *graphServer) CreateGraph(c context.Context, in *ps.CreateGraphRequest) (*ps.CreateGraphResponse, error) {
@@ -25,6 +64,9 @@ func (s *graphServer) CreateGraph(c context.Context, in *ps.CreateGraphRequest) 
 	}
 
 	graph := models.NewGraph(in.GetGraph().GetName(), id, in.GetGraph().GetGraph())
+	graph.Published = in.GetGraph().GetPublished()
+	graph.Description = sanitizeDescription(in.GetGraph().GetDescription())
+	graph.SetTagList(in.GetGraph().GetTags())
 	err = s.graphRepository.Save(graph)
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "could not save graph: %v", err)
@@ -34,6 +76,7 @@ func (s *graphServer) CreateGraph(c context.Context, in *ps.CreateGraphRequest) 
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "could not convert graph to proto: %v", err)
 	}
+	s.enrichOwner(graphProto, graph.Owner, nil)
 
 	return &ps.CreateGraphResponse{
 		Graph: graphProto,
@@ -55,6 +98,7 @@ func (s *graphServer) ReadGraph(c context.Context, in *ps.ReadGraphRequest) (*ps
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "could not convert graph to proto: %v", err)
 	}
+	s.enrichOwner(graphProto, graph.Owner, nil)
 
 	return &ps.ReadGraphResponse{
 		Graph: graphProto,
@@ -84,6 +128,8 @@ func (s *graphServer) UpdateGraph(c context.Context, in *ps.UpdateGraphRequest) 
 
 	graph.Name = in.GetGraph().GetName()
 	graph.Published = in.GetGraph().GetPublished()
+	graph.Description = sanitizeDescription(in.GetGraph().GetDescription())
+	graph.SetTagList(in.GetGraph().GetTags())
 	graph.Graph = &models.GORMAudioProcessorGraph{AudioProcessorGraph: in.GetGraph().GetGraph()}
 
 	err = s.graphRepository.Save(graph)
@@ -95,6 +141,7 @@ func (s *graphServer) UpdateGraph(c context.Context, in *ps.UpdateGraphRequest) 
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "could not convert graph to proto: %v", err)
 	}
+	s.enrichOwner(graphProto, graph.Owner, nil)
 
 	return &ps.UpdateGraphResponse{
 		Graph: graphProto,
@@ -156,12 +203,14 @@ func (s *graphServer) ListGraphs(c context.Context, in *ps.ListGraphsRequest) (*
 		return nil, status.Errorf(codes.Internal, "could not get graphs: %v", err)
 	}
 
+	ownerCache := map[uuid.UUID]*models.User{}
 	graphProtos := []*ps.OwnedGraph{}
 	for _, graph := range graphs {
 		graphProto, err := graph.Proto()
 		if err != nil {
 			return nil, status.Errorf(codes.Internal, "could not convert graph to proto: %v", err)
 		}
+		s.enrichOwner(graphProto, graph.Owner, ownerCache)
 		graphProtos = append(graphProtos, graphProto)
 	}
 
@@ -186,18 +235,22 @@ func (s *graphServer) FavoriteGraph(c context.Context, in *ps.FavoriteGraphReque
 		return nil, status.Errorf(codes.NotFound, "could not find graph: %v", err)
 	}
 
-	favorite := models.NewFavorite(userId, graph.UUID)
-
-	err = s.favoriteRepository.Save(favorite)
-
-	if err != nil {
-		return nil, status.Errorf(codes.Internal, "could not save favorite: %v", err)
+	existingFav, _ := s.favoriteRepository.FindByUserIdGraphId(userId, graph.UUID)
+	if existingFav == nil {
+		favorite := models.NewFavorite(userId, graph.UUID)
+		err = s.favoriteRepository.Save(favorite)
+		if err != nil {
+			return nil, status.Errorf(codes.Internal, "could not save favorite: %v", err)
+		}
+		graph.FavoriteCount += 1
+		_ = s.graphRepository.Save(graph)
 	}
 
 	graphProto, err := graph.Proto()
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "couldn't convert graph to proto: %v", err)
 	}
+	s.enrichOwner(graphProto, graph.Owner, nil)
 
 	return &ps.FavoriteGraphResponse{
 		Graph: graphProto,
@@ -225,6 +278,11 @@ func (s *graphServer) UnFavoriteGraph(c context.Context, in *ps.UnFavoriteGraphR
 		return nil, status.Errorf(codes.Internal, "cannot delete favorite: %v", err)
 	}
 
+	if graph, findErr := s.graphRepository.Find(graphUUID); findErr == nil && graph != nil && graph.FavoriteCount > 0 {
+		graph.FavoriteCount -= 1
+		_ = s.graphRepository.Save(graph)
+	}
+
 	return &ps.UnFavoriteGraphResponse{
 		Graph: &ps.OwnedGraph{
 			Uuid: graphUUID.String(),
@@ -243,6 +301,7 @@ func (s *graphServer) ListFavoriteGraphs(c context.Context, in *ps.ListFavoriteG
 		return nil, status.Errorf(codes.Internal, "could not get favorites")
 	}
 
+	ownerCache := map[uuid.UUID]*models.User{}
 	graphProtos := []*ps.OwnedGraph{}
 
 	for _, fav := range favorites {
@@ -254,6 +313,7 @@ func (s *graphServer) ListFavoriteGraphs(c context.Context, in *ps.ListFavoriteG
 		if err != nil {
 			return nil, status.Errorf(codes.Internal, "could not convert graph to proto: %v", err)
 		}
+		s.enrichOwner(graphProto, graph.Owner, ownerCache)
 		graphProtos = append(graphProtos, graphProto)
 	}
 
@@ -261,9 +321,15 @@ func (s *graphServer) ListFavoriteGraphs(c context.Context, in *ps.ListFavoriteG
 		Graphs: graphProtos,
 	}, nil
 }
+
 func NewServer(graphRepository GraphRepository, favoriteRepository FavoriteRepository) ps.GraphServer {
+	return NewServerWithUsers(graphRepository, favoriteRepository, nil)
+}
+
+func NewServerWithUsers(graphRepository GraphRepository, favoriteRepository FavoriteRepository, userRepository auth.UserRepository) ps.GraphServer {
 	return &graphServer{
 		graphRepository:    graphRepository,
 		favoriteRepository: favoriteRepository,
+		userRepository:     userRepository,
 	}
 }

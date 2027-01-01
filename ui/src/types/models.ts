@@ -142,7 +142,12 @@ export interface OwnedGraph {
   uuid?: string;
   name: string;
   owner?: string;
+  ownerUsername?: string;
+  ownerPhotoUrl?: string;
   published?: boolean;
+  description?: string;
+  tags?: string[];
+  favoriteCount?: number;
   graph: AudioGraphProto;
   createdAt?: string;
   updatedAt?: string;
@@ -158,6 +163,7 @@ export interface UserInfo {
   email?: string;
   username?: string;
   role?: string;
+  photoURL?: string;
 }
 
 export interface KeyBinding {
