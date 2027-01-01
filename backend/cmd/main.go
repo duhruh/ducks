@@ -120,7 +120,7 @@ func main() {
 		}
 	}
 
-	graphServer := graph.NewServer(graphRepository, favoriteRepository)
+	graphServer := graph.NewServerWithUsers(graphRepository, favoriteRepository, userRepository)
 
 	var wg sync.WaitGroup
 

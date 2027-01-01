@@ -36,6 +36,7 @@ import {
   createAndEnable,
   fetchGraphs,
   setCurrentlyRunningGraph,
+  syncCloudChains,
   updateSavedGraphNodeParameter,
   upsertSavedGraph,
 } from "../reducers/dashboard";
@@ -125,6 +126,7 @@ const Root = () => {
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [audioClientReady, setAudioClientReady] = useState(false);
   const hasCheckedOnboardingRef = useRef(false);
+  const syncedCloudSessionRef = useRef<string>("");
 
   const isSplashRoute = location.pathname === "/splash";
   const isTrayRoute = location.pathname === "/tray";
@@ -1357,6 +1359,33 @@ const Root = () => {
     auth.isLoggedIn,
     auth.isOffline,
     auth.isDemo,
+    dispatch,
+  ]);
+
+  // Sync cloud chains and favorites once per signed-in cloud session.
+  useEffect(() => {
+    if (isAuxiliaryWindow || !cloudAccountsEnabled) {
+      return;
+    }
+    if (!auth.isLoggedIn || auth.isOffline || auth.isDemo || !auth.token) {
+      syncedCloudSessionRef.current = "";
+      return;
+    }
+    const sessionKey = auth.user.uuid || auth.email || "signed-in";
+    if (syncedCloudSessionRef.current === sessionKey) {
+      return;
+    }
+    syncedCloudSessionRef.current = sessionKey;
+    void dispatch(syncCloudChains());
+  }, [
+    isAuxiliaryWindow,
+    cloudAccountsEnabled,
+    auth.isLoggedIn,
+    auth.isOffline,
+    auth.isDemo,
+    auth.token,
+    auth.user.uuid,
+    auth.email,
     dispatch,
   ]);
 

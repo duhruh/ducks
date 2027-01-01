@@ -963,3 +963,67 @@ func Test_graphServer_ListFavoriteGraphs(t *testing.T) {
 		})
 	}
 }
+
+type fakeGraphUserRepo struct {
+	users map[uuid.UUID]*models.User
+}
+
+func (f *fakeGraphUserRepo) Save(_ *models.User) error                 { return nil }
+func (f *fakeGraphUserRepo) FindByEmail(_ string, _ bool) (*models.User, error) {
+	return nil, errors.New("not found")
+}
+func (f *fakeGraphUserRepo) Delete(_ *models.User) error { return nil }
+func (f *fakeGraphUserRepo) Find(id uuid.UUID) (*models.User, error) {
+	u, ok := f.users[id]
+	if !ok {
+		return nil, errors.New("not found")
+	}
+	return u, nil
+}
+
+func Test_graphServer_EnrichesOwnerProfile(t *testing.T) {
+	ownerID := uuid.New()
+	graphID := uuid.New()
+	g := &models.Graph{
+		UUID:      graphID,
+		Name:      "Studio Vocal",
+		Owner:     ownerID,
+		Published: true,
+	}
+	srv := NewServerWithUsers(
+		&FakeGraphRepo{graphsById: map[uuid.UUID]*models.Graph{graphID: g}},
+		&FakeFavoriteRepo{favoritesByUuids: map[uuid.UUID][]models.Favorite{}},
+		&fakeGraphUserRepo{
+			users: map[uuid.UUID]*models.User{
+				ownerID: {
+					UUID:     ownerID,
+					Username: "duhruh",
+					PhotoURL: "https://duhruh.me/ducks/assets/avatars/neon-duck.svg",
+				},
+			},
+		},
+	)
+
+	ctx := auth.WithUserUUID(context.Background(), ownerID)
+	readResp, err := srv.ReadGraph(ctx, &ps.ReadGraphRequest{Graph: &ps.OwnedGraph{Uuid: graphID.String()}})
+	if err != nil {
+		t.Fatalf("ReadGraph() error = %v", err)
+	}
+	if readResp.GetGraph().GetOwnerUsername() != "duhruh" {
+		t.Errorf("OwnerUsername = %q, want duhruh", readResp.GetGraph().GetOwnerUsername())
+	}
+	if readResp.GetGraph().GetOwnerPhotoUrl() != "https://duhruh.me/ducks/assets/avatars/neon-duck.svg" {
+		t.Errorf("OwnerPhotoUrl = %q, want neon-duck URL", readResp.GetGraph().GetOwnerPhotoUrl())
+	}
+
+	listResp, err := srv.ListGraphs(ctx, &ps.ListGraphsRequest{})
+	if err != nil {
+		t.Fatalf("ListGraphs() error = %v", err)
+	}
+	if len(listResp.GetGraphs()) != 1 {
+		t.Fatalf("len(ListGraphs) = %d, want 1", len(listResp.GetGraphs()))
+	}
+	if listResp.GetGraphs()[0].GetOwnerUsername() != "duhruh" {
+		t.Errorf("ListGraphs OwnerUsername = %q, want duhruh", listResp.GetGraphs()[0].GetOwnerUsername())
+	}
+}

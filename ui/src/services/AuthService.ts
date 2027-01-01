@@ -6,6 +6,7 @@ export interface AuthUserPayload {
     email?: string;
     username?: string;
     password?: string;
+    photoUrl?: string;
   };
 }
 
@@ -93,6 +94,16 @@ class AuthService {
   getUser = async (uuid: string): Promise<UserResponse> => {
     return this.request<UserResponse>(`/v1/user/${encodeURIComponent(uuid)}`, {
       method: "GET",
+    });
+  };
+
+  updateUser = async (
+    uuid: string,
+    payload: AuthUserPayload
+  ): Promise<UserResponse> => {
+    return this.request<UserResponse>(`/v1/user/${encodeURIComponent(uuid)}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
     });
   };
 

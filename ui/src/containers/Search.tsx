@@ -19,8 +19,9 @@ import { DEMO_COMMUNITY_META } from "../data/demoData";
 import { logoutUser } from "../reducers/auth";
 import { setEditGraph, setOwnedGraph } from "../reducers/graph";
 import {
-  favoriteSearchGraph,
+  fetchFavoriteGraphs,
   listSearchGraphs,
+  toggleFavoriteSearchGraph,
   toggleFavoriteUuid,
 } from "../reducers/search";
 import { selectAuth, selectSearch, useAppDispatch } from "../store/hooks";
@@ -44,6 +45,7 @@ const Search = () => {
       return;
     }
     void dispatch(listSearchGraphs(0));
+    void dispatch(fetchFavoriteGraphs());
   }, [auth.isOffline, dispatch]);
 
   const filteredGraphs = useMemo(() => {
@@ -70,6 +72,7 @@ const Search = () => {
       if (!q) return true;
       return (
         (graph.name ?? "").toLowerCase().includes(q) ||
+        (graph.ownerUsername ?? "").toLowerCase().includes(q) ||
         (graph.owner ?? "").toLowerCase().includes(q) ||
         (meta?.description ?? "").toLowerCase().includes(q) ||
         (meta?.tags ?? []).some((t) => t.toLowerCase().includes(q)) ||
@@ -86,7 +89,7 @@ const Search = () => {
       dispatch(toggleFavoriteUuid(graph.uuid));
       return;
     }
-    void dispatch(favoriteSearchGraph(graph.uuid));
+    void dispatch(toggleFavoriteSearchGraph(graph.uuid));
   };
 
   const handleLoadInEditor = (graph: OwnedGraph) => {

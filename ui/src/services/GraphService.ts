@@ -53,7 +53,9 @@ class GraphService {
     return (await res.json()) as T;
   }
 
-  createGraph = async (body: { graph: { graph: AudioGraphProto; name?: string } }): Promise<OwnedGraphResponse> => {
+  createGraph = async (body: {
+    graph: { graph: AudioGraphProto; name?: string; published?: boolean };
+  }): Promise<OwnedGraphResponse> => {
     return this.request<OwnedGraphResponse>("/v1/graph", {
       method: "POST",
       body: JSON.stringify(body),

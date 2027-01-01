@@ -23,6 +23,31 @@ export const favoriteSearchGraph = createAsyncThunk<
   return response.graph;
 });
 
+export const fetchFavoriteGraphs = createAsyncThunk<
+  string[],
+  void,
+  { extra: ThunkExtra }
+>("search/fetchFavoriteGraphs", async (_, thunkAPI) => {
+  const response = await thunkAPI.extra.services.graph.listFavoriteGraphs();
+  return (response.graphs ?? [])
+    .map((g) => g.uuid)
+    .filter((id): id is string => Boolean(id));
+});
+
+export const toggleFavoriteSearchGraph = createAsyncThunk<
+  { uuid: string; favorited: boolean },
+  string,
+  { extra: ThunkExtra; state: { search: SearchState } }
+>("search/toggleFavoriteGraph", async (uuid, thunkAPI) => {
+  const isAlreadyFav = thunkAPI.getState().search.favoriteUuids.includes(uuid);
+  if (isAlreadyFav) {
+    await thunkAPI.extra.services.graph.unfavoriteGraph(uuid);
+    return { uuid, favorited: false };
+  }
+  await thunkAPI.extra.services.graph.favoriteGraph(uuid);
+  return { uuid, favorited: true };
+});
+
 export interface SearchState {
   graphs: OwnedGraph[];
   favoriteUuids: string[];
@@ -75,6 +100,19 @@ const searchSlice = createSlice({
         const uuid = action.payload?.uuid;
         if (uuid && !state.favoriteUuids.includes(uuid)) {
           state.favoriteUuids.push(uuid);
+        }
+      })
+      .addCase(fetchFavoriteGraphs.fulfilled, (state, action) => {
+        state.favoriteUuids = action.payload;
+      })
+      .addCase(toggleFavoriteSearchGraph.fulfilled, (state, action) => {
+        const { uuid, favorited } = action.payload;
+        if (favorited) {
+          if (!state.favoriteUuids.includes(uuid)) {
+            state.favoriteUuids.push(uuid);
+          }
+        } else {
+          state.favoriteUuids = state.favoriteUuids.filter((id) => id !== uuid);
         }
       })
       .addCase(enterDemoMode, (state) => {

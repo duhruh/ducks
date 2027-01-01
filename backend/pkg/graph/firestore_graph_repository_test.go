@@ -110,12 +110,15 @@ func TestFirestoreGraphRepository(t *testing.T) {
 		t.Fatalf("len(pubAll) = %d, want 2", len(pubAll))
 	}
 
-	draftOwnerA, err := repo.List(0, &ownerA, true)
+	ownerAGraphs, err := repo.List(0, &ownerA, true)
 	if err != nil {
-		t.Fatalf("List(unpublished ownerA) error = %v", err)
+		t.Fatalf("List(ownerA includeUnPublished=true) error = %v", err)
 	}
-	if len(draftOwnerA) != 1 || draftOwnerA[0].UUID != g2.UUID {
-		t.Fatalf("unexpected draftOwnerA: %+v", draftOwnerA)
+	if len(ownerAGraphs) != 2 {
+		t.Fatalf("len(ownerAGraphs) = %d, want 2: %+v", len(ownerAGraphs), ownerAGraphs)
+	}
+	if !ownerAGraphs[0].CreatedAt.After(ownerAGraphs[1].CreatedAt) && !ownerAGraphs[0].CreatedAt.Equal(ownerAGraphs[1].CreatedAt) {
+		t.Fatalf("expected ownerAGraphs sorted by CreatedAt desc: %+v", ownerAGraphs)
 	}
 
 	if err := repo.Delete(g1); err != nil {

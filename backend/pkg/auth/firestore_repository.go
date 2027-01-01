@@ -24,6 +24,7 @@ type firestoreUserDoc struct {
 	Username  string     `firestore:"username"`
 	Email     string     `firestore:"email"`
 	EmailKey  string     `firestore:"email_lower"`
+	PhotoURL  string     `firestore:"photo_url"`
 	Role      string     `firestore:"role"`
 	CreatedAt time.Time  `firestore:"created_at"`
 	UpdatedAt time.Time  `firestore:"updated_at"`
@@ -54,6 +55,7 @@ func userToFirestoreDoc(user *models.User, now time.Time) firestoreUserDoc {
 		Username:  user.Username,
 		Email:     user.Email,
 		EmailKey:  normalizeEmail(user.Email),
+		PhotoURL:  user.PhotoURL,
 		Role:      user.Role.String(),
 		CreatedAt: user.CreatedAt,
 		UpdatedAt: user.UpdatedAt,
@@ -74,6 +76,7 @@ func firestoreDocToUser(doc firestoreUserDoc) (*models.User, error) {
 		UUID:      id,
 		Username:  doc.Username,
 		Email:     doc.Email,
+		PhotoURL:  doc.PhotoURL,
 		Role:      models.Role(doc.Role),
 		CreatedAt: doc.CreatedAt,
 		UpdatedAt: doc.UpdatedAt,

@@ -16,6 +16,34 @@ type graphServer struct {
 	ps.UnimplementedGraphServer
 	graphRepository    GraphRepository
 	favoriteRepository FavoriteRepository
+	userRepository     auth.UserRepository
+}
+
+func (s *graphServer) enrichOwner(graphProto *ps.OwnedGraph, ownerID uuid.UUID, cache map[uuid.UUID]*models.User) {
+	if s.userRepository == nil || graphProto == nil || ownerID == uuid.Nil {
+		return
+	}
+	if cache != nil {
+		if cached, ok := cache[ownerID]; ok {
+			if cached != nil {
+				graphProto.OwnerUsername = cached.Username
+				graphProto.OwnerPhotoUrl = cached.PhotoURL
+			}
+			return
+		}
+	}
+	user, err := s.userRepository.Find(ownerID)
+	if cache != nil {
+		if err == nil {
+			cache[ownerID] = user
+		} else {
+			cache[ownerID] = nil
+		}
+	}
+	if err == nil && user != nil {
+		graphProto.OwnerUsername = user.Username
+		graphProto.OwnerPhotoUrl = user.PhotoURL
+	}
 }
 
 func (s *graphServer) CreateGraph(c context.Context, in *ps.CreateGraphRequest) (*ps.CreateGraphResponse, error) {
@@ -34,6 +62,7 @@ func (s *graphServer) CreateGraph(c context.Context, in *ps.CreateGraphRequest) 
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "could not convert graph to proto: %v", err)
 	}
+	s.enrichOwner(graphProto, graph.Owner, nil)
 
 	return &ps.CreateGraphResponse{
 		Graph: graphProto,
@@ -55,6 +84,7 @@ func (s *graphServer) ReadGraph(c context.Context, in *ps.ReadGraphRequest) (*ps
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "could not convert graph to proto: %v", err)
 	}
+	s.enrichOwner(graphProto, graph.Owner, nil)
 
 	return &ps.ReadGraphResponse{
 		Graph: graphProto,
@@ -95,6 +125,7 @@ func (s *graphServer) UpdateGraph(c context.Context, in *ps.UpdateGraphRequest) 
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "could not convert graph to proto: %v", err)
 	}
+	s.enrichOwner(graphProto, graph.Owner, nil)
 
 	return &ps.UpdateGraphResponse{
 		Graph: graphProto,
@@ -156,12 +187,14 @@ func (s *graphServer) ListGraphs(c context.Context, in *ps.ListGraphsRequest) (*
 		return nil, status.Errorf(codes.Internal, "could not get graphs: %v", err)
 	}
 
+	ownerCache := map[uuid.UUID]*models.User{}
 	graphProtos := []*ps.OwnedGraph{}
 	for _, graph := range graphs {
 		graphProto, err := graph.Proto()
 		if err != nil {
 			return nil, status.Errorf(codes.Internal, "could not convert graph to proto: %v", err)
 		}
+		s.enrichOwner(graphProto, graph.Owner, ownerCache)
 		graphProtos = append(graphProtos, graphProto)
 	}
 
@@ -243,6 +276,7 @@ func (s *graphServer) ListFavoriteGraphs(c context.Context, in *ps.ListFavoriteG
 		return nil, status.Errorf(codes.Internal, "could not get favorites")
 	}
 
+	ownerCache := map[uuid.UUID]*models.User{}
 	graphProtos := []*ps.OwnedGraph{}
 
 	for _, fav := range favorites {
@@ -254,6 +288,7 @@ func (s *graphServer) ListFavoriteGraphs(c context.Context, in *ps.ListFavoriteG
 		if err != nil {
 			return nil, status.Errorf(codes.Internal, "could not convert graph to proto: %v", err)
 		}
+		s.enrichOwner(graphProto, graph.Owner, ownerCache)
 		graphProtos = append(graphProtos, graphProto)
 	}
 
@@ -261,9 +296,15 @@ func (s *graphServer) ListFavoriteGraphs(c context.Context, in *ps.ListFavoriteG
 		Graphs: graphProtos,
 	}, nil
 }
+
 func NewServer(graphRepository GraphRepository, favoriteRepository FavoriteRepository) ps.GraphServer {
+	return NewServerWithUsers(graphRepository, favoriteRepository, nil)
+}
+
+func NewServerWithUsers(graphRepository GraphRepository, favoriteRepository FavoriteRepository, userRepository auth.UserRepository) ps.GraphServer {
 	return &graphServer{
 		graphRepository:    graphRepository,
 		favoriteRepository: favoriteRepository,
+		userRepository:     userRepository,
 	}
 }

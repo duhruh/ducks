@@ -1,7 +1,12 @@
+import CloudDoneRoundedIcon from "@mui/icons-material/CloudDoneRounded";
+import CloudSyncRoundedIcon from "@mui/icons-material/CloudSyncRounded";
+import DeleteForeverRoundedIcon from "@mui/icons-material/DeleteForeverRounded";
 import ExtensionRoundedIcon from "@mui/icons-material/ExtensionRounded";
+import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
 import LogoutRoundedIcon from "@mui/icons-material/LogoutRounded";
 import PhotoCameraRoundedIcon from "@mui/icons-material/PhotoCameraRounded";
 import PlaylistPlayRoundedIcon from "@mui/icons-material/PlaylistPlayRounded";
+import PublicRoundedIcon from "@mui/icons-material/PublicRounded";
 import StarRoundedIcon from "@mui/icons-material/StarRounded";
 import SwitchAccountRoundedIcon from "@mui/icons-material/SwitchAccountRounded";
 import {
@@ -12,6 +17,11 @@ import {
   Card,
   CardContent,
   Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Divider,
   LinearProgress,
   Paper,
   TextField,
@@ -26,7 +36,17 @@ import AvatarPickerDialog from "../components/AvatarPickerDialog";
 import UserAvatar from "../components/UserAvatar";
 import { isFirebaseAuthEnabled } from "../config/firebase";
 import { getUserInitials } from "../data/avatarPresets";
-import { signOutUser, updateUserPhoto } from "../reducers/auth";
+import {
+  changeUserPassword,
+  deleteCurrentAccount,
+  signOutUser,
+  updateDisplayName,
+  updateUserPhoto,
+} from "../reducers/auth";
+import {
+  syncCloudChains,
+  toggleCloudGraphPublished,
+} from "../reducers/dashboard";
 import FirebaseAuthService, {
   type MfaHintSummary,
   type TotpEnrollmentStart,
@@ -133,6 +153,25 @@ const Account = () => {
     severity: "success" | "error";
     text: string;
   } | null>(null);
+  const [usernameInput, setUsernameInput] = useState("");
+  const [usernameBusy, setUsernameBusy] = useState(false);
+  const [profileMessage, setProfileMessage] = useState<{
+    severity: "success" | "error";
+    text: string;
+  } | null>(null);
+  const [syncMessage, setSyncMessage] = useState<{
+    severity: "success" | "error";
+    text: string;
+  } | null>(null);
+  const [publishingUuid, setPublishingUuid] = useState<string | null>(null);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmNewPassword, setConfirmNewPassword] = useState("");
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState("");
+  const [deletePassword, setDeletePassword] = useState("");
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
   const [mfaFactors, setMfaFactors] = useState<MfaHintSummary[]>([]);
   const [totpSetup, setTotpSetup] = useState<TotpEnrollmentStart | null>(null);
   const [totpQrDataUrl, setTotpQrDataUrl] = useState<string>("");
@@ -274,15 +313,151 @@ const Account = () => {
   )}m:${padDigit(timeLeft.seconds)}s`;
 
   const displayName =
+    auth.user.username ??
     claims.username ??
     claims.name ??
-    auth.user.username ??
     (auth.isOffline ? "Local User" : "Ducks User");
   const displayEmail =
     claims.email ?? auth.email ?? (auth.isOffline ? "Local session (offline)" : "");
   const initials = getUserInitials(displayName, displayEmail);
   const currentPhotoURL =
     auth.user.photoURL !== undefined ? auth.user.photoURL : claims.picture ?? "";
+
+  useEffect(() => {
+    setUsernameInput(displayName);
+  }, [displayName]);
+
+  const trimmedUsernameInput = usernameInput.trim();
+  const usernameChanged =
+    trimmedUsernameInput !== displayName.trim();
+  const usernameValid =
+    trimmedUsernameInput.length >= 2 && trimmedUsernameInput.length <= 40;
+
+  const handleSaveUsername = async () => {
+    if (!usernameChanged || !usernameValid) {
+      return;
+    }
+    setUsernameBusy(true);
+    setProfileMessage(null);
+    try {
+      await dispatch(updateDisplayName(trimmedUsernameInput)).unwrap();
+      setProfileMessage({
+        severity: "success",
+        text: "Display name updated.",
+      });
+    } catch (err) {
+      setProfileMessage({
+        severity: "error",
+        text: err instanceof Error ? err.message : "Failed to update display name.",
+      });
+    } finally {
+      setUsernameBusy(false);
+    }
+  };
+
+  const handleSyncNow = async () => {
+    setSyncMessage(null);
+    try {
+      const result = await dispatch(syncCloudChains()).unwrap();
+      setSyncMessage({
+        severity: "success",
+        text: `Synced ${result.cloudGraphs.length} cloud ${
+          result.cloudGraphs.length === 1 ? "chain" : "chains"
+        }.`,
+      });
+    } catch (err) {
+      setSyncMessage({
+        severity: "error",
+        text: err instanceof Error ? err.message : "Cloud sync failed.",
+      });
+    }
+  };
+
+  const handleTogglePublished = async (uuid: string, nextPublished: boolean) => {
+    setPublishingUuid(uuid);
+    setSyncMessage(null);
+    try {
+      await dispatch(
+        toggleCloudGraphPublished({ uuid, published: nextPublished })
+      ).unwrap();
+      setSyncMessage({
+        severity: "success",
+        text: nextPublished
+          ? "Chain published to Discover."
+          : "Chain set to private.",
+      });
+    } catch (err) {
+      setSyncMessage({
+        severity: "error",
+        text: err instanceof Error ? err.message : "Could not update chain visibility.",
+      });
+    } finally {
+      setPublishingUuid(null);
+    }
+  };
+
+  const handleChangePassword = async () => {
+    if (!currentPassword) {
+      setSecurityMessage({
+        severity: "error",
+        text: "Enter your current password.",
+      });
+      return;
+    }
+    if (newPassword.length < 8) {
+      setSecurityMessage({
+        severity: "error",
+        text: "New password must be at least 8 characters.",
+      });
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      setSecurityMessage({
+        severity: "error",
+        text: "New passwords do not match.",
+      });
+      return;
+    }
+    setSecurityBusy(true);
+    setSecurityMessage(null);
+    try {
+      await dispatch(
+        changeUserPassword({ currentPassword, newPassword })
+      ).unwrap();
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmNewPassword("");
+      setSecurityMessage({
+        severity: "success",
+        text: "Password updated successfully.",
+      });
+    } catch (err) {
+      setSecurityMessage({
+        severity: "error",
+        text: err instanceof Error ? err.message : "Failed to update password.",
+      });
+    } finally {
+      setSecurityBusy(false);
+    }
+  };
+
+  const handleConfirmDeleteAccount = async () => {
+    if (deleteConfirmText.trim() !== "DELETE" || !deletePassword) {
+      return;
+    }
+    setDeleteBusy(true);
+    setDeleteError(null);
+    try {
+      await dispatch(deleteCurrentAccount(deletePassword)).unwrap();
+      setDeleteDialogOpen(false);
+    } catch (err) {
+      setDeleteError(
+        err instanceof Error ? err.message : "Could not delete account."
+      );
+    } finally {
+      setDeleteBusy(false);
+    }
+  };
   const roleLabel = auth.isDemo
     ? "PRO DEMO"
     : auth.isOffline
@@ -630,14 +805,51 @@ const Account = () => {
                   value={claims.email ?? auth.email ?? ""}
                   disabled
                 />
-                <TextField
-                  label="Username"
-                  size="small"
-                  fullWidth
-                  value={claims.username ?? claims.name ?? auth.user.username ?? ""}
-                  disabled
-                />
+                <Box sx={{ display: "flex", gap: 1, alignItems: "flex-start" }}>
+                  <TextField
+                    label="Username"
+                    size="small"
+                    fullWidth
+                    value={firebaseEnabled ? usernameInput : displayName}
+                    onChange={(e) => setUsernameInput(e.target.value)}
+                    disabled={!firebaseEnabled || usernameBusy}
+                    error={
+                      firebaseEnabled &&
+                      trimmedUsernameInput.length > 0 &&
+                      !usernameValid
+                    }
+                    helperText={
+                      firebaseEnabled &&
+                      trimmedUsernameInput.length > 0 &&
+                      !usernameValid
+                        ? "Must be 2–40 characters."
+                        : undefined
+                    }
+                    inputProps={{ "data-testid": "account-username-input" }}
+                  />
+                  {firebaseEnabled && (
+                    <Button
+                      variant="outlined"
+                      size="small"
+                      disabled={usernameBusy || !usernameChanged || !usernameValid}
+                      onClick={() => void handleSaveUsername()}
+                      data-testid="account-save-username-button"
+                      sx={{ height: 40, whiteSpace: "nowrap", flexShrink: 0 }}
+                    >
+                      Save Name
+                    </Button>
+                  )}
+                </Box>
               </Box>
+
+              {profileMessage && (
+                <Alert
+                  severity={profileMessage.severity}
+                  onClose={() => setProfileMessage(null)}
+                >
+                  {profileMessage.text}
+                </Alert>
+              )}
 
               {firebaseEnabled && (
                 <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, flexWrap: "wrap" }}>
@@ -696,6 +908,150 @@ const Account = () => {
       </Card>
 
       {firebaseEnabled && (
+        <Card data-testid="account-cloud-sync-card">
+          <CardContent sx={{ p: 3, display: "flex", flexDirection: "column", gap: 2 }}>
+            <Box
+              sx={{
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 2,
+              }}
+            >
+              <Box>
+                <Typography variant="h6" sx={{ color: "#f8fafc" }}>
+                  Cloud Sync &amp; Published Chains
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  Keep your custom chains and favorites synced across devices and publish your best patches to Discover.
+                </Typography>
+              </Box>
+              <Button
+                variant="outlined"
+                startIcon={<CloudSyncRoundedIcon />}
+                disabled={dashboard.isSyncingCloud}
+                onClick={() => void handleSyncNow()}
+                data-testid="account-sync-now-button"
+              >
+                {dashboard.isSyncingCloud ? "Syncing..." : "Sync Now"}
+              </Button>
+            </Box>
+
+            {syncMessage && (
+              <Alert
+                severity={syncMessage.severity}
+                onClose={() => setSyncMessage(null)}
+              >
+                {syncMessage.text}
+              </Alert>
+            )}
+
+            {dashboard.cloudSyncError && !syncMessage && (
+              <Alert severity="error">{dashboard.cloudSyncError}</Alert>
+            )}
+
+            <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1.5 }}>
+              <Chip
+                size="small"
+                icon={<CloudDoneRoundedIcon sx={{ fontSize: "15px !important" }} />}
+                label={`${dashboard.cloudGraphs.length} Synced ${
+                  dashboard.cloudGraphs.length === 1 ? "Chain" : "Chains"
+                }`}
+                sx={{
+                  backgroundColor: "rgba(34, 197, 94, 0.12)",
+                  color: "#86efac",
+                  border: "1px solid rgba(34, 197, 94, 0.3)",
+                }}
+              />
+              <Chip
+                size="small"
+                icon={<StarRoundedIcon sx={{ fontSize: "15px !important" }} />}
+                label={`${search.favoriteUuids.length} Cloud Favorites`}
+                sx={{
+                  backgroundColor: "rgba(255, 212, 59, 0.12)",
+                  color: DECK_COLORS.yellowLight,
+                  border: "1px solid rgba(255, 212, 59, 0.28)",
+                }}
+              />
+              {dashboard.lastCloudSyncAt && (
+                <Typography variant="caption" color="text.secondary">
+                  Last synced{" "}
+                  {new Date(dashboard.lastCloudSyncAt).toLocaleTimeString()}
+                </Typography>
+              )}
+            </Box>
+
+            {dashboard.cloudGraphs.length > 0 ? (
+              <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
+                {dashboard.cloudGraphs.map((item) => {
+                  const id = item.uuid ?? item.graph?.id ?? item.name;
+                  const isPub = Boolean(item.published);
+                  return (
+                    <Box
+                      key={id}
+                      sx={{
+                        display: "flex",
+                        flexWrap: "wrap",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: 1.5,
+                        px: 2,
+                        py: 1.25,
+                        borderRadius: "10px",
+                        backgroundColor: DECK_COLORS.panel,
+                        border: `1px solid ${DECK_COLORS.border}`,
+                      }}
+                    >
+                      <Box sx={{ minWidth: 0 }}>
+                        <Typography variant="subtitle2" sx={{ color: "#f8fafc" }} noWrap>
+                          {item.name || item.graph?.id || "Untitled Chain"}
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          {item.graph?.nodes?.length ?? 0} nodes ·{" "}
+                          {isPub ? "Visible in Discover" : "Private to your account"}
+                        </Typography>
+                      </Box>
+                      {item.uuid && (
+                        <Button
+                          size="small"
+                          variant="outlined"
+                          disabled={publishingUuid === item.uuid}
+                          startIcon={
+                            isPub ? (
+                              <PublicRoundedIcon sx={{ fontSize: 15 }} />
+                            ) : (
+                              <LockOutlinedIcon sx={{ fontSize: 15 }} />
+                            )
+                          }
+                          onClick={() =>
+                            void handleTogglePublished(item.uuid!, !isPub)
+                          }
+                          data-testid={`cloud-graph-publish-toggle-${item.uuid}`}
+                          sx={{
+                            color: isPub ? "#4ade80" : "#cbd5e1",
+                            borderColor: isPub
+                              ? "rgba(34, 197, 94, 0.45)"
+                              : DECK_COLORS.borderStrong,
+                          }}
+                        >
+                          {isPub ? "Published" : "Private"}
+                        </Button>
+                      )}
+                    </Box>
+                  );
+                })}
+              </Box>
+            ) : (
+              <Typography variant="body2" color="text.secondary">
+                No custom chains synced yet. Save a custom chain in the Patchbay and click Sync Now to back it up to your cloud account.
+              </Typography>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {firebaseEnabled && (
         <Card data-testid="account-security-card">
           <CardContent sx={{ p: 3, display: "flex", flexDirection: "column", gap: 2 }}>
             <Typography variant="h6" sx={{ color: "#f8fafc" }}>
@@ -711,10 +1067,8 @@ const Account = () => {
             <Box
               sx={{
                 display: "flex",
-                flexWrap: "wrap",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: 2,
+                flexDirection: "column",
+                gap: 1.5,
                 p: 2,
                 borderRadius: "12px",
                 backgroundColor: DECK_COLORS.panel,
@@ -723,19 +1077,68 @@ const Account = () => {
             >
               <Box>
                 <Typography variant="subtitle2" sx={{ color: "#f8fafc" }}>
-                  Password Reset
+                  Change Password
                 </Typography>
                 <Typography variant="body2" color="text.secondary">
-                  Send a secure reset link to your registered email address.
+                  Re-authenticate with your current password to set a new one directly in Ducks.
                 </Typography>
               </Box>
-              <Button
-                variant="outlined"
-                disabled={securityBusy}
-                onClick={() => void handleSendPasswordReset()}
+              <Box
+                sx={{
+                  display: "grid",
+                  gridTemplateColumns: { xs: "1fr", sm: "repeat(3, minmax(0, 1fr))" },
+                  gap: 1.5,
+                }}
               >
-                Send Password Reset Email
-              </Button>
+                <TextField
+                  label="Current Password"
+                  type="password"
+                  size="small"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  inputProps={{ "data-testid": "account-current-password" }}
+                />
+                <TextField
+                  label="New Password"
+                  type="password"
+                  size="small"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  inputProps={{ "data-testid": "account-new-password" }}
+                />
+                <TextField
+                  label="Confirm New Password"
+                  type="password"
+                  size="small"
+                  value={confirmNewPassword}
+                  onChange={(e) => setConfirmNewPassword(e.target.value)}
+                  inputProps={{ "data-testid": "account-confirm-new-password" }}
+                />
+              </Box>
+              <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, justifyContent: "space-between", alignItems: "center" }}>
+                <Button
+                  size="small"
+                  variant="text"
+                  disabled={securityBusy}
+                  onClick={() => void handleSendPasswordReset()}
+                >
+                  Or Send Password Reset Email
+                </Button>
+                <Button
+                  variant="contained"
+                  size="small"
+                  disabled={
+                    securityBusy ||
+                    !currentPassword ||
+                    !newPassword ||
+                    !confirmNewPassword
+                  }
+                  onClick={() => void handleChangePassword()}
+                  data-testid="account-change-password-button"
+                >
+                  Update Password
+                </Button>
+              </Box>
             </Box>
 
             <Box
@@ -872,6 +1275,49 @@ const Account = () => {
         </Card>
       )}
       {firebaseEnabled && (
+        <Card
+          data-testid="account-danger-zone-card"
+          sx={{
+            border: "1px solid rgba(244, 63, 94, 0.35)",
+            backgroundColor: "rgba(244, 63, 94, 0.04)",
+          }}
+        >
+          <CardContent
+            sx={{
+              p: 3,
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 2,
+            }}
+          >
+            <Box>
+              <Typography variant="h6" sx={{ color: "#fda4af" }}>
+                Danger Zone
+              </Typography>
+              <Typography variant="body2" color="text.secondary">
+                Permanently delete your Ducks cloud account and profile data. Local audio chains on this PC will not be affected.
+              </Typography>
+            </Box>
+            <Button
+              variant="outlined"
+              color="error"
+              startIcon={<DeleteForeverRoundedIcon />}
+              onClick={() => {
+                setDeleteConfirmText("");
+                setDeletePassword("");
+                setDeleteError(null);
+                setDeleteDialogOpen(true);
+              }}
+              data-testid="account-delete-button"
+            >
+              Delete Account
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+      {firebaseEnabled && (
         <AvatarPickerDialog
           open={avatarDialogOpen}
           currentPhotoURL={currentPhotoURL}
@@ -880,6 +1326,76 @@ const Account = () => {
           onClose={() => setAvatarDialogOpen(false)}
           onSave={handleSaveAvatar}
         />
+      )}
+      {firebaseEnabled && (
+        <Dialog
+          open={deleteDialogOpen}
+          onClose={deleteBusy ? undefined : () => setDeleteDialogOpen(false)}
+          maxWidth="xs"
+          fullWidth
+          data-testid="account-delete-dialog"
+          PaperProps={{
+            sx: {
+              backgroundColor: DECK_COLORS.panel,
+              border: "1px solid rgba(244, 63, 94, 0.45)",
+              borderRadius: "16px",
+              backgroundImage: "none",
+            },
+          }}
+        >
+          <DialogTitle sx={{ color: "#fda4af", fontWeight: 700 }}>
+            Delete Ducks Account
+          </DialogTitle>
+          <DialogContent sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
+            <Typography variant="body2" color="text.secondary">
+              This permanently removes your Firebase Auth account and backend profile. Type{" "}
+              <Box component="span" sx={{ color: "#f8fafc", fontWeight: 700 }}>
+                DELETE
+              </Box>{" "}
+              and enter your password to confirm.
+            </Typography>
+            <Divider sx={{ borderColor: DECK_COLORS.border }} />
+            {deleteError && <Alert severity="error">{deleteError}</Alert>}
+            <TextField
+              label='Type "DELETE" to confirm'
+              size="small"
+              fullWidth
+              value={deleteConfirmText}
+              onChange={(e) => setDeleteConfirmText(e.target.value)}
+              inputProps={{ "data-testid": "account-delete-confirm-input" }}
+            />
+            <TextField
+              label="Current Password"
+              type="password"
+              size="small"
+              fullWidth
+              value={deletePassword}
+              onChange={(e) => setDeletePassword(e.target.value)}
+              inputProps={{ "data-testid": "account-delete-password-input" }}
+            />
+          </DialogContent>
+          <DialogActions sx={{ px: 3, pb: 2.5 }}>
+            <Button
+              disabled={deleteBusy}
+              onClick={() => setDeleteDialogOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="contained"
+              color="error"
+              disabled={
+                deleteBusy ||
+                deleteConfirmText.trim() !== "DELETE" ||
+                !deletePassword
+              }
+              onClick={() => void handleConfirmDeleteAccount()}
+              data-testid="account-delete-confirm-button"
+            >
+              {deleteBusy ? "Deleting..." : "Permanently Delete"}
+            </Button>
+          </DialogActions>
+        </Dialog>
       )}
     </Box>
   );
