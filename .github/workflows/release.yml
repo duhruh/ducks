@@ -39,6 +39,23 @@ env:
   MSYS2_ARG_CONV_EXCL: "*"
 
 jobs:
+  version-sync:
+    name: Verify Version Sync
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Verify synchronized versions across app, engine, marketing, and docs
+        shell: bash
+        run: |
+          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            TAG_VERSION="${GITHUB_REF#refs/tags/v}"
+            node tools/bump-version.mjs --check --expect "$TAG_VERSION"
+          else
+            node tools/bump-version.mjs --check
+          fi
+
   changes:
     name: Detect Changed Files
     runs-on: ubuntu-latest
@@ -597,7 +614,7 @@ jobs:
 
   release:
     name: Create GitHub Release
-    needs: [backend, deploy-backend, ui-checks, desktop]
+    needs: [version-sync, backend, deploy-backend, ui-checks, desktop]
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/v')
     steps:
@@ -627,13 +644,18 @@ jobs:
 
   ci-gate:
     name: CI Gate
-    needs: [changes, backend, ui-checks, desktop]
+    needs: [changes, version-sync, backend, ui-checks, desktop]
     runs-on: ubuntu-latest
     if: always()
     steps:
       - name: Evaluate CI gate
         shell: bash
         run: |
+          if [[ "${{ needs.version-sync.result }}" != "success" ]]; then
+            echo "Version sync check failed (result: ${{ needs.version-sync.result }})."
+            exit 1
+          fi
+
           if [[ "${{ needs.changes.result }}" != "success" ]]; then
             echo "Change detection job failed (result: ${{ needs.changes.result }})."
             exit 1

@@ -2,6 +2,13 @@ load("@io_bazel_rules_go//go:def.bzl", "go_path")
 load("@npm//:defs.bzl", "npm_link_all_packages")
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 
+exports_files([
+    "MODULE.bazel",
+    "docs/docs.html",
+    "docs/index.html",
+    "docs/version.js",
+])
+
 npm_link_all_packages(name = "node_modules")
 
 go_path(
