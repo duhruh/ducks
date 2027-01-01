@@ -1,13 +1,17 @@
 import {
+  EmailAuthProvider,
   TotpMultiFactorGenerator,
   createUserWithEmailAndPassword,
+  deleteUser,
   getMultiFactorResolver,
   multiFactor,
   onIdTokenChanged,
+  reauthenticateWithCredential,
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signOut as firebaseSignOut,
+  updatePassword,
   updateProfile,
   type Auth,
   type MultiFactorError,
@@ -254,6 +258,73 @@ class FirebaseAuthService {
       ...toSessionResult(user, token),
       photoURL: validation.normalized,
     };
+  };
+
+  updateDisplayName = async (
+    username: string
+  ): Promise<FirebaseSessionResult> => {
+    const trimmed = username.trim();
+    if (trimmed.length < 2 || trimmed.length > 40) {
+      throw new Error("Username must be between 2 and 40 characters.");
+    }
+    const auth = this.getAuth();
+    const user = auth.currentUser;
+    if (!user) {
+      throw new Error("No signed-in user");
+    }
+    await updateProfile(user, { displayName: trimmed });
+    const token = await user.getIdToken(true);
+    return {
+      ...toSessionResult(user, token),
+      username: trimmed,
+    };
+  };
+
+  changePassword = async (
+    currentPassword: string,
+    newPassword: string
+  ): Promise<void> => {
+    if (!currentPassword) {
+      throw new Error("Current password is required.");
+    }
+    if (newPassword.length < 8) {
+      throw new Error("New password must be at least 8 characters.");
+    }
+    const auth = this.getAuth();
+    const user = auth.currentUser;
+    if (!user || !user.email) {
+      throw new Error("No signed-in email user");
+    }
+    const credential = EmailAuthProvider.credential(
+      user.email,
+      currentPassword
+    );
+    await reauthenticateWithCredential(user, credential);
+    await updatePassword(user, newPassword);
+  };
+
+  deleteAccount = async (
+    currentPassword: string,
+    onVerifiedBeforeDelete?: () => Promise<void>
+  ): Promise<void> => {
+    if (!currentPassword) {
+      throw new Error("Current password is required.");
+    }
+    const auth = this.getAuth();
+    const user = auth.currentUser;
+    if (!user || !user.email) {
+      throw new Error("No signed-in email user");
+    }
+    const credential = EmailAuthProvider.credential(
+      user.email,
+      currentPassword
+    );
+    await reauthenticateWithCredential(user, credential);
+    if (onVerifiedBeforeDelete) {
+      await onVerifiedBeforeDelete();
+    }
+    await deleteUser(user);
+    pendingResolver = null;
   };
 
   startTotpEnrollment = async (): Promise<TotpEnrollmentStart> => {

@@ -1,6 +1,5 @@
 import DeviceHubRoundedIcon from "@mui/icons-material/DeviceHubRounded";
 import OpenInNewRoundedIcon from "@mui/icons-material/OpenInNewRounded";
-import PersonRoundedIcon from "@mui/icons-material/PersonRounded";
 import StarBorderRoundedIcon from "@mui/icons-material/StarBorderRounded";
 import StarRoundedIcon from "@mui/icons-material/StarRounded";
 import WorkspacesRoundedIcon from "@mui/icons-material/WorkspacesRounded";
@@ -13,9 +12,11 @@ import {
   Tooltip,
   Typography,
 } from "@mui/material";
+import { getUserInitials } from "../data/avatarPresets";
 import { DEMO_COMMUNITY_META } from "../data/demoData";
 import { DECK_COLORS } from "../theme";
 import type { OwnedGraph } from "../types/models";
+import UserAvatar from "./UserAvatar";
 
 export interface GraphListProps {
   graphs: OwnedGraph[];
@@ -45,6 +46,7 @@ const GraphList = ({
         const uuid = graph.uuid ?? "";
         const isFav = uuid !== "" && favoriteUuids.includes(uuid);
         const meta = uuid ? DEMO_COMMUNITY_META[uuid] : undefined;
+        const authorLabel = graph.ownerUsername || graph.owner || "";
         const pluginNames = (graph.graph?.nodes ?? [])
           .filter((n) => n.instance?.name)
           .map((n) => n.instance!.name)
@@ -79,21 +81,30 @@ const GraphList = ({
                 <Typography variant="h6" noWrap sx={{ color: "#f8fafc" }}>
                   {graph.name || graph.graph?.id}
                 </Typography>
-                {graph.owner && (
-                  <Chip
-                    size="small"
-                    icon={
-                      <PersonRoundedIcon sx={{ fontSize: "13px !important" }} />
-                    }
-                    label={`by ${graph.owner}`}
+                {authorLabel && (
+                  <Box
+                    data-testid={`graph-author-${uuid || i}`}
                     sx={{
-                      mt: 0.6,
-                      height: "20px",
-                      fontSize: "0.66rem",
-                      backgroundColor: "rgba(148, 163, 184, 0.1)",
-                      color: "#94a3b8",
+                      mt: 0.7,
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 0.75,
                     }}
-                  />
+                  >
+                    <UserAvatar
+                      photoURL={graph.ownerPhotoUrl}
+                      initials={getUserInitials(authorLabel)}
+                      size={22}
+                      borderRadius="7px"
+                    />
+                    <Typography
+                      variant="caption"
+                      noWrap
+                      sx={{ color: "#cbd5e1", fontWeight: 500 }}
+                    >
+                      by {authorLabel}
+                    </Typography>
+                  </Box>
                 )}
               </Box>
               <Tooltip title={isFav ? "Remove Favorite" : "Favorite"}>

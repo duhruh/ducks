@@ -66,6 +66,7 @@ message User {
   google.protobuf.Timestamp createdAt = 6;
   google.protobuf.Timestamp updatedAt = 7;
   google.protobuf.Timestamp deletedAt = 8;
+  string photo_url = 9;
 }
 message Token { string token = 1; }
 

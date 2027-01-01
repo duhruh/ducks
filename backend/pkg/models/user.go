@@ -29,6 +29,7 @@ type User struct {
 	UUID      uuid.UUID `gorm:"type:uuid;primaryKey"`
 	Username  string
 	Email     string
+	PhotoURL  string
 	Password  *crypto.SaltedPassword
 	Role      Role
 	Graphs    []Graph `gorm:"foreignKey:Owner;references:UUID"`
@@ -63,6 +64,7 @@ func (u *User) Proto() (*as.User, error) {
 		Email:     u.Email,
 		Username:  u.Username,
 		Role:      u.Role.String(),
+		PhotoUrl:  u.PhotoURL,
 		CreatedAt: created,
 		UpdatedAt: updated,
 		DeletedAt: deleted,

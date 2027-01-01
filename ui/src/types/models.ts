@@ -142,6 +142,8 @@ export interface OwnedGraph {
   uuid?: string;
   name: string;
   owner?: string;
+  ownerUsername?: string;
+  ownerPhotoUrl?: string;
   published?: boolean;
   graph: AudioGraphProto;
   createdAt?: string;

@@ -14,11 +14,11 @@ Everything in this repository (C++ audio engine, Go backend, Protocol Buffers, N
 | --- | --- |
 | ![Soundboard Deck](docs/assets/soundboard.png) | ![Discover Chains](docs/assets/search.png) |
 
-| Engine & Logs Settings | Account (Demo Mode) |
+| Engine & Logs Settings | Account (Cloud Profile & Sync) |
 | --- | --- |
-| ![Engine and Logs Settings](docs/assets/settings.png) | ![Account Demo Mode](docs/assets/account.png) |
+| ![Engine and Logs Settings](docs/assets/settings.png) | ![Account Cloud Profile and Sync](docs/assets/account.png) |
 
-| Sign In / Explore Demo / Local Mode |
+| Sign In / Local Mode |
 | --- |
 | ![Sign In Screen](docs/assets/login.png) |
 

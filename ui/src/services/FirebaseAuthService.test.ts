@@ -6,6 +6,10 @@ const firebaseAuthMocks = vi.hoisted(() => ({
   sendEmailVerification: vi.fn(),
   sendPasswordResetEmail: vi.fn(),
   updateProfile: vi.fn(),
+  updatePassword: vi.fn(),
+  reauthenticateWithCredential: vi.fn(),
+  deleteUser: vi.fn(),
+  emailAuthCredential: vi.fn(),
   signOut: vi.fn(),
   getMultiFactorResolver: vi.fn(),
   multiFactor: vi.fn(),
@@ -16,6 +20,9 @@ const firebaseAuthMocks = vi.hoisted(() => ({
 }));
 
 vi.mock("firebase/auth", () => ({
+  EmailAuthProvider: {
+    credential: firebaseAuthMocks.emailAuthCredential,
+  },
   TotpMultiFactorGenerator: {
     FACTOR_ID: "totp",
     assertionForSignIn: firebaseAuthMocks.assertionForSignIn,
@@ -24,13 +31,16 @@ vi.mock("firebase/auth", () => ({
   },
   createUserWithEmailAndPassword:
     firebaseAuthMocks.createUserWithEmailAndPassword,
+  deleteUser: firebaseAuthMocks.deleteUser,
   getMultiFactorResolver: firebaseAuthMocks.getMultiFactorResolver,
   multiFactor: firebaseAuthMocks.multiFactor,
   onIdTokenChanged: firebaseAuthMocks.onIdTokenChanged,
+  reauthenticateWithCredential: firebaseAuthMocks.reauthenticateWithCredential,
   sendEmailVerification: firebaseAuthMocks.sendEmailVerification,
   sendPasswordResetEmail: firebaseAuthMocks.sendPasswordResetEmail,
   signInWithEmailAndPassword: firebaseAuthMocks.signInWithEmailAndPassword,
   signOut: firebaseAuthMocks.signOut,
+  updatePassword: firebaseAuthMocks.updatePassword,
   updateProfile: firebaseAuthMocks.updateProfile,
 }));
 
@@ -259,5 +269,76 @@ describe("FirebaseAuthService", () => {
     await expect(
       svcNoUser.updateUserPhoto("https://example.com/avatar.png")
     ).rejects.toThrow("No signed-in user");
+  });
+
+  it("updates display name with validation and forced token refresh", async () => {
+    const fakeUser = {
+      uid: "fb-name",
+      email: "quack@ducks.audio",
+      displayName: "Old Name",
+      emailVerified: true,
+      photoURL: "",
+      getIdToken: vi.fn().mockResolvedValue("name-tok"),
+    };
+    firebaseAuthMocks.updateProfile.mockImplementation(
+      async (user: { displayName: string }, patch: { displayName?: string }) => {
+        user.displayName = patch.displayName ?? "";
+      }
+    );
+    const svc = new FirebaseAuthService({ currentUser: fakeUser } as never);
+
+    await expect(svc.updateDisplayName("A")).rejects.toThrow("2 and 40");
+    const updated = await svc.updateDisplayName("  New Duck  ");
+    expect(firebaseAuthMocks.updateProfile).toHaveBeenCalledWith(fakeUser, {
+      displayName: "New Duck",
+    });
+    expect(fakeUser.getIdToken).toHaveBeenCalledWith(true);
+    expect(updated.username).toBe("New Duck");
+    expect(updated.token).toBe("name-tok");
+  });
+
+  it("reauthenticates before changing password and deleting account", async () => {
+    const fakeUser = {
+      uid: "fb-sec",
+      email: "quack@ducks.audio",
+      displayName: "Duck",
+      emailVerified: true,
+      photoURL: "",
+      getIdToken: vi.fn().mockResolvedValue("sec-tok"),
+    };
+    const calls: string[] = [];
+    firebaseAuthMocks.emailAuthCredential.mockReturnValue({ providerId: "password" });
+    firebaseAuthMocks.reauthenticateWithCredential.mockImplementation(async () => {
+      calls.push("reauth");
+    });
+    firebaseAuthMocks.updatePassword.mockImplementation(async () => {
+      calls.push("updatePassword");
+    });
+    firebaseAuthMocks.deleteUser.mockImplementation(async () => {
+      calls.push("deleteUser");
+    });
+
+    const svc = new FirebaseAuthService({ currentUser: fakeUser } as never);
+    await expect(svc.changePassword("oldpass", "short")).rejects.toThrow("8 characters");
+    await svc.changePassword("oldpass", "NewStrongPass1!");
+    expect(calls).toEqual(["reauth", "updatePassword"]);
+
+    calls.length = 0;
+    await svc.deleteAccount("oldpass", async () => {
+      calls.push("backendDelete");
+    });
+    expect(calls).toEqual(["reauth", "backendDelete", "deleteUser"]);
+
+    // Wrong password aborts before backend delete or Firebase deleteUser
+    calls.length = 0;
+    firebaseAuthMocks.reauthenticateWithCredential.mockRejectedValueOnce(
+      new Error("auth/wrong-password")
+    );
+    await expect(
+      svc.deleteAccount("badpass", async () => {
+        calls.push("backendDelete");
+      })
+    ).rejects.toThrow("wrong-password");
+    expect(calls).toEqual([]);
   });
 });

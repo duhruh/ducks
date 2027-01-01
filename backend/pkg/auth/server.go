@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"strings"
 
 	"github.com/duhruh/ducks/backend/pkg/crypto"
 	"github.com/duhruh/ducks/backend/pkg/models"
@@ -49,11 +50,14 @@ func (s *authServer) CreateUser(c context.Context, in *as.CreateUserRequest) (*a
 
 		existing, err := s.userRepository.Find(id)
 		if err == nil && existing != nil {
-			if username := in.GetUser().GetUsername(); username != "" {
+			if username := strings.TrimSpace(in.GetUser().GetUsername()); username != "" {
 				existing.Username = username
 			}
-			if email := in.GetUser().GetEmail(); email != "" {
+			if email := strings.TrimSpace(in.GetUser().GetEmail()); email != "" {
 				existing.Email = email
+			}
+			if photoURL := strings.TrimSpace(in.GetUser().GetPhotoUrl()); photoURL != "" {
+				existing.PhotoURL = photoURL
 			}
 			if err := s.userRepository.Save(existing); err != nil {
 				return nil, status.Errorf(codes.Internal, "cannot update user profile: %v", err)
@@ -65,8 +69,9 @@ func (s *authServer) CreateUser(c context.Context, in *as.CreateUserRequest) (*a
 			return &as.CreateUserResponse{User: userProto}, nil
 		}
 
-		user := models.NewUser(in.GetUser().GetUsername(), in.GetUser().GetEmail(), nil, models.UserRole)
+		user := models.NewUser(strings.TrimSpace(in.GetUser().GetUsername()), strings.TrimSpace(in.GetUser().GetEmail()), nil, models.UserRole)
 		user.UUID = id
+		user.PhotoURL = strings.TrimSpace(in.GetUser().GetPhotoUrl())
 		if err := s.userRepository.Save(user); err != nil {
 			return nil, status.Errorf(codes.Internal, "cannot save user: %v", err)
 		}
@@ -113,6 +118,9 @@ func (s *authServer) DeleteUser(c context.Context, in *as.DeleteUserRequest) (*a
 	}
 	user, err := s.userRepository.Find(id)
 	if err != nil {
+		if s.firebaseMode {
+			return &as.DeleteUserResponse{}, nil
+		}
 		return nil, status.Errorf(codes.NotFound, "user not found: %v", err)
 	}
 
@@ -136,14 +144,25 @@ func (s *authServer) UpdateUser(c context.Context, in *as.UpdateUserRequest) (*a
 		return nil, status.Errorf(codes.Internal, "cannot get user: %v", err)
 	}
 
+	username := strings.TrimSpace(in.GetUser().GetUsername())
+	photoURL := strings.TrimSpace(in.GetUser().GetPhotoUrl())
+
 	user, err := s.userRepository.Find(id)
 	if err != nil {
-		return nil, status.Errorf(codes.NotFound, "user not found: %v", err)
+		if s.firebaseMode {
+			user = models.NewUser(username, strings.TrimSpace(in.GetUser().GetEmail()), nil, models.UserRole)
+			user.UUID = id
+			user.PhotoURL = photoURL
+		} else {
+			return nil, status.Errorf(codes.NotFound, "user not found: %v", err)
+		}
+	} else {
+		//todo: make username unique
+		if username != "" {
+			user.Username = username
+		}
+		user.PhotoURL = photoURL
 	}
-
-	//todo: make username unique
-	user.Username = in.GetUser().GetUsername()
-	// user.Email = in.GetUser().GetEmail()
 
 	err = s.userRepository.Save(user)
 	if err != nil {

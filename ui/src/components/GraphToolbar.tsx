@@ -3,8 +3,10 @@ import CheckCircleOutlineRoundedIcon from "@mui/icons-material/CheckCircleOutlin
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import FileDownloadRoundedIcon from "@mui/icons-material/FileDownloadRounded";
 import FileUploadRoundedIcon from "@mui/icons-material/FileUploadRounded";
+import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
 import PianoIcon from "@mui/icons-material/Piano";
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
+import PublicRoundedIcon from "@mui/icons-material/PublicRounded";
 import RedoRoundedIcon from "@mui/icons-material/RedoRounded";
 import SaveAsRoundedIcon from "@mui/icons-material/SaveAsRounded";
 import SaveIcon from "@mui/icons-material/Save";
@@ -67,6 +69,9 @@ export interface GraphToolbarProps {
   runGraph: () => void;
   onStopGraph?: () => void;
   onShareGraph?: () => void;
+  canPublish?: boolean;
+  isPublished?: boolean;
+  onTogglePublish?: () => void;
   isRunning?: boolean;
   liveLabel?: string;
   isBuiltInDefault?: boolean;
@@ -91,6 +96,9 @@ const GraphToolbar = ({
   runGraph,
   onStopGraph,
   onShareGraph,
+  canPublish = false,
+  isPublished = false,
+  onTogglePublish,
   isRunning = false,
   liveLabel,
   isBuiltInDefault = false,
@@ -415,6 +423,53 @@ const GraphToolbar = ({
             <ShareIcon sx={{ fontSize: 18 }} />
           </ActionIconButton>
         </Tooltip>
+        {canPublish && !isBuiltInDefault && hasGraph && onTogglePublish && (
+          <Tooltip
+            title={
+              isPublished
+                ? "Published to Discover — click to make private"
+                : "Publish this chain to Discover"
+            }
+          >
+            <Button
+              size="small"
+              variant="outlined"
+              data-testid="publish-graph-button"
+              startIcon={
+                isPublished ? (
+                  <PublicRoundedIcon sx={{ fontSize: 15 }} />
+                ) : (
+                  <LockOutlinedIcon sx={{ fontSize: 15 }} />
+                )
+              }
+              onClick={onTogglePublish}
+              sx={{
+                height: 36,
+                px: 1.4,
+                borderRadius: "8px",
+                textTransform: "none",
+                fontWeight: 700,
+                fontSize: "0.74rem",
+                whiteSpace: "nowrap",
+                color: isPublished ? "#4ade80" : "#cbd5e1",
+                borderColor: isPublished
+                  ? alpha("#22c55e", 0.45)
+                  : "rgba(147, 197, 253, 0.22)",
+                bgcolor: isPublished
+                  ? alpha("#22c55e", 0.12)
+                  : "rgba(16, 37, 68, 0.72)",
+                "&:hover": {
+                  borderColor: isPublished ? "#4ade80" : "#60a5fa",
+                  bgcolor: isPublished
+                    ? alpha("#22c55e", 0.2)
+                    : "rgba(41, 121, 255, 0.18)",
+                },
+              }}
+            >
+              {isPublished ? "Published" : "Publish"}
+            </Button>
+          </Tooltip>
+        )}
         <Tooltip title={isBuiltInDefault ? "Built-in defaults cannot be deleted" : "Delete Graph"}>
           <span>
             <ActionIconButton

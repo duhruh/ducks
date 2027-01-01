@@ -10,7 +10,7 @@ import (
 
 func expectTables(mock sqlmock.Sqlmock) {
 	mock.ExpectQuery(`SELECT count\(\*\) FROM information_schema\.tables WHERE table_schema = CURRENT_SCHEMA\(\) AND table_name = \$1 AND table_type = \$2`).WithArgs("users", "BASE TABLE").WillReturnRows(sqlmock.NewRows([]string{}))
-	mock.ExpectExec(`CREATE TABLE "users" \("uuid" uuid,"username" text,"email" text,"password" bytea,"role" text,"created_at" timestamptz,"updated_at" timestamptz,"deleted_at" timestamptz,PRIMARY KEY \("uuid"\)\)`).WillReturnResult(sqlmock.NewResult(1, 1))
+	mock.ExpectExec(`CREATE TABLE "users" \("uuid" uuid,"username" text,"email" text,"photo_url" text,"password" bytea,"role" text,"created_at" timestamptz,"updated_at" timestamptz,"deleted_at" timestamptz,PRIMARY KEY \("uuid"\)\)`).WillReturnResult(sqlmock.NewResult(1, 1))
 	mock.ExpectExec(`CREATE INDEX IF NOT EXISTS "idx_users_deleted_at" ON "users" \("deleted_at"\)`).WillReturnResult(sqlmock.NewResult(1, 1))
 
 	mock.ExpectQuery(`SELECT count\(\*\) FROM information_schema\.tables WHERE table_schema = CURRENT_SCHEMA\(\) AND table_name = \$1 AND table_type = \$2`).WithArgs("graphs", "BASE TABLE").WillReturnRows(sqlmock.NewRows([]string{}))

@@ -30,6 +30,7 @@ import {
 } from "../components/graph/types";
 import GraphToolbar from "../components/GraphToolbar";
 import PluginList from "../components/PluginList";
+import { isCloudAccountsEnabled } from "../config/features";
 import { deepCopy, generateId } from "../core/utils";
 import { isBuiltinDucksPlugin } from "../data/builtinPlugins";
 import { STARTER_PRESETS, type StarterPreset } from "../data/starterPresets";
@@ -37,6 +38,7 @@ import {
   runGraph,
   setCurrentlyRunningGraph,
   stopGraph,
+  toggleCloudGraphPublished,
   upsertSavedGraph,
 } from "../reducers/dashboard";
 import {
@@ -1228,6 +1230,59 @@ const GraphEditor = () => {
     event.dataTransfer.effectAllowed = "move";
   };
 
+  const canPublishGraph =
+    isCloudAccountsEnabled() &&
+    auth.isLoggedIn &&
+    !auth.isOffline &&
+    !auth.isDemo &&
+    Boolean(auth.token);
+
+  const matchingCloudGraph = useMemo(
+    () =>
+      dashboard.cloudGraphs.find(
+        (g) =>
+          (graph.ownedGraph.uuid && g.uuid === graph.ownedGraph.uuid) ||
+          (graph.editGraph.id && g.graph?.id === graph.editGraph.id)
+      ),
+    [dashboard.cloudGraphs, graph.ownedGraph.uuid, graph.editGraph.id]
+  );
+
+  const handleTogglePublish = () => {
+    const nextPublished = !(
+      matchingCloudGraph?.published ?? graph.ownedGraph.published
+    );
+    const localProto = graphToProto(graph.editGraph);
+    void dispatch(
+      toggleCloudGraphPublished({
+        uuid: matchingCloudGraph?.uuid ?? graph.ownedGraph.uuid,
+        localGraph: localProto,
+        published: nextPublished,
+      })
+    )
+      .unwrap()
+      .then(() => {
+        dispatch(
+          addGraphMessage({
+            severity: "success",
+            text: nextPublished
+              ? "Chain published to Discover."
+              : "Chain set to private.",
+          })
+        );
+      })
+      .catch((err) => {
+        dispatch(
+          addGraphMessage({
+            severity: "error",
+            text:
+              err instanceof Error
+                ? err.message
+                : "Could not update publish status.",
+          })
+        );
+      });
+  };
+
   return (
     <StyledGraphEditor data-testid="graph">
       {graph.messages.map((message, i) => (
@@ -1255,6 +1310,11 @@ const GraphEditor = () => {
         runGraph={onRunGraph}
         onStopGraph={onStopGraph}
         onShareGraph={onShareGraph}
+        canPublish={canPublishGraph}
+        isPublished={Boolean(
+          matchingCloudGraph?.published ?? graph.ownedGraph.published
+        )}
+        onTogglePublish={handleTogglePublish}
         isRunning={running}
         liveLabel={liveLabel}
         isBuiltInDefault={isEditingBuiltInDefault}

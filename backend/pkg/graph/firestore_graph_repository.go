@@ -3,6 +3,7 @@ package graph
 import (
 	"context"
 	"errors"
+	"sort"
 	"time"
 
 	"cloud.google.com/go/firestore"
@@ -242,9 +243,38 @@ func (r *FirestoreGraphRepository) List(page int, owner *uuid.UUID, includeUnPub
 		ownerStr = owner.String()
 	}
 
-	docs, err := r.store.listGraphs(context.Background(), !includeUnPublished, ownerStr, limit, offset)
-	if err != nil {
-		return nil, err
+	var docs []firestoreGraphDoc
+	var err error
+	if !includeUnPublished {
+		docs, err = r.store.listGraphs(context.Background(), true, ownerStr, limit, offset)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		fetchLimit := offset + limit
+		pubDocs, pubErr := r.store.listGraphs(context.Background(), true, ownerStr, fetchLimit, 0)
+		if pubErr != nil {
+			return nil, pubErr
+		}
+		draftDocs, draftErr := r.store.listGraphs(context.Background(), false, ownerStr, fetchLimit, 0)
+		if draftErr != nil {
+			return nil, draftErr
+		}
+		docs = make([]firestoreGraphDoc, 0, len(pubDocs)+len(draftDocs))
+		docs = append(docs, pubDocs...)
+		docs = append(docs, draftDocs...)
+		sort.Slice(docs, func(i, j int) bool {
+			return docs[i].CreatedAt.After(docs[j].CreatedAt)
+		})
+		if offset >= len(docs) {
+			docs = nil
+		} else {
+			end := offset + limit
+			if end > len(docs) {
+				end = len(docs)
+			}
+			docs = docs[offset:end]
+		}
 	}
 
 	result := make([]models.Graph, 0, len(docs))

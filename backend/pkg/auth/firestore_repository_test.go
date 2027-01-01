@@ -66,6 +66,7 @@ func TestFirestoreUserRepository(t *testing.T) {
 	repo := newFirestoreUserRepositoryWithStore(newMemUserDocStore())
 
 	user := models.NewUser("DJ Quack", "Quack@Example.COM", nil, models.UserRole)
+	user.PhotoURL = "https://duhruh.me/ducks/assets/avatars/neon-duck.svg"
 	if err := repo.Save(user); err != nil {
 		t.Fatalf("Save() error = %v", err)
 	}
@@ -79,6 +80,9 @@ func TestFirestoreUserRepository(t *testing.T) {
 	}
 	if got.Username != "DJ Quack" || got.Email != "Quack@Example.COM" {
 		t.Errorf("unexpected user: %+v", got)
+	}
+	if got.PhotoURL != "https://duhruh.me/ducks/assets/avatars/neon-duck.svg" {
+		t.Errorf("PhotoURL = %q, want neon-duck URL", got.PhotoURL)
 	}
 
 	byEmail, err := repo.FindByEmail("quack@example.com", false)

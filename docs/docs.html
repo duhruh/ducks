@@ -439,6 +439,7 @@
       </div>
       <div class="nav-group">
         <div class="nav-group-label">System</div>
+        <a class="side-link" href="#cloud-accounts">Cloud Accounts &amp; Discover</a>
         <a class="side-link" href="#auto-updates">Auto-Updates &amp; Release Notes</a>
         <a class="side-link" href="#building-from-source">Building from Source</a>
         <a class="side-link" href="#troubleshooting">Troubleshooting</a>
@@ -602,6 +603,19 @@ level = "info"</code></pre>
           <li><strong>MIDI Learn Everywhere:</strong> Click any highlighted fader, mute, solo, mono, FX bypass, bus send, or soundboard pad to bind a CC knob/fader, 14-bit pitch bend, or pad note. Supports <strong>Toggle</strong> and <strong>Hold</strong> (Push-to-Talk / Push-to-Mute) modes plus polarity inversion.</li>
           <li><strong>Native ABI-Stable Global Hotkeys:</strong> Ducks compiles <code>libuiohook</code> as an N-API addon (<code>uiohook.node</code>) inside <code>resources/native/uiohook/</code>, so your Soundboard triggers, Voice Mute, FX Bypass, Preset Cycle, and <strong>Stop All</strong> hotkey fire globally even inside fullscreen games.</li>
         </ul>
+      </section>
+
+      <section class="doc-section" id="cloud-accounts">
+        <h2>Cloud Accounts &amp; Community Discover</h2>
+        <p>Sign in with a free Ducks cloud account (backed by Firebase Authentication and Cloud Run) to customize your profile, sync your audio chains and favorites across PCs, and publish your best routing chains for other creators.</p>
+        <div class="shot"><img src="assets/account.png" alt="Ducks Cloud Account profile with avatar, editable username, and Cloud Sync card"></div>
+        <ul>
+          <li><strong>Custom Profile Pictures ($0/mo):</strong> Pick from 8 Ducks Studio avatar presets (rendered offline as crisp vector icons), pull your Gravatar with one click, or link any direct <code>https://</code> image URL. Avatars appear on the Account page, sidebar navigation rail, and shared chains in Discover.</li>
+          <li><strong>Full Account Management:</strong> Edit your display name, change your password, enable TOTP two-factor authentication (Google Authenticator, 1Password, Authy), resend branded verification or reset emails, or delete your account anytime.</li>
+          <li><strong>Cloud Sync &amp; Publishing:</strong> Custom chains sync automatically when signed in. Toggle any chain between <strong>Private</strong> and <strong>Published</strong> directly from the Account page or the Patchbay toolbar.</li>
+        </ul>
+        <div class="shot"><img src="assets/search.png" alt="Ducks Discover Chains browser with creator avatars and favorites"></div>
+        <p>Browse community chains in <strong>Discover</strong>, filter by tag or favorites, search by creator or plugin name, and click <strong>Load in Editor</strong> to pull any chain straight into your visual DSP patchbay.</p>
       </section>
 
       <section class="doc-section" id="auto-updates">
