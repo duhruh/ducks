@@ -1,8 +1,11 @@
 import Box from "@mui/material/Box";
+import CircularProgress from "@mui/material/CircularProgress";
+import Typography from "@mui/material/Typography";
 import { styled } from "@mui/material/styles";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { shallowEqual, useSelector } from "react-redux";
-import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
+import { protoToGraph } from "../components/graph/types";
 import MidiPanel from "../components/MidiPanel";
 import OnboardingWizard from "../components/OnboardingWizard";
 import SideBar from "../components/SideBar";
@@ -45,7 +48,12 @@ import {
   toggleDucksIsRunning,
   toggleDucksIsStarted,
 } from "../reducers/ducks";
-import { updateNodeParameter } from "../reducers/graph";
+import {
+  addGraphMessage,
+  setEditGraph,
+  setOwnedGraph,
+  updateNodeParameter,
+} from "../reducers/graph";
 import {
   migrateLegacyMidiBindings,
   migrateLegacyVoiceHotkeys,
@@ -85,6 +93,7 @@ import {
 import { DECK_COLORS } from "../theme";
 import type { UpdateStatus } from "../types/ducksApi";
 import type { MidiTarget, MidiTriggerMode, SoundItem } from "../types/models";
+import { isValidChainId, parseDucksDeepLink } from "../utils/deepLinks";
 import Account from "./Account";
 import AuthRoute from "./AuthRoute";
 import Dashboard from "./Dashboard";
@@ -110,6 +119,39 @@ const INITIAL_UPDATE_STATUS: UpdateStatus = {
   message: "Ready",
 };
 
+const ChainDeepLinkRoute = ({
+  onOpenChain,
+}: {
+  onOpenChain: (uuid: string) => Promise<void>;
+}) => {
+  const { uuid } = useParams<{ uuid: string }>();
+  const handledRef = useRef<string>("");
+
+  useEffect(() => {
+    const trimmed = (uuid ?? "").trim();
+    if (!trimmed || handledRef.current === trimmed) {
+      return;
+    }
+    handledRef.current = trimmed;
+    void onOpenChain(trimmed);
+  }, [onOpenChain, uuid]);
+
+  return (
+    <Box
+      sx={{
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 2,
+        py: 8,
+      }}
+    >
+      <CircularProgress size={24} />
+      <Typography color="text.secondary">Opening shared chain...</Typography>
+    </Box>
+  );
+};
+
 const Root = () => {
   const auth = useSelector(selectAuth, shallowEqual);
   const ducks = useSelector(selectDucks, shallowEqual);
@@ -121,6 +163,7 @@ const Root = () => {
   const soundboard = useSelector(selectSoundboard, shallowEqual);
   const dispatch = useAppDispatch();
   const location = useLocation();
+  const navigate = useNavigate();
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus>(INITIAL_UPDATE_STATUS);
   const [updateDialogOpen, setUpdateDialogOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
@@ -135,6 +178,7 @@ const Root = () => {
   const showShell = !cloudAccountsEnabled || auth.isLoggedIn;
 
   // Hold latest state in refs so processRunner, tray IPC, and MIDI listeners register once on mount.
+  const authRef = useRef(auth);
   const settingsRef = useRef(settings);
   const ducksRef = useRef(ducks);
   const dashboardRef = useRef(dashboard);
@@ -163,6 +207,7 @@ const Root = () => {
   >(() => {});
 
   useEffect(() => {
+    authRef.current = auth;
     settingsRef.current = settings;
     ducksRef.current = ducks;
     dashboardRef.current = dashboard;
@@ -170,7 +215,7 @@ const Root = () => {
     midiRef.current = midi;
     mixerRef.current = mixer;
     soundboardRef.current = soundboard;
-  }, [settings, ducks, dashboard, graph, midi, mixer, soundboard]);
+  }, [auth, settings, ducks, dashboard, graph, midi, mixer, soundboard]);
 
   // Own audio engine lifecycle listeners globally so tray toggling works regardless of active route.
   useEffect(() => {
@@ -1389,6 +1434,109 @@ const Root = () => {
     dispatch,
   ]);
 
+  const openChainByUuid = useCallback(
+    async (uuid: string) => {
+      const trimmed = uuid.trim();
+      if (!isValidChainId(trimmed)) {
+        dispatch(
+          addGraphMessage({
+            severity: "error",
+            text: "Invalid shared chain link.",
+          })
+        );
+        return;
+      }
+
+      let owned = null;
+      try {
+        const res = await services.graph.readPublicGraph(trimmed);
+        owned = res?.graph ?? null;
+      } catch {
+        if (!authRef.current.isOffline && authRef.current.token) {
+          try {
+            const res = await services.graph.readGraph(trimmed);
+            owned = res?.graph ?? null;
+          } catch {
+            owned = null;
+          }
+        }
+      }
+
+      if (!owned?.graph) {
+        dispatch(
+          addGraphMessage({
+            severity: "error",
+            text: `Could not load shared chain (${trimmed}). It may be private or removed.`,
+          })
+        );
+        if (cloudAccountsEnabled) {
+          navigate("/search");
+        }
+        return;
+      }
+
+      dispatch(setEditGraph(protoToGraph(owned.graph)));
+      dispatch(setOwnedGraph(owned));
+      dispatch(
+        addGraphMessage({
+          severity: "success",
+          text: `Loaded "${owned.name || owned.graph.id || trimmed}" from share link.`,
+        })
+      );
+      navigate("/graph");
+    },
+    [cloudAccountsEnabled, dispatch, navigate]
+  );
+
+  const handleDeepLinkUrl = useCallback(
+    (rawUrl: string) => {
+      const parsed = parseDucksDeepLink(rawUrl);
+      if (!parsed) {
+        return;
+      }
+      if (parsed.kind === "discover") {
+        if (!cloudAccountsEnabled) {
+          return;
+        }
+        navigate(
+          parsed.creator
+            ? `/search?creator=${encodeURIComponent(parsed.creator)}`
+            : "/search"
+        );
+        return;
+      }
+      void openChainByUuid(parsed.uuid);
+    },
+    [cloudAccountsEnabled, navigate, openChainByUuid]
+  );
+
+  useEffect(() => {
+    if (isAuxiliaryWindow) {
+      return;
+    }
+    const appApi = window.ducksApi?.app;
+    if (!appApi) {
+      return;
+    }
+    if (typeof appApi.consumePendingDeepLink === "function") {
+      void appApi
+        .consumePendingDeepLink()
+        .then((url) => {
+          if (url) {
+            handleDeepLinkUrl(url);
+          }
+        })
+        .catch(() => {});
+    }
+    const unsubscribe =
+      typeof appApi.onDeepLink === "function"
+        ? appApi.onDeepLink((url) => handleDeepLinkUrl(url))
+        : undefined;
+    return () => {
+      unsubscribe?.();
+    };
+  }, [handleDeepLinkUrl, isAuxiliaryWindow]);
+
   // Pre-fill the freshly built audio engine path and config when launched via `bazel run //:dev`.
   useEffect(() => {
     if (isAuxiliaryWindow) {
@@ -1700,6 +1848,10 @@ const Root = () => {
                     <PluginStore />
                   </AuthRoute>
                 }
+              />
+              <Route
+                path="/chain/:uuid"
+                element={<ChainDeepLinkRoute onOpenChain={openChainByUuid} />}
               />
               <Route
                 path="/search"

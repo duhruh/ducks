@@ -244,9 +244,6 @@ func (r *FirestoreGraphRepository) List(page int, owner *uuid.UUID, includeUnPub
 	}
 	limit := 100
 	offset := limit * page
-	if offset > 0 {
-		offset += 1
-	}
 
 	ownerStr := ""
 	if owner != nil {

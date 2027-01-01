@@ -14,14 +14,17 @@ import (
 	"github.com/duhruh/ducks/backend/pkg/auth"
 	"github.com/duhruh/ducks/backend/pkg/config"
 	"github.com/duhruh/ducks/backend/pkg/email"
+	"github.com/duhruh/ducks/backend/pkg/graph"
 	"github.com/duhruh/ducks/backend/pkg/prefs"
 	as "github.com/duhruh/ducks/backend/proto/v1/auth"
 	ps "github.com/duhruh/ducks/backend/proto/v1/graph"
+	"github.com/google/uuid"
 	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
 	"github.com/rs/cors"
 	log "github.com/sirupsen/logrus"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/protobuf/encoding/protojson"
 )
 
 const defaultOpenAPISpecDir = "/app/api/openapi-spec"
@@ -34,10 +37,12 @@ func GenerateHTTPWaitGroup(
 	tokenVerifier auth.TokenVerifier,
 	emailService *email.Service,
 	prefsStore prefs.Store,
+	graphRepo graph.GraphRepository,
+	userRepo auth.UserRepository,
 ) WaitGroupServerGenerator {
 	return func(wg *sync.WaitGroup) {
 		defer wg.Done()
-		err := RunHTTP(appConfig, logger, listener, grpcEndpoint, tokenVerifier, emailService, prefsStore)
+		err := RunHTTP(appConfig, logger, listener, grpcEndpoint, tokenVerifier, emailService, prefsStore, graphRepo, userRepo)
 		if err != nil {
 			logger.Panicf("could not start HTTP server: %v\n", err)
 		}
@@ -52,6 +57,8 @@ func RunHTTP(
 	tokenVerifier auth.TokenVerifier,
 	emailService *email.Service,
 	prefsStore prefs.Store,
+	graphRepo graph.GraphRepository,
+	userRepo auth.UserRepository,
 ) error {
 	mux := runtime.NewServeMux()
 
@@ -66,6 +73,11 @@ func RunHTTP(
 	}
 
 	err = serveUserPreferences(mux, tokenVerifier, prefsStore, logger)
+	if err != nil {
+		return err
+	}
+
+	err = servePublicGraph(mux, graphRepo, userRepo, logger)
 	if err != nil {
 		return err
 	}
@@ -293,6 +305,59 @@ func serveUserPreferences(
 			"status":    "ok",
 			"updatedAt": doc.UpdatedAt.UTC().Format("2006-01-02T15:04:05Z07:00"),
 		})
+	})
+}
+
+func servePublicGraph(
+	mux *runtime.ServeMux,
+	graphRepo graph.GraphRepository,
+	userRepo auth.UserRepository,
+	logger log.FieldLogger,
+) error {
+	marshaler := protojson.MarshalOptions{
+		UseProtoNames:   false,
+		EmitUnpopulated: false,
+	}
+	return mux.HandlePath("GET", "/v1/public/graphs/{uuid}", func(w http.ResponseWriter, r *http.Request, pathParams map[string]string) {
+		if graphRepo == nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "graph repository not configured"})
+			return
+		}
+		rawID := strings.TrimSpace(pathParams["uuid"])
+		graphID, err := uuid.Parse(rawID)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid graph uuid"})
+			return
+		}
+		g, err := graphRepo.Find(graphID)
+		if err != nil || g == nil || !g.Published {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "graph not found"})
+			return
+		}
+		graphProto, err := g.Proto()
+		if err != nil {
+			if logger != nil {
+				logger.WithError(err).Error("Failed to convert public graph to proto")
+			}
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to load graph"})
+			return
+		}
+		if userRepo != nil && g.Owner != uuid.Nil {
+			if owner, findErr := userRepo.Find(g.Owner); findErr == nil && owner != nil {
+				graphProto.OwnerUsername = owner.Username
+				graphProto.OwnerPhotoUrl = owner.PhotoURL
+			}
+		}
+		raw, err := marshaler.Marshal(graphProto)
+		if err != nil {
+			if logger != nil {
+				logger.WithError(err).Error("Failed to marshal public graph")
+			}
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to marshal graph"})
+			return
+		}
+		w.Header().Set("Cache-Control", "public, max-age=60")
+		writeJSON(w, http.StatusOK, map[string]json.RawMessage{"graph": raw})
 	})
 }
 

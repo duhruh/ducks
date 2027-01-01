@@ -62,6 +62,14 @@
   "build": {
     "appId": "dev.ducksapp",
     "productName": "Ducks",
+    "protocols": [
+      {
+        "name": "Ducks Protocol",
+        "schemes": [
+          "ducks"
+        ]
+      }
+    ],
     "asar": true,
     "asarUnpack": [
       "**/node_modules/velopack/**"

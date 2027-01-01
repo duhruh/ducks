@@ -1,20 +1,27 @@
+import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
+import SortRoundedIcon from "@mui/icons-material/SortRounded";
 import {
   Alert,
   Box,
   Button,
   Chip,
   CircularProgress,
+  FormControl,
   InputAdornment,
+  MenuItem,
   Paper,
+  Select,
   TextField,
   Typography,
 } from "@mui/material";
 import { useEffect, useMemo, useState } from "react";
 import { shallowEqual, useSelector } from "react-redux";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { protoToGraph } from "../components/graph/types";
-import GraphList from "../components/GraphList";
+import GraphList, { type GraphCreatorSelection } from "../components/GraphList";
+import UserAvatar from "../components/UserAvatar";
+import { getUserInitials } from "../data/avatarPresets";
 import { DEMO_COMMUNITY_META } from "../data/demoData";
 import { logoutUser } from "../reducers/auth";
 import { upsertSavedGraph } from "../reducers/dashboard";
@@ -28,33 +35,108 @@ import {
 import { selectAuth, selectSearch, useAppDispatch } from "../store/hooks";
 import { DECK_COLORS } from "../theme";
 import type { OwnedGraph } from "../types/models";
+import { buildChainShareWebUrl } from "../utils/deepLinks";
 
 const FILTER_CHIPS = ["All", "Favorites", "My Published", "Vocal", "Synth", "Mastering"] as const;
 type FilterChip = (typeof FILTER_CHIPS)[number];
+type SortOption = "newest" | "favorites" | "name";
 
 const Search = () => {
   const auth = useSelector(selectAuth, shallowEqual);
   const search = useSelector(selectSearch, shallowEqual);
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const creatorParam = (searchParams.get("creator") ?? "").trim();
 
   const [query, setQuery] = useState("");
   const [activeFilter, setActiveFilter] = useState<FilterChip>("All");
-  const [cloneMessage, setCloneMessage] = useState<string | null>(null);
+  const [sortBy, setSortBy] = useState<SortOption>("newest");
+  const [selectedCreator, setSelectedCreator] =
+    useState<GraphCreatorSelection | null>(() =>
+      creatorParam ? { key: creatorParam, name: creatorParam } : null
+    );
+  const [actionMessage, setActionMessage] = useState<{
+    severity: "success" | "error";
+    text: string;
+    showOpenDecks?: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!creatorParam) {
+      return;
+    }
+    setSelectedCreator((prev) => {
+      if (prev && (prev.key === creatorParam || prev.name === creatorParam)) {
+        return prev;
+      }
+      return { key: creatorParam, name: creatorParam };
+    });
+  }, [creatorParam]);
 
   useEffect(() => {
     if (auth.isOffline) {
       return;
     }
-    void dispatch(listSearchGraphs(0));
+    void dispatch(listSearchGraphs({ page: 0, append: false }));
     void dispatch(fetchFavoriteGraphs());
   }, [auth.isOffline, dispatch]);
 
+  const creatorSummary = useMemo(() => {
+    if (!selectedCreator) {
+      return null;
+    }
+    const needle = selectedCreator.key.toLowerCase();
+    const nameNeedle = selectedCreator.name.toLowerCase();
+    const matching = search.graphs.filter((g) => {
+      const owner = (g.owner ?? "").toLowerCase();
+      const username = (g.ownerUsername ?? "").toLowerCase();
+      return (
+        owner === needle ||
+        username === needle ||
+        owner === nameNeedle ||
+        username === nameNeedle
+      );
+    });
+    const totalFavorites = matching.reduce(
+      (sum, g) => sum + (g.favoriteCount ?? 0),
+      0
+    );
+    const resolvedName =
+      matching.find((g) => g.ownerUsername)?.ownerUsername ||
+      selectedCreator.name;
+    const resolvedPhoto =
+      selectedCreator.photoUrl ||
+      matching.find((g) => g.ownerPhotoUrl)?.ownerPhotoUrl;
+    return {
+      name: resolvedName,
+      photoUrl: resolvedPhoto,
+      count: matching.length,
+      totalFavorites,
+    };
+  }, [selectedCreator, search.graphs]);
+
   const filteredGraphs = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return search.graphs.filter((graph) => {
+    const filtered = search.graphs.filter((graph) => {
       const uuid = graph.uuid ?? "";
       const meta = uuid ? DEMO_COMMUNITY_META[uuid] : undefined;
+
+      if (selectedCreator) {
+        const needle = selectedCreator.key.toLowerCase();
+        const nameNeedle = selectedCreator.name.toLowerCase();
+        const owner = (graph.owner ?? "").toLowerCase();
+        const username = (graph.ownerUsername ?? "").toLowerCase();
+        if (
+          owner !== needle &&
+          username !== needle &&
+          owner !== nameNeedle &&
+          username !== nameNeedle
+        ) {
+          return false;
+        }
+      }
 
       if (activeFilter === "Favorites" && !search.favoriteUuids.includes(uuid)) {
         return false;
@@ -100,7 +182,58 @@ const Search = () => {
         )
       );
     });
-  }, [search.graphs, search.favoriteUuids, query, activeFilter, auth.user.uuid, auth.user.username]);
+
+    const sorted = [...filtered];
+    if (sortBy === "favorites") {
+      sorted.sort((a, b) => {
+        const diff = (b.favoriteCount ?? 0) - (a.favoriteCount ?? 0);
+        if (diff !== 0) return diff;
+        return (a.name || a.graph?.id || "").localeCompare(
+          b.name || b.graph?.id || ""
+        );
+      });
+    } else if (sortBy === "name") {
+      sorted.sort((a, b) =>
+        (a.name || a.graph?.id || "").localeCompare(b.name || b.graph?.id || "")
+      );
+    } else {
+      sorted.sort((a, b) => {
+        const timeA = a.createdAt ? Date.parse(a.createdAt) : 0;
+        const timeB = b.createdAt ? Date.parse(b.createdAt) : 0;
+        if (Number.isFinite(timeA) && Number.isFinite(timeB) && timeA !== timeB) {
+          return timeB - timeA;
+        }
+        return 0;
+      });
+    }
+
+    return sorted;
+  }, [
+    search.graphs,
+    search.favoriteUuids,
+    query,
+    activeFilter,
+    sortBy,
+    selectedCreator,
+    auth.user.uuid,
+    auth.user.username,
+  ]);
+
+  const handleSelectCreator = (creator: GraphCreatorSelection) => {
+    setSelectedCreator(creator);
+    const next = new URLSearchParams(searchParams);
+    next.set("creator", creator.name);
+    setSearchParams(next, { replace: true });
+  };
+
+  const handleClearCreator = () => {
+    setSelectedCreator(null);
+    if (searchParams.has("creator")) {
+      const next = new URLSearchParams(searchParams);
+      next.delete("creator");
+      setSearchParams(next, { replace: true });
+    }
+  };
 
   const handleFavorite = (graph: OwnedGraph) => {
     if (!graph.uuid) return;
@@ -125,7 +258,33 @@ const Search = () => {
       id: copyName,
     };
     dispatch(upsertSavedGraph(clonedProto));
-    setCloneMessage(`Cloned "${baseName}" to your saved chains as "${copyName}".`);
+    setActionMessage({
+      severity: "success",
+      text: `Cloned "${baseName}" to your saved chains as "${copyName}".`,
+      showOpenDecks: true,
+    });
+  };
+
+  const handleShareGraph = async (graph: OwnedGraph) => {
+    if (!graph.uuid) return;
+    const shareUrl = buildChainShareWebUrl(graph.uuid);
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setActionMessage({
+        severity: "success",
+        text: `Share link copied for "${graph.name || graph.graph?.id || "chain"}".`,
+      });
+    } catch {
+      setActionMessage({
+        severity: "error",
+        text: `Could not copy link automatically. Share URL: ${shareUrl}`,
+      });
+    }
+  };
+
+  const handleLoadMore = () => {
+    if (search.isLoadingMore || !search.hasMore) return;
+    void dispatch(listSearchGraphs({ page: search.page + 1, append: true }));
   };
 
   if (auth.isOffline && !auth.isDemo) {
@@ -206,21 +365,95 @@ const Search = () => {
           </Typography>
         </Box>
 
-        <TextField
-          size="small"
-          placeholder="Search chains, creators, plugins..."
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          InputProps={{
-            startAdornment: (
-              <InputAdornment position="start">
-                <SearchRoundedIcon sx={{ fontSize: 18, color: "#64748b" }} />
-              </InputAdornment>
-            ),
+        <Box
+          sx={{
+            display: "flex",
+            flexWrap: "wrap",
+            gap: 1.25,
+            width: { xs: "100%", sm: "auto" },
           }}
-          sx={{ width: { xs: "100%", sm: "290px" } }}
-        />
+        >
+          <TextField
+            size="small"
+            placeholder="Search chains, creators, plugins..."
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            InputProps={{
+              startAdornment: (
+                <InputAdornment position="start">
+                  <SearchRoundedIcon sx={{ fontSize: 18, color: "#64748b" }} />
+                </InputAdornment>
+              ),
+            }}
+            sx={{ width: { xs: "100%", sm: "260px" } }}
+          />
+          <FormControl size="small" sx={{ minWidth: 160 }}>
+            <Select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as SortOption)}
+              inputProps={{ "data-testid": "discover-sort-select" }}
+              startAdornment={
+                <InputAdornment position="start">
+                  <SortRoundedIcon sx={{ fontSize: 18, color: "#64748b" }} />
+                </InputAdornment>
+              }
+              aria-label="Sort chains"
+            >
+              <MenuItem value="newest">Newest</MenuItem>
+              <MenuItem value="favorites">Most Favorited</MenuItem>
+              <MenuItem value="name">Name (A-Z)</MenuItem>
+            </Select>
+          </FormControl>
+        </Box>
       </Box>
+
+      {selectedCreator && creatorSummary && (
+        <Paper
+          data-testid="discover-creator-banner"
+          sx={{
+            p: 2,
+            borderRadius: "14px",
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 2,
+            background:
+              "linear-gradient(135deg, rgba(41, 121, 255, 0.16) 0%, rgba(24, 35, 58, 0.94) 70%)",
+            border: `1px solid ${DECK_COLORS.borderStrong}`,
+          }}
+        >
+          <Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
+            <UserAvatar
+              photoURL={creatorSummary.photoUrl}
+              initials={getUserInitials(creatorSummary.name)}
+              size={44}
+              borderRadius="12px"
+              border="1px solid rgba(96, 165, 250, 0.45)"
+            />
+            <Box>
+              <Typography variant="subtitle1" sx={{ color: "#f8fafc", fontWeight: 700 }}>
+                {creatorSummary.name}
+              </Typography>
+              <Typography variant="caption" color="text.secondary">
+                {creatorSummary.count}{" "}
+                {creatorSummary.count === 1 ? "published chain" : "published chains"} ·{" "}
+                {creatorSummary.totalFavorites}{" "}
+                {creatorSummary.totalFavorites === 1 ? "favorite" : "favorites"}
+              </Typography>
+            </Box>
+          </Box>
+          <Button
+            size="small"
+            variant="outlined"
+            startIcon={<CloseRoundedIcon sx={{ fontSize: 16 }} />}
+            onClick={handleClearCreator}
+            data-testid="discover-clear-creator"
+          >
+            Clear Filter
+          </Button>
+        </Paper>
+      )}
 
       <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
         {FILTER_CHIPS.filter((chip) => chip !== "My Published" || !auth.isOffline).map((chip) => {
@@ -255,21 +488,23 @@ const Search = () => {
         })}
       </Box>
 
-      {cloneMessage && (
+      {actionMessage && (
         <Alert
-          severity="success"
-          onClose={() => setCloneMessage(null)}
+          severity={actionMessage.severity}
+          onClose={() => setActionMessage(null)}
           action={
-            <Button
-              color="inherit"
-              size="small"
-              onClick={() => navigate("/dashboard")}
-            >
-              Open Decks
-            </Button>
+            actionMessage.showOpenDecks ? (
+              <Button
+                color="inherit"
+                size="small"
+                onClick={() => navigate("/dashboard")}
+              >
+                Open Decks
+              </Button>
+            ) : undefined
           }
         >
-          {cloneMessage}
+          {actionMessage.text}
         </Alert>
       )}
 
@@ -301,14 +536,37 @@ const Search = () => {
           </Typography>
         </Paper>
       ) : (
-        <Box data-testid="graph-list">
+        <Box
+          data-testid="graph-list"
+          sx={{ display: "flex", flexDirection: "column", gap: 2.5 }}
+        >
           <GraphList
             graphs={filteredGraphs}
             favoriteUuids={search.favoriteUuids}
             onFavorite={handleFavorite}
             onLoadInEditor={handleLoadInEditor}
             onClone={handleCloneGraph}
+            onShare={(graph) => void handleShareGraph(graph)}
+            onSelectCreator={handleSelectCreator}
           />
+
+          {search.hasMore && !auth.isDemo && (
+            <Box sx={{ display: "flex", justifyContent: "center", pt: 1 }}>
+              <Button
+                variant="outlined"
+                onClick={handleLoadMore}
+                disabled={search.isLoadingMore}
+                data-testid="discover-load-more"
+                startIcon={
+                  search.isLoadingMore ? (
+                    <CircularProgress size={16} color="inherit" />
+                  ) : undefined
+                }
+              >
+                {search.isLoadingMore ? "Loading..." : "Load More Chains"}
+              </Button>
+            </Box>
+          )}
         </Box>
       )}
     </Box>
