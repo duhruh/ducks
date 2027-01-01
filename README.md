@@ -81,6 +81,13 @@ $env:BAZEL_VS = "C:\Program Files\Microsoft Visual Studio\18\Community"
 $env:BAZEL_VC = "C:\Program Files\Microsoft Visual Studio\18\Community\VC"
 ```
 
+### Local Build Cache
+
+`.bazelrc` enables a shared local Bazel disk cache at `~/.cache/bazel-dc` (which expands to `%USERPROFILE%\.cache\bazel-dc` on Windows) with automatic garbage collection capped at 50 GB / 30 days. This speeds up builds and tests across branches and Git worktrees.
+
+- Override the path or disable it (`common --disk_cache=`) in `user.bazelrc` or `~/.bazelrc`.
+- **Windows tip:** Excluding `%USERPROFILE%\_bazel_%USERNAME%` and `%USERPROFILE%\.cache\bazel-dc` from Windows Defender real-time scanning can further improve C++ build speeds.
+
 ## Quickstart
 
 ### Build Everything
