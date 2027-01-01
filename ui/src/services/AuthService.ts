@@ -19,6 +19,16 @@ export interface UserResponse {
   user: UserInfo;
 }
 
+export class AuthApiError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = "AuthApiError";
+    this.status = status;
+  }
+}
+
 class AuthService {
   private baseUrl: string;
   private token: string;
@@ -36,7 +46,11 @@ class AuthService {
     this.token = token;
   };
 
-  private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  private async request<T>(
+    path: string,
+    init: RequestInit = {},
+    includeAuth = true
+  ): Promise<T> {
     if (!this.baseUrl) {
       throw new Error("Auth service endpoint is not configured");
     }
@@ -44,7 +58,7 @@ class AuthService {
       "Content-Type": "application/json",
       ...((init.headers as Record<string, string>) ?? {}),
     };
-    if (this.token) {
+    if (includeAuth && this.token) {
       headers.Authorization = `Bearer ${this.token}`;
     }
 
@@ -54,7 +68,10 @@ class AuthService {
     });
     if (!res.ok) {
       const text = await res.text();
-      throw new Error(`Auth API ${res.status}: ${text || res.statusText}`);
+      throw new AuthApiError(
+        res.status,
+        `Auth API ${res.status}: ${text || res.statusText}`
+      );
     }
     return (await res.json()) as T;
   }
@@ -83,6 +100,24 @@ class AuthService {
     return this.request<UserResponse>("/v1/user", {
       method: "DELETE",
     });
+  };
+
+  sendVerificationEmail = async (): Promise<void> => {
+    await this.request<{ status: string }>("/v1/auth/send-verification-email", {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+  };
+
+  sendPasswordResetEmail = async (email: string): Promise<void> => {
+    await this.request<{ status: string }>(
+      "/v1/auth/send-password-reset",
+      {
+        method: "POST",
+        body: JSON.stringify({ email: email.trim() }),
+      },
+      false
+    );
   };
 }
 

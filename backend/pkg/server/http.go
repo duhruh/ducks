@@ -2,12 +2,18 @@ package server
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"io"
 	"net"
 	"net/http"
 	"os"
+	"strings"
 	"sync"
 
+	"github.com/duhruh/ducks/backend/pkg/auth"
 	"github.com/duhruh/ducks/backend/pkg/config"
+	"github.com/duhruh/ducks/backend/pkg/email"
 	as "github.com/duhruh/ducks/backend/proto/v1/auth"
 	ps "github.com/duhruh/ducks/backend/proto/v1/graph"
 	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
@@ -19,10 +25,17 @@ import (
 
 const defaultOpenAPISpecDir = "/app/api/openapi-spec"
 
-func GenerateHTTPWaitGroup(appConfig *config.Config, logger log.FieldLogger, listener net.Listener, grpcEndpoint string) WaitGroupServerGenerator {
+func GenerateHTTPWaitGroup(
+	appConfig *config.Config,
+	logger log.FieldLogger,
+	listener net.Listener,
+	grpcEndpoint string,
+	tokenVerifier auth.TokenVerifier,
+	emailService *email.Service,
+) WaitGroupServerGenerator {
 	return func(wg *sync.WaitGroup) {
 		defer wg.Done()
-		err := RunHTTP(appConfig, logger, listener, grpcEndpoint)
+		err := RunHTTP(appConfig, logger, listener, grpcEndpoint, tokenVerifier, emailService)
 		if err != nil {
 			logger.Panicf("could not start HTTP server: %v\n", err)
 		}
@@ -34,10 +47,17 @@ func RunHTTP(
 	logger log.FieldLogger,
 	listener net.Listener,
 	grpcEndpoint string,
+	tokenVerifier auth.TokenVerifier,
+	emailService *email.Service,
 ) error {
 	mux := runtime.NewServeMux()
 
 	err := serveHealth(mux)
+	if err != nil {
+		return err
+	}
+
+	err = serveAuthEmail(mux, tokenVerifier, emailService, logger)
 	if err != nil {
 		return err
 	}
@@ -82,6 +102,109 @@ func RunHTTP(
 	}
 
 	return http.Serve(listener, handler)
+}
+
+func writeJSON(w http.ResponseWriter, status int, payload any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(payload)
+}
+
+func extractBearerToken(r *http.Request) string {
+	raw := strings.TrimSpace(r.Header.Get("Authorization"))
+	if len(raw) >= 7 && strings.EqualFold(raw[:7], "Bearer ") {
+		return strings.TrimSpace(raw[7:])
+	}
+	return ""
+}
+
+func extractClientIP(r *http.Request) string {
+	if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
+		if first, _, ok := strings.Cut(xff, ","); ok {
+			return strings.TrimSpace(first)
+		}
+		return xff
+	}
+	host, _, err := net.SplitHostPort(strings.TrimSpace(r.RemoteAddr))
+	if err == nil {
+		return host
+	}
+	return strings.TrimSpace(r.RemoteAddr)
+}
+
+func serveAuthEmail(
+	mux *runtime.ServeMux,
+	tokenVerifier auth.TokenVerifier,
+	emailService *email.Service,
+	logger log.FieldLogger,
+) error {
+	if err := mux.HandlePath("POST", "/v1/auth/send-verification-email", func(w http.ResponseWriter, r *http.Request, _ map[string]string) {
+		if emailService == nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "email service not configured"})
+			return
+		}
+		token := extractBearerToken(r)
+		if token == "" || tokenVerifier == nil {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authorization token required"})
+			return
+		}
+		claims, err := tokenVerifier.Verify(token)
+		if err != nil {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid authorization token"})
+			return
+		}
+		if strings.TrimSpace(claims.Email) == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "authenticated user has no email address"})
+			return
+		}
+
+		if err := emailService.SendVerificationEmail(r.Context(), claims.Email, claims.Username); err != nil {
+			if errors.Is(err, email.ErrRateLimited) {
+				writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": err.Error()})
+				return
+			}
+			if logger != nil {
+				logger.WithError(err).Error("Failed to send verification email")
+			}
+			writeJSON(w, http.StatusBadGateway, map[string]string{"error": "failed to send verification email"})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"status": "sent"})
+	}); err != nil {
+		return err
+	}
+
+	return mux.HandlePath("POST", "/v1/auth/send-password-reset", func(w http.ResponseWriter, r *http.Request, _ map[string]string) {
+		if emailService == nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "email service not configured"})
+			return
+		}
+		var req struct {
+			Email string `json:"email"`
+		}
+		if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&req); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON body"})
+			return
+		}
+		target := strings.TrimSpace(req.Email)
+		if target == "" || !strings.Contains(target, "@") {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "valid email address is required"})
+			return
+		}
+
+		if err := emailService.SendPasswordResetEmail(r.Context(), target, extractClientIP(r)); err != nil {
+			if errors.Is(err, email.ErrRateLimited) {
+				writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": err.Error()})
+				return
+			}
+			if logger != nil {
+				logger.WithError(err).Error("Failed to send password reset email")
+			}
+			writeJSON(w, http.StatusBadGateway, map[string]string{"error": "failed to send password reset email"})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	})
 }
 
 func serveHealth(mux *runtime.ServeMux) error {

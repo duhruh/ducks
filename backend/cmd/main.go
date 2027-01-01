@@ -12,6 +12,7 @@ import (
 	"github.com/duhruh/ducks/backend/pkg/auth"
 	"github.com/duhruh/ducks/backend/pkg/config"
 	"github.com/duhruh/ducks/backend/pkg/db"
+	"github.com/duhruh/ducks/backend/pkg/email"
 	"github.com/duhruh/ducks/backend/pkg/graph"
 	"github.com/duhruh/ducks/backend/pkg/server"
 
@@ -133,9 +134,21 @@ func main() {
 		defaultLogger.Panicf("couldn't create http tcp listener: %v", err)
 	}
 
+	var emailService *email.Service
+	if firebaseMode && appConfig.Email.ResendAPIKey != "" {
+		oobGen, oobErr := email.NewIdentityToolkitLinkGenerator(context.Background(), appConfig.Auth.FirebaseProjectID)
+		if oobErr != nil {
+			defaultLogger.WithError(oobErr).Error("Failed to initialize Firebase OOB link generator; branded auth emails disabled")
+		} else {
+			sender := email.NewResendSender(appConfig.Email.ResendAPIKey)
+			emailService = email.NewService(oobGen, sender, appConfig.Email.From)
+			defaultLogger.Infof("Enabled Ducks-branded auth emails via Resend: from=%s", appConfig.Email.From)
+		}
+	}
+
 	servers := []server.WaitGroupServerGenerator{
 		server.GenerateGRPCWaitGroup(appConfig, defaultLogger.WithFields(log.Fields{"transport": "GRPC"}), grpcListener, authServer, graphServer, tokenVerifier),
-		server.GenerateHTTPWaitGroup(appConfig, defaultLogger.WithFields(log.Fields{"transport": "HTTP"}), httpListener, appConfig.Gateway.BackendAddress),
+		server.GenerateHTTPWaitGroup(appConfig, defaultLogger.WithFields(log.Fields{"transport": "HTTP"}), httpListener, appConfig.Gateway.BackendAddress, tokenVerifier, emailService),
 	}
 
 	for _, serverWg := range servers {

@@ -10,6 +10,38 @@ resource "google_project_iam_member" "backend_firestore" {
   member  = "serviceAccount:${google_service_account.backend.email}"
 }
 
+resource "google_project_iam_member" "backend_firebase_auth" {
+  project = var.project_id
+  role    = "roles/firebaseauth.admin"
+  member  = "serviceAccount:${google_service_account.backend.email}"
+}
+
+resource "google_secret_manager_secret" "resend_api_key" {
+  count     = var.enable_resend_email ? 1 : 0
+  project   = var.project_id
+  secret_id = "ducks-resend-api-key"
+
+  replication {
+    auto {}
+  }
+
+  depends_on = [google_project_service.enabled]
+}
+
+resource "google_secret_manager_secret_version" "resend_api_key" {
+  count       = var.enable_resend_email ? 1 : 0
+  secret      = google_secret_manager_secret.resend_api_key[0].id
+  secret_data = resend_api_key.firebase_smtp[0].token
+}
+
+resource "google_secret_manager_secret_iam_member" "backend_resend_secret" {
+  count     = var.enable_resend_email ? 1 : 0
+  project   = var.project_id
+  secret_id = google_secret_manager_secret.resend_api_key[0].secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.backend.email}"
+}
+
 resource "google_cloud_run_v2_service" "backend" {
   project  = var.project_id
   name     = var.service_name
@@ -73,6 +105,27 @@ resource "google_cloud_run_v2_service" "backend" {
         }
       }
 
+      dynamic "env" {
+        for_each = var.enable_resend_email ? [1] : []
+        content {
+          name  = "DUCKS_EMAIL_FROM"
+          value = "${var.email_sender_display_name} <${var.email_sender_local_part}@${var.email_domain}>"
+        }
+      }
+
+      dynamic "env" {
+        for_each = var.enable_resend_email ? [1] : []
+        content {
+          name = "DUCKS_RESEND_API_KEY"
+          value_source {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.resend_api_key[0].secret_id
+              version = "latest"
+            }
+          }
+        }
+      }
+
       startup_probe {
         http_get {
           path = "/health"
@@ -107,6 +160,9 @@ resource "google_cloud_run_v2_service" "backend" {
   depends_on = [
     google_project_service.enabled,
     google_project_iam_member.backend_firestore,
+    google_project_iam_member.backend_firebase_auth,
+    google_secret_manager_secret_version.resend_api_key,
+    google_secret_manager_secret_iam_member.backend_resend_secret,
   ]
 }
 

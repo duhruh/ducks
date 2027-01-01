@@ -13,6 +13,7 @@ go_library(
     deps = [
         "//backend/pkg/auth:auth",
         "//backend/pkg/config:config",
+        "//backend/pkg/email:email",
         "//backend/proto/v1:auth_gateway_grpc",
         "//backend/proto/v1:graph_gateway_grpc",
         "@com_github_grpc_ecosystem_grpc_gateway//runtime",
@@ -34,7 +35,9 @@ go_test(
     ],
     embed = [":server"],
     deps = [
+        "//backend/pkg/auth:auth",
         "//backend/pkg/config:config",
+        "//backend/pkg/email:email",
         "@com_github_grpc_ecosystem_grpc_gateway//runtime",
     ],
 )

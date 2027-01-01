@@ -27,6 +27,7 @@ import FirebaseAuthService, {
   type MfaHintSummary,
   type TotpEnrollmentStart,
 } from "../services/FirebaseAuthService";
+import { services } from "../store";
 import {
   selectAuth,
   selectDashboard,
@@ -149,7 +150,10 @@ const Account = () => {
     setSecurityBusy(true);
     setSecurityMessage(null);
     try {
-      await firebaseAuthService.resendVerificationEmail();
+      await firebaseAuthService.resendVerificationEmail((idToken) => {
+        services.auth.setAccessToken(idToken);
+        return services.auth.sendVerificationEmail();
+      });
       setSecurityMessage({
         severity: "success",
         text: "Verification email sent. Check your inbox.",
@@ -172,7 +176,9 @@ const Account = () => {
     setSecurityBusy(true);
     setSecurityMessage(null);
     try {
-      await firebaseAuthService.sendPasswordReset(email);
+      await firebaseAuthService.sendPasswordReset(email, (targetEmail) =>
+        services.auth.sendPasswordResetEmail(targetEmail)
+      );
       setSecurityMessage({
         severity: "success",
         text: `Password reset email sent to ${email}.`,
