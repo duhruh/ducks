@@ -188,6 +188,8 @@ export interface AudioAppInfo {
   pid: number;
   processName: string;
   displayName: string;
+  currentOutputDevice?: string;
+  persistedOutputDevice?: string;
 }
 
 export type MixerSourceKind =
@@ -389,6 +391,26 @@ export interface VirtualDriverStatus {
 export interface RouteAppToDeviceResponse {
   applied: boolean;
   message: string;
+}
+
+export type SystemDefaultAudioRole =
+  | "SYSTEM_DEFAULT_PLAYBACK"
+  | "SYSTEM_DEFAULT_COMMS_PLAYBACK"
+  | "SYSTEM_DEFAULT_RECORDING"
+  | "SYSTEM_DEFAULT_COMMS_RECORDING";
+
+export interface SystemDefaultAudioDevices {
+  defaultPlayback: string;
+  defaultCommsPlayback: string;
+  defaultRecording: string;
+  defaultCommsRecording: string;
+  supported: boolean;
+}
+
+export interface SetSystemDefaultAudioDeviceResponse {
+  applied: boolean;
+  message: string;
+  defaults?: SystemDefaultAudioDevices;
 }
 
 export interface GlobalVoiceHotkeys {

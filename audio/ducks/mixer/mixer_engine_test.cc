@@ -6,9 +6,11 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include "audio/ducks/builtin/utility_processor.h"
+#include "audio/ducks/mixer/app_audio_router.h"
 #include "audio/ducks/mixer/mixer_engine.h"
 #include "audio/ducks/mixer/stereo_ring_buffer.h"
 #include "audio/ducks/mixer/virtual_driver_bridge.h"
+#include "audio/ducks/mixer/wasapi_app_capture.h"
 
 namespace ducks
 {
@@ -469,5 +471,28 @@ namespace ducks
 #else
         GTEST_SKIP() << "Named shared memory virtual bridge test runs on Windows.";
 #endif
+    }
+
+    TEST(AppAudioRouterTest, ValidatesInvalidInputsAndQueriesDefaultsSafely)
+    {
+        const auto badPidRoute = routeAppToDevice(0, "Speakers");
+        EXPECT_FALSE(badPidRoute.applied);
+        EXPECT_FALSE(badPidRoute.message.empty());
+
+        const auto badDeviceDefault = setSystemDefaultAudioDevice(SystemDefaultRole::Playback, "");
+        EXPECT_FALSE(badDeviceDefault.applied);
+        EXPECT_FALSE(badDeviceDefault.message.empty());
+
+        EXPECT_TRUE(getAppPersistedOutputDevice(0).empty());
+
+        const auto defaults = getSystemDefaultAudioDevices();
+#ifdef _WIN32
+        EXPECT_TRUE(defaults.supported);
+#else
+        EXPECT_FALSE(defaults.supported);
+#endif
+
+        // Ensure enumerating apps across all active render endpoints does not crash.
+        (void)listRunningAudioApps();
     }
 } // namespace ducks

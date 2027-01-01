@@ -267,6 +267,9 @@ export interface DucksApi {
       openAtLogin: boolean;
       startMinimized: boolean;
     }) => Promise<{ ok: boolean; error?: string }>;
+    openWindowsSoundSettings?: (
+      page?: "sound" | "apps-volume" | "legacy"
+    ) => Promise<{ ok: boolean; error?: string }>;
     consumePendingDeepLink?: () => Promise<string | null>;
     onDeepLink?: (cb: (url: string) => void) => () => void;
   };

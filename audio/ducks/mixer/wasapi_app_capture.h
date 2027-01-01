@@ -16,6 +16,8 @@ namespace ducks
         uint32_t pid = 0;
         std::string processName;
         std::string displayName;
+        std::string currentOutputDevice;
+        std::string persistedOutputDevice;
     };
 
     // Lists running Windows applications with active render audio sessions.

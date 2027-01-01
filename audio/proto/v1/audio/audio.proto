@@ -91,9 +91,17 @@ service Audio {
   // StopSoundboardClips stops one clip (or all clips when clipId is empty).
   rpc StopSoundboardClips(StopSoundboardClipsRequest)
       returns (StopSoundboardClipsResponse) {}
-  // RouteAppToDevice attempts to route a Windows process audio output to a device.
+  // RouteAppToDevice routes a Windows process audio output to a device.
+  // An empty deviceName resets the app back to the Windows System Default.
   rpc RouteAppToDevice(RouteAppToDeviceRequest)
       returns (RouteAppToDeviceResponse) {}
+  // GetSystemDefaultAudioDevices returns current Windows default playback,
+  // recording, and communications endpoints.
+  rpc GetSystemDefaultAudioDevices(GetSystemDefaultAudioDevicesRequest)
+      returns (SystemDefaultAudioDevicesResponse) {}
+  // SetSystemDefaultAudioDevice updates a Windows default audio endpoint role.
+  rpc SetSystemDefaultAudioDevice(SetSystemDefaultAudioDeviceRequest)
+      returns (SetSystemDefaultAudioDeviceResponse) {}
   // GetVirtualDriverStatus reports installed Ducks/virtual audio endpoints.
   rpc GetVirtualDriverStatus(GetVirtualDriverStatusRequest)
       returns (GetVirtualDriverStatusResponse) {}
@@ -586,6 +594,10 @@ message AudioApp {
   uint32 pid = 1;
   string processName = 2;
   string displayName = 3;
+  // Friendly name of the active render endpoint hosting the app's session.
+  string currentOutputDevice = 4;
+  // Friendly name of the persisted Windows Volume Mixer override ("" = System Default).
+  string persistedOutputDevice = 5;
 }
 
 // ListAudioAppsRequest
@@ -751,6 +763,7 @@ message StopSoundboardClipsResponse {}
 // RouteAppToDeviceRequest
 message RouteAppToDeviceRequest {
   uint32 pid = 1;
+  // Empty string resets the app back to Windows System Default.
   string deviceName = 2;
 }
 
@@ -758,6 +771,40 @@ message RouteAppToDeviceRequest {
 message RouteAppToDeviceResponse {
   bool applied = 1;
   string message = 2;
+}
+
+// GetSystemDefaultAudioDevicesRequest
+message GetSystemDefaultAudioDevicesRequest {}
+
+// SystemDefaultAudioDevicesResponse reports Windows default audio endpoints.
+message SystemDefaultAudioDevicesResponse {
+  string defaultPlayback = 1;
+  string defaultCommsPlayback = 2;
+  string defaultRecording = 3;
+  string defaultCommsRecording = 4;
+  bool supported = 5;
+}
+
+// SystemDefaultAudioRole identifies which Windows default endpoint role to change.
+enum SystemDefaultAudioRole {
+  SYSTEM_DEFAULT_ROLE_UNSPECIFIED = 0;
+  SYSTEM_DEFAULT_PLAYBACK = 1;
+  SYSTEM_DEFAULT_COMMS_PLAYBACK = 2;
+  SYSTEM_DEFAULT_RECORDING = 3;
+  SYSTEM_DEFAULT_COMMS_RECORDING = 4;
+}
+
+// SetSystemDefaultAudioDeviceRequest
+message SetSystemDefaultAudioDeviceRequest {
+  SystemDefaultAudioRole role = 1;
+  string deviceName = 2;
+}
+
+// SetSystemDefaultAudioDeviceResponse
+message SetSystemDefaultAudioDeviceResponse {
+  bool applied = 1;
+  string message = 2;
+  SystemDefaultAudioDevicesResponse defaults = 3;
 }
 
 // GetVirtualDriverStatusRequest

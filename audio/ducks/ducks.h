@@ -119,6 +119,9 @@ namespace ducks
                                 std::string *errorOut = nullptr);
         void StopSoundboardClips(std::string_view clipId = {});
         [[nodiscard]] AppRouteResult RouteAppToDevice(uint32_t pid, std::string_view deviceName) const;
+        [[nodiscard]] SystemDefaultAudioDevices GetSystemDefaultAudioDevices() const;
+        [[nodiscard]] AppRouteResult SetSystemDefaultAudioDevice(SystemDefaultRole role,
+                                                                 std::string_view deviceName) const;
         [[nodiscard]] VirtualDriverDetection GetVirtualDriverStatus();
 
         // MIDI operations

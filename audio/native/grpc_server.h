@@ -55,6 +55,8 @@ namespace ducks::native
         grpc::Status PlaySoundboardClip(grpc::ServerContext *context, const audio::proto::v1::audio::PlaySoundboardClipRequest *request, audio::proto::v1::audio::PlaySoundboardClipResponse *response) override;
         grpc::Status StopSoundboardClips(grpc::ServerContext *context, const audio::proto::v1::audio::StopSoundboardClipsRequest *request, audio::proto::v1::audio::StopSoundboardClipsResponse *response) override;
         grpc::Status RouteAppToDevice(grpc::ServerContext *context, const audio::proto::v1::audio::RouteAppToDeviceRequest *request, audio::proto::v1::audio::RouteAppToDeviceResponse *response) override;
+        grpc::Status GetSystemDefaultAudioDevices(grpc::ServerContext *context, const audio::proto::v1::audio::GetSystemDefaultAudioDevicesRequest *request, audio::proto::v1::audio::SystemDefaultAudioDevicesResponse *response) override;
+        grpc::Status SetSystemDefaultAudioDevice(grpc::ServerContext *context, const audio::proto::v1::audio::SetSystemDefaultAudioDeviceRequest *request, audio::proto::v1::audio::SetSystemDefaultAudioDeviceResponse *response) override;
         grpc::Status GetVirtualDriverStatus(grpc::ServerContext *context, const audio::proto::v1::audio::GetVirtualDriverStatusRequest *request, audio::proto::v1::audio::GetVirtualDriverStatusResponse *response) override;
 
     private:

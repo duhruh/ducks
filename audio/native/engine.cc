@@ -1292,6 +1292,17 @@ namespace ducks::native
         return ducks::routeAppToDevice(pid, deviceName);
     }
 
+    ducks::SystemDefaultAudioDevices NativeEngine::GetSystemDefaultAudioDevices() const
+    {
+        return ducks::getSystemDefaultAudioDevices();
+    }
+
+    ducks::AppRouteResult NativeEngine::SetSystemDefaultAudioDevice(ducks::SystemDefaultRole role,
+                                                                    std::string_view deviceName) const
+    {
+        return ducks::setSystemDefaultAudioDevice(role, deviceName);
+    }
+
     ducks::VirtualDriverDetection NativeEngine::GetVirtualDriverStatus()
     {
         const auto types = ListAudioDevices();
