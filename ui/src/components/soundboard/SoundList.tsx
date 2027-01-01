@@ -95,6 +95,7 @@ const SoundList = ({
       sx={{
         height: "100%",
         overflowY: "auto",
+        scrollbarGutter: "stable",
         pt: 1,
         px: 0.25,
         pb: 3,

@@ -1246,6 +1246,7 @@ const MidiPanel = () => {
               gap: 0.5,
               maxHeight: 156,
               overflowY: "auto",
+              scrollbarGutter: "stable",
               pt: 0.75,
               borderTop: "1px solid rgba(147, 197, 253, 0.14)",
             }}

@@ -760,6 +760,7 @@ const Settings = ({
                   gap: 2.25,
                   height: "100%",
                   overflowY: "auto",
+                  scrollbarGutter: "stable",
                   pr: 0.5,
                   pb: 4,
                 }}
@@ -1026,6 +1027,7 @@ const Settings = ({
                         py: 1.5,
                         maxHeight: 260,
                         overflowY: "auto",
+                        scrollbarGutter: "stable",
                         "&::-webkit-scrollbar": { width: 6 },
                         "&::-webkit-scrollbar-track": { bgcolor: "transparent" },
                         "&::-webkit-scrollbar-thumb": {

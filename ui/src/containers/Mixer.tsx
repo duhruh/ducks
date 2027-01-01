@@ -3,16 +3,20 @@ import AppsRoundedIcon from "@mui/icons-material/AppsRounded";
 import CableRoundedIcon from "@mui/icons-material/CableRounded";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import DeleteOutlineRoundedIcon from "@mui/icons-material/DeleteOutlineRounded";
-import EqualizerRoundedIcon from "@mui/icons-material/EqualizerRounded";
 import ExpandLessRoundedIcon from "@mui/icons-material/ExpandLessRounded";
 import ExpandMoreRoundedIcon from "@mui/icons-material/ExpandMoreRounded";
 import LibraryMusicRoundedIcon from "@mui/icons-material/LibraryMusicRounded";
 import MicRoundedIcon from "@mui/icons-material/MicRounded";
 import OpenInNewRoundedIcon from "@mui/icons-material/OpenInNewRounded";
 import RefreshRoundedIcon from "@mui/icons-material/RefreshRounded";
+import SplitscreenRoundedIcon from "@mui/icons-material/SplitscreenRounded";
 import TuneRoundedIcon from "@mui/icons-material/TuneRounded";
 import UnfoldLessRoundedIcon from "@mui/icons-material/UnfoldLessRounded";
 import UnfoldMoreRoundedIcon from "@mui/icons-material/UnfoldMoreRounded";
+import VerticalSplitRoundedIcon from "@mui/icons-material/VerticalSplitRounded";
+import ViewAgendaRoundedIcon from "@mui/icons-material/ViewAgendaRounded";
+import ViewModuleRoundedIcon from "@mui/icons-material/ViewModuleRounded";
+import ViewWeekRoundedIcon from "@mui/icons-material/ViewWeekRounded";
 import {
   Alert,
   Box,
@@ -53,17 +57,18 @@ import {
 import {
   addMixerStrip,
   removeMixerStrip,
-  setAllBusesCollapsed,
-  setAllStripsCollapsed,
+  setInputBayViewMode,
   setMixerEnabled,
+  setMixerLayoutMode,
+  setOutputBayViewMode,
   setRunningApps,
-  setShowInputFaders,
-  setShowOutputFaders,
   toggleBusCollapsed,
   toggleStripCollapsed,
   toggleStripRoute,
   updateMixerBus,
   updateMixerStrip,
+  type MixerBayViewMode,
+  type MixerLayoutMode,
 } from "../reducers/mixer";
 import {
   formatHotkeyLabel,
@@ -326,30 +331,39 @@ const MiniSignalBar = ({
   );
 };
 
-function getBayTogglePillSx(active: boolean) {
+const SEGMENTED_GROUP_SX = {
+  display: "inline-flex",
+  alignItems: "center",
+  p: "2px",
+  gap: "2px",
+  borderRadius: "7px",
+  bgcolor: "rgba(16, 37, 68, 0.78)",
+  border: "1px solid rgba(147, 197, 253, 0.16)",
+  flexShrink: 0,
+} as const;
+
+function getSegmentedOptionSx(active: boolean, height = 20) {
   return {
-    height: 20,
+    height,
     px: 0.75,
-    borderRadius: "6px",
-    fontSize: "0.6rem",
+    borderRadius: "5px",
+    fontSize: height >= 24 ? "0.68rem" : "0.6rem",
     fontWeight: 700,
     gap: 0.4,
     display: "inline-flex",
     alignItems: "center",
     whiteSpace: "nowrap",
     transition: "all 120ms ease",
-    color: active ? "#dbeafe" : "#7c98be",
-    bgcolor: active
-      ? "rgba(41, 121, 255, 0.22)"
-      : "rgba(16, 37, 68, 0.65)",
+    color: active ? "#eff6ff" : "#7c98be",
+    bgcolor: active ? "rgba(41, 121, 255, 0.28)" : "transparent",
     border: `1px solid ${
-      active ? "rgba(96, 165, 250, 0.45)" : "rgba(147, 197, 253, 0.14)"
+      active ? "rgba(96, 165, 250, 0.5)" : "transparent"
     }`,
     "&:hover": {
       color: "#f8fafc",
-      borderColor: active
-        ? "rgba(96, 165, 250, 0.65)"
-        : "rgba(147, 197, 253, 0.3)",
+      bgcolor: active
+        ? "rgba(41, 121, 255, 0.34)"
+        : "rgba(147, 197, 253, 0.08)",
     },
   };
 }
@@ -388,6 +402,8 @@ const Mixer = ({ onOpenSetupWizard }: MixerProps = {}) => {
     useState<VirtualDriverActionResult | null>(null);
   const [systemDefaults, setSystemDefaults] =
     useState<SystemDefaultAudioDevices | null>(null);
+  const layoutMode: MixerLayoutMode = mixer.layoutMode ?? "side-by-side";
+  const isStackedLayout = layoutMode === "stacked";
   const collapsedStrips = mixer.collapsedStrips ?? {};
   const collapsedBuses = mixer.collapsedBuses ?? {};
   const showInputFaders = mixer.showInputFaders ?? true;
@@ -864,12 +880,23 @@ const Mixer = ({ onOpenSetupWizard }: MixerProps = {}) => {
     );
   };
 
-  const allInputsCollapsed =
-    mixer.strips.length > 0 &&
-    mixer.strips.every((s) => Boolean(collapsedStrips[s.id]));
-  const allBusesCollapsed =
-    mixer.buses.length > 0 &&
-    mixer.buses.every((b) => Boolean(collapsedBuses[b.id]));
+  const inputViewMode: MixerBayViewMode | null = !showInputFaders
+    ? "compact"
+    : mixer.strips.length > 0 &&
+      mixer.strips.every((s) => Boolean(collapsedStrips[s.id]))
+    ? "strips"
+    : mixer.strips.every((s) => !collapsedStrips[s.id])
+    ? "full"
+    : null;
+
+  const outputViewMode: MixerBayViewMode | null = !showOutputFaders
+    ? "compact"
+    : mixer.buses.length > 0 &&
+      mixer.buses.every((b) => Boolean(collapsedBuses[b.id]))
+    ? "strips"
+    : mixer.buses.every((b) => !collapsedBuses[b.id])
+    ? "full"
+    : null;
 
   const handleToggleStripCollapsed = (id: string) => {
     dispatch(toggleStripCollapsed(id));
@@ -877,14 +904,6 @@ const Mixer = ({ onOpenSetupWizard }: MixerProps = {}) => {
 
   const handleToggleBusCollapsed = (id: string) => {
     dispatch(toggleBusCollapsed(id));
-  };
-
-  const handleToggleAllInputsCollapsed = () => {
-    dispatch(setAllStripsCollapsed(!allInputsCollapsed));
-  };
-
-  const handleToggleAllBusesCollapsed = () => {
-    dispatch(setAllBusesCollapsed(!allBusesCollapsed));
   };
 
   const getMidiTriggerOutlineSx = (target: MidiTarget) => {
@@ -1244,6 +1263,34 @@ const Mixer = ({ onOpenSetupWizard }: MixerProps = {}) => {
         </Box>
 
         <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1 }}>
+          <Box
+            role="group"
+            aria-label="Mixer layout"
+            sx={{ ...SEGMENTED_GROUP_SX, borderRadius: "8px" }}
+          >
+            <Tooltip title="Side-by-side layout (auto-stacks on narrow windows)">
+              <ButtonBase
+                data-testid="mixer-layout-side-by-side"
+                aria-pressed={!isStackedLayout}
+                onClick={() => dispatch(setMixerLayoutMode("side-by-side"))}
+                sx={getSegmentedOptionSx(!isStackedLayout, 26)}
+              >
+                <VerticalSplitRoundedIcon sx={{ fontSize: 14 }} />
+                Split
+              </ButtonBase>
+            </Tooltip>
+            <Tooltip title="Stacked layout (Input Channels above Master Outputs)">
+              <ButtonBase
+                data-testid="mixer-layout-stacked"
+                aria-pressed={isStackedLayout}
+                onClick={() => dispatch(setMixerLayoutMode("stacked"))}
+                sx={getSegmentedOptionSx(isStackedLayout, 26)}
+              >
+                <SplitscreenRoundedIcon sx={{ fontSize: 14 }} />
+                Stacked
+              </ButtonBase>
+            </Tooltip>
+          </Box>
           <Tooltip title="Refresh audio devices & running apps">
             <span>
               <Button
@@ -1356,12 +1403,19 @@ const Mixer = ({ onOpenSetupWizard }: MixerProps = {}) => {
 
       {/* Main Mixer Console: Input Channels Bay + Master Outputs Bay */}
       <Box
+        data-testid="mixer-console-grid"
+        data-layout={layoutMode}
         sx={{
           display: "grid",
-          gridTemplateColumns: { xs: "1fr", lg: "minmax(0, 1fr) auto" },
+          gridTemplateColumns: isStackedLayout
+            ? "1fr"
+            : { xs: "1fr", lg: "minmax(0, 1fr) auto" },
           gap: 1.5,
           alignContent: "start",
-          alignItems: showInputFaders && showOutputFaders ? "stretch" : "start",
+          alignItems:
+            !isStackedLayout && showInputFaders && showOutputFaders
+              ? "stretch"
+              : "start",
         }}
       >
         {/* Input Channels Bay */}
@@ -1412,52 +1466,42 @@ const Mixer = ({ onOpenSetupWizard }: MixerProps = {}) => {
                 }}
               />
             </Box>
-            <Box sx={{ display: "flex", alignItems: "center", gap: 0.65 }}>
-              <Tooltip
-                title={
-                  showInputFaders
-                    ? "Hide input faders & meters"
-                    : "Show input faders & meters"
-                }
-              >
+            <Box
+              role="group"
+              aria-label="Input channels view mode"
+              sx={SEGMENTED_GROUP_SX}
+            >
+              <Tooltip title="Full view — setup controls, vertical faders & stereo meters">
                 <ButtonBase
-                  data-testid="toggle-input-faders"
-                  aria-pressed={showInputFaders}
-                  onClick={() => dispatch(setShowInputFaders(!showInputFaders))}
-                  sx={getBayTogglePillSx(showInputFaders)}
+                  data-testid="input-view-full"
+                  aria-pressed={inputViewMode === "full"}
+                  onClick={() => dispatch(setInputBayViewMode("full"))}
+                  sx={getSegmentedOptionSx(inputViewMode === "full")}
                 >
-                  <EqualizerRoundedIcon sx={{ fontSize: 12 }} />
-                  Faders
+                  <ViewModuleRoundedIcon sx={{ fontSize: 12 }} />
+                  Full
                 </ButtonBase>
               </Tooltip>
-              <Tooltip
-                title={
-                  allInputsCollapsed
-                    ? "Expand all input strips"
-                    : "Minimize all input strips"
-                }
-              >
+              <Tooltip title="Strips view — narrow vertical faders & meters (hides setup pickers)">
                 <ButtonBase
-                  data-testid="toggle-collapse-all-inputs"
-                  aria-pressed={allInputsCollapsed}
-                  aria-label={
-                    allInputsCollapsed
-                      ? "Expand all input strips"
-                      : "Minimize all input strips"
-                  }
-                  onClick={handleToggleAllInputsCollapsed}
-                  sx={getBayTogglePillSx(allInputsCollapsed)}
+                  data-testid="input-view-strips"
+                  aria-pressed={inputViewMode === "strips"}
+                  onClick={() => dispatch(setInputBayViewMode("strips"))}
+                  sx={getSegmentedOptionSx(inputViewMode === "strips")}
                 >
-                  {allInputsCollapsed ? (
-                    <UnfoldMoreRoundedIcon
-                      sx={{ fontSize: 12, transform: "rotate(90deg)" }}
-                    />
-                  ) : (
-                    <UnfoldLessRoundedIcon
-                      sx={{ fontSize: 12, transform: "rotate(90deg)" }}
-                    />
-                  )}
-                  Slim
+                  <ViewWeekRoundedIcon sx={{ fontSize: 12 }} />
+                  Strips
+                </ButtonBase>
+              </Tooltip>
+              <Tooltip title="Compact view — short cards with inline gain bar (hides tall faders)">
+                <ButtonBase
+                  data-testid="input-view-compact"
+                  aria-pressed={inputViewMode === "compact"}
+                  onClick={() => dispatch(setInputBayViewMode("compact"))}
+                  sx={getSegmentedOptionSx(inputViewMode === "compact")}
+                >
+                  <ViewAgendaRoundedIcon sx={{ fontSize: 12 }} />
+                  Compact
                 </ButtonBase>
               </Tooltip>
             </Box>
@@ -1486,7 +1530,8 @@ const Mixer = ({ onOpenSetupWizard }: MixerProps = {}) => {
               const selectedApp = mixer.runningApps.find(
                 (a) => a.pid === strip.appPid
               );
-              const isCollapsed = Boolean(collapsedStrips[strip.id]);
+              const isCollapsed =
+                showInputFaders && Boolean(collapsedStrips[strip.id]);
 
               if (isCollapsed) {
                 const sourceIcon =
@@ -1569,7 +1614,7 @@ const Mixer = ({ onOpenSetupWizard }: MixerProps = {}) => {
                           {strip.name}
                         </Typography>
                       </Tooltip>
-                      <Tooltip title="Expand strip controls">
+                      <Tooltip title="Expand to full strip">
                         <IconButton
                           size="small"
                           data-testid={`toggle-collapse-strip-${strip.id}`}
@@ -1800,143 +1845,73 @@ const Mixer = ({ onOpenSetupWizard }: MixerProps = {}) => {
                       })}
                     </Box>
 
-                    {/* Gain & Meter Module (Vertical Well or Compact Inline Bar) */}
-                    {showInputFaders ? (
-                      <Box
-                        sx={{
-                          bgcolor: "#0c1d38",
-                          borderRadius: "10px",
-                          border: "1px solid rgba(147, 197, 253, 0.12)",
-                          px: 0.5,
-                          py: 0.65,
-                          display: "flex",
-                          flexDirection: "column",
-                          alignItems: "center",
-                          gap: 0.65,
-                          flexGrow: 1,
-                          minWidth: 0,
-                        }}
-                      >
-                        <Tooltip title="Double-click to reset 0.0 dB" placement="top">
-                          <Box
-                            onDoubleClick={() =>
-                              handlePatchStrip(strip.id, { gainDb: 0 }, true)
-                            }
-                            sx={{
-                              width: "100%",
-                              py: 0.25,
-                              borderRadius: "5px",
-                              bgcolor: DECK_COLORS.oled,
-                              border: "1px solid rgba(147, 197, 253, 0.16)",
-                              textAlign: "center",
-                              cursor: "pointer",
-                              userSelect: "none",
-                            }}
-                          >
-                            <Typography
-                              className="font-mono"
-                              sx={{
-                                fontSize: "0.62rem",
-                                fontWeight: 700,
-                                color: strip.muted
-                                  ? DECK_COLORS.red
-                                  : DECK_COLORS.yellowLight,
-                                lineHeight: 1.25,
-                              }}
-                            >
-                              {formatGainDb(strip.gainDb)}
-                            </Typography>
-                          </Box>
-                        </Tooltip>
-
+                    {/* Vertical Fader & Meter Well */}
+                    <Box
+                      sx={{
+                        bgcolor: "#0c1d38",
+                        borderRadius: "10px",
+                        border: "1px solid rgba(147, 197, 253, 0.12)",
+                        px: 0.5,
+                        py: 0.65,
+                        display: "flex",
+                        flexDirection: "column",
+                        alignItems: "center",
+                        gap: 0.65,
+                        flexGrow: 1,
+                        minWidth: 0,
+                      }}
+                    >
+                      <Tooltip title="Double-click to reset 0.0 dB" placement="top">
                         <Box
+                          onDoubleClick={() =>
+                            handlePatchStrip(strip.id, { gainDb: 0 }, true)
+                          }
                           sx={{
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            gap: 0.5,
-                            flexGrow: 1,
                             width: "100%",
-                            py: 0.15,
+                            py: 0.25,
+                            borderRadius: "5px",
+                            bgcolor: DECK_COLORS.oled,
+                            border: "1px solid rgba(147, 197, 253, 0.16)",
+                            textAlign: "center",
+                            cursor: "pointer",
+                            userSelect: "none",
                           }}
                         >
-                          <MixerMeter
-                            leftDb={meter.peakLeftDb}
-                            rightDb={meter.peakRightDb}
-                            height={252}
-                          />
-                          <FaderScale height={252} compact />
-                          <Slider
-                            orientation="vertical"
-                            min={-60}
-                            max={12}
-                            step={0.5}
-                            value={strip.gainDb}
-                            aria-label={`${strip.name} Gain`}
-                            onDoubleClick={() =>
-                              handlePatchStrip(strip.id, { gainDb: 0 }, true)
-                            }
-                            onChange={(_e, val) => {
-                              const num = Array.isArray(val) ? val[0] : val;
-                              handlePatchStrip(strip.id, { gainDb: num }, false);
-                            }}
-                            onChangeCommitted={(_e, val) => {
-                              const num = Array.isArray(val) ? val[0] : val;
-                              handlePatchStrip(strip.id, { gainDb: num }, true);
-                            }}
-                            sx={getFaderSliderSx(
-                              strip.muted ? DECK_COLORS.red : DECK_COLORS.yellow,
-                              252
-                            )}
-                          />
-                        </Box>
-                      </Box>
-                    ) : (
-                      <Box
-                        sx={{
-                          bgcolor: "#0c1d38",
-                          borderRadius: "8px",
-                          border: "1px solid rgba(147, 197, 253, 0.12)",
-                          px: 0.65,
-                          py: 0.5,
-                          display: "flex",
-                          flexDirection: "column",
-                          gap: 0.35,
-                          minWidth: 0,
-                        }}
-                      >
-                        <Tooltip title="Double-click to reset 0.0 dB" placement="top">
-                          <Box
-                            onDoubleClick={() =>
-                              handlePatchStrip(strip.id, { gainDb: 0 }, true)
-                            }
+                          <Typography
+                            className="font-mono"
                             sx={{
-                              width: "100%",
-                              py: 0.2,
-                              borderRadius: "4px",
-                              bgcolor: DECK_COLORS.oled,
-                              border: "1px solid rgba(147, 197, 253, 0.16)",
-                              textAlign: "center",
-                              cursor: "pointer",
-                              userSelect: "none",
+                              fontSize: "0.62rem",
+                              fontWeight: 700,
+                              color: strip.muted
+                                ? DECK_COLORS.red
+                                : DECK_COLORS.yellowLight,
+                              lineHeight: 1.25,
                             }}
                           >
-                            <Typography
-                              className="font-mono"
-                              sx={{
-                                fontSize: "0.6rem",
-                                fontWeight: 700,
-                                color: strip.muted
-                                  ? DECK_COLORS.red
-                                  : DECK_COLORS.yellowLight,
-                                lineHeight: 1.2,
-                              }}
-                            >
-                              {formatGainDb(strip.gainDb)}
-                            </Typography>
-                          </Box>
-                        </Tooltip>
+                            {formatGainDb(strip.gainDb)}
+                          </Typography>
+                        </Box>
+                      </Tooltip>
+
+                      <Box
+                        sx={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          gap: 0.5,
+                          flexGrow: 1,
+                          width: "100%",
+                          py: 0.15,
+                        }}
+                      >
+                        <MixerMeter
+                          leftDb={meter.peakLeftDb}
+                          rightDb={meter.peakRightDb}
+                          height={252}
+                        />
+                        <FaderScale height={252} compact />
                         <Slider
+                          orientation="vertical"
                           min={-60}
                           max={12}
                           step={0.5}
@@ -1953,16 +1928,13 @@ const Mixer = ({ onOpenSetupWizard }: MixerProps = {}) => {
                             const num = Array.isArray(val) ? val[0] : val;
                             handlePatchStrip(strip.id, { gainDb: num }, true);
                           }}
-                          sx={getCompactHorizontalSliderSx(
-                            strip.muted ? DECK_COLORS.red : DECK_COLORS.yellow
+                          sx={getFaderSliderSx(
+                            strip.muted ? DECK_COLORS.red : DECK_COLORS.yellow,
+                            252
                           )}
                         />
-                        <MiniSignalBar
-                          leftDb={meter.peakLeftDb}
-                          rightDb={meter.peakRightDb}
-                        />
                       </Box>
-                    )}
+                    </Box>
 
                     {renderMidiControl(
                       { kind: "mixer.strip.gain", stripId: strip.id, label: strip.name },
@@ -2070,29 +2042,31 @@ const Mixer = ({ onOpenSetupWizard }: MixerProps = {}) => {
                         },
                       }}
                     />
-                    <Tooltip title="Minimize strip">
-                      <IconButton
-                        size="small"
-                        data-testid={`toggle-collapse-strip-${strip.id}`}
-                        aria-label={`Collapse ${strip.name}`}
-                        onClick={() => handleToggleStripCollapsed(strip.id)}
-                        sx={{
-                          color: "#94a3b8",
-                          opacity: 0.6,
-                          p: 0.25,
-                          flexShrink: 0,
-                          "&:hover": {
-                            opacity: 1,
-                            color: "#f8fafc",
-                            bgcolor: "rgba(96, 165, 250, 0.16)",
-                          },
-                        }}
-                      >
-                        <UnfoldLessRoundedIcon
-                          sx={{ fontSize: 15, transform: "rotate(90deg)" }}
-                        />
-                      </IconButton>
-                    </Tooltip>
+                    {showInputFaders && (
+                      <Tooltip title="Switch to narrow strip">
+                        <IconButton
+                          size="small"
+                          data-testid={`toggle-collapse-strip-${strip.id}`}
+                          aria-label={`Collapse ${strip.name}`}
+                          onClick={() => handleToggleStripCollapsed(strip.id)}
+                          sx={{
+                            color: "#94a3b8",
+                            opacity: 0.6,
+                            p: 0.25,
+                            flexShrink: 0,
+                            "&:hover": {
+                              opacity: 1,
+                              color: "#f8fafc",
+                              bgcolor: "rgba(96, 165, 250, 0.16)",
+                            },
+                          }}
+                        >
+                          <UnfoldLessRoundedIcon
+                            sx={{ fontSize: 15, transform: "rotate(90deg)" }}
+                          />
+                        </IconButton>
+                      </Tooltip>
+                    )}
                     {mixer.strips.length > 1 && (
                       <Tooltip title="Remove strip">
                         <IconButton
@@ -3144,52 +3118,42 @@ const Mixer = ({ onOpenSetupWizard }: MixerProps = {}) => {
                 </Tooltip>
               </Box>
             </Box>
-            <Box sx={{ display: "flex", alignItems: "center", gap: 0.65 }}>
-              <Tooltip
-                title={
-                  showOutputFaders
-                    ? "Hide output faders & meters"
-                    : "Show output faders & meters"
-                }
-              >
+            <Box
+              role="group"
+              aria-label="Master outputs view mode"
+              sx={SEGMENTED_GROUP_SX}
+            >
+              <Tooltip title="Full view — output device selectors, vertical faders & stereo meters">
                 <ButtonBase
-                  data-testid="toggle-output-faders"
-                  aria-pressed={showOutputFaders}
-                  onClick={() => dispatch(setShowOutputFaders(!showOutputFaders))}
-                  sx={getBayTogglePillSx(showOutputFaders)}
+                  data-testid="output-view-full"
+                  aria-pressed={outputViewMode === "full"}
+                  onClick={() => dispatch(setOutputBayViewMode("full"))}
+                  sx={getSegmentedOptionSx(outputViewMode === "full")}
                 >
-                  <EqualizerRoundedIcon sx={{ fontSize: 12 }} />
-                  Faders
+                  <ViewModuleRoundedIcon sx={{ fontSize: 12 }} />
+                  Full
                 </ButtonBase>
               </Tooltip>
-              <Tooltip
-                title={
-                  allBusesCollapsed
-                    ? "Expand all output buses"
-                    : "Minimize all output buses"
-                }
-              >
+              <Tooltip title="Strips view — narrow vertical faders & meters (hides device pickers)">
                 <ButtonBase
-                  data-testid="toggle-collapse-all-buses"
-                  aria-pressed={allBusesCollapsed}
-                  aria-label={
-                    allBusesCollapsed
-                      ? "Expand all output buses"
-                      : "Minimize all output buses"
-                  }
-                  onClick={handleToggleAllBusesCollapsed}
-                  sx={getBayTogglePillSx(allBusesCollapsed)}
+                  data-testid="output-view-strips"
+                  aria-pressed={outputViewMode === "strips"}
+                  onClick={() => dispatch(setOutputBayViewMode("strips"))}
+                  sx={getSegmentedOptionSx(outputViewMode === "strips")}
                 >
-                  {allBusesCollapsed ? (
-                    <UnfoldMoreRoundedIcon
-                      sx={{ fontSize: 12, transform: "rotate(90deg)" }}
-                    />
-                  ) : (
-                    <UnfoldLessRoundedIcon
-                      sx={{ fontSize: 12, transform: "rotate(90deg)" }}
-                    />
-                  )}
-                  Slim
+                  <ViewWeekRoundedIcon sx={{ fontSize: 12 }} />
+                  Strips
+                </ButtonBase>
+              </Tooltip>
+              <Tooltip title="Compact view — short cards with inline gain bar (hides tall faders)">
+                <ButtonBase
+                  data-testid="output-view-compact"
+                  aria-pressed={outputViewMode === "compact"}
+                  onClick={() => dispatch(setOutputBayViewMode("compact"))}
+                  sx={getSegmentedOptionSx(outputViewMode === "compact")}
+                >
+                  <ViewAgendaRoundedIcon sx={{ fontSize: 12 }} />
+                  Compact
                 </ButtonBase>
               </Tooltip>
             </Box>
@@ -3214,7 +3178,8 @@ const Mixer = ({ onOpenSetupWizard }: MixerProps = {}) => {
               };
               const isMonitor = bus.id.startsWith("A");
               const accent = isMonitor ? DECK_COLORS.yellow : DECK_COLORS.ledGreen;
-              const isCollapsed = Boolean(collapsedBuses[bus.id]);
+              const isCollapsed =
+                showOutputFaders && Boolean(collapsedBuses[bus.id]);
 
               if (isCollapsed) {
                 return (
@@ -3260,7 +3225,7 @@ const Mixer = ({ onOpenSetupWizard }: MixerProps = {}) => {
                           "& .MuiChip-label": { px: 0.55 },
                         }}
                       />
-                      <Tooltip title="Expand bus controls">
+                      <Tooltip title="Expand to full bus">
                         <IconButton
                           size="small"
                           data-testid={`toggle-collapse-bus-${bus.id}`}
@@ -3341,139 +3306,71 @@ const Mixer = ({ onOpenSetupWizard }: MixerProps = {}) => {
                       </Box>
                     </Tooltip>
 
-                    {/* Gain & Meter Module (Vertical Well or Compact Inline Bar) */}
-                    {showOutputFaders ? (
-                      <Box
-                        sx={{
-                          bgcolor: "#0a1932",
-                          borderRadius: "10px",
-                          border: "1px solid rgba(147, 197, 253, 0.12)",
-                          px: 0.5,
-                          py: 0.65,
-                          display: "flex",
-                          flexDirection: "column",
-                          alignItems: "center",
-                          gap: 0.65,
-                          flexGrow: 1,
-                          minWidth: 0,
-                        }}
-                      >
-                        <Tooltip title="Double-click to reset 0.0 dB" placement="top">
-                          <Box
-                            onDoubleClick={() =>
-                              handlePatchBus(bus.id, { gainDb: 0 }, true)
-                            }
-                            sx={{
-                              width: "100%",
-                              py: 0.25,
-                              borderRadius: "5px",
-                              bgcolor: DECK_COLORS.oled,
-                              border: "1px solid rgba(147, 197, 253, 0.16)",
-                              textAlign: "center",
-                              cursor: "pointer",
-                              userSelect: "none",
-                            }}
-                          >
-                            <Typography
-                              className="font-mono"
-                              sx={{
-                                fontSize: "0.62rem",
-                                fontWeight: 700,
-                                color: bus.muted ? DECK_COLORS.red : accent,
-                                lineHeight: 1.25,
-                              }}
-                            >
-                              {formatGainDb(bus.gainDb)}
-                            </Typography>
-                          </Box>
-                        </Tooltip>
-
+                    {/* Vertical Fader & Meter Well */}
+                    <Box
+                      sx={{
+                        bgcolor: "#0a1932",
+                        borderRadius: "10px",
+                        border: "1px solid rgba(147, 197, 253, 0.12)",
+                        px: 0.5,
+                        py: 0.65,
+                        display: "flex",
+                        flexDirection: "column",
+                        alignItems: "center",
+                        gap: 0.65,
+                        flexGrow: 1,
+                        minWidth: 0,
+                      }}
+                    >
+                      <Tooltip title="Double-click to reset 0.0 dB" placement="top">
                         <Box
+                          onDoubleClick={() =>
+                            handlePatchBus(bus.id, { gainDb: 0 }, true)
+                          }
                           sx={{
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            gap: 0.5,
-                            flexGrow: 1,
                             width: "100%",
-                            py: 0.15,
+                            py: 0.25,
+                            borderRadius: "5px",
+                            bgcolor: DECK_COLORS.oled,
+                            border: "1px solid rgba(147, 197, 253, 0.16)",
+                            textAlign: "center",
+                            cursor: "pointer",
+                            userSelect: "none",
                           }}
                         >
-                          <MixerMeter
-                            leftDb={meter.peakLeftDb}
-                            rightDb={meter.peakRightDb}
-                            height={286}
-                          />
-                          <FaderScale height={286} compact />
-                          <Slider
-                            orientation="vertical"
-                            min={-60}
-                            max={12}
-                            step={0.5}
-                            value={bus.gainDb}
-                            aria-label={`${bus.id} Gain`}
-                            onDoubleClick={() =>
-                              handlePatchBus(bus.id, { gainDb: 0 }, true)
-                            }
-                            onChange={(_e, val) => {
-                              const num = Array.isArray(val) ? val[0] : val;
-                              handlePatchBus(bus.id, { gainDb: num }, false);
-                            }}
-                            onChangeCommitted={(_e, val) => {
-                              const num = Array.isArray(val) ? val[0] : val;
-                              handlePatchBus(bus.id, { gainDb: num }, true);
-                            }}
-                            sx={getFaderSliderSx(
-                              bus.muted ? DECK_COLORS.red : accent,
-                              286
-                            )}
-                          />
-                        </Box>
-                      </Box>
-                    ) : (
-                      <Box
-                        sx={{
-                          bgcolor: "#0a1932",
-                          borderRadius: "8px",
-                          border: "1px solid rgba(147, 197, 253, 0.12)",
-                          px: 0.65,
-                          py: 0.5,
-                          display: "flex",
-                          flexDirection: "column",
-                          gap: 0.35,
-                          minWidth: 0,
-                        }}
-                      >
-                        <Tooltip title="Double-click to reset 0.0 dB" placement="top">
-                          <Box
-                            onDoubleClick={() =>
-                              handlePatchBus(bus.id, { gainDb: 0 }, true)
-                            }
+                          <Typography
+                            className="font-mono"
                             sx={{
-                              width: "100%",
-                              py: 0.2,
-                              borderRadius: "4px",
-                              bgcolor: DECK_COLORS.oled,
-                              border: "1px solid rgba(147, 197, 253, 0.16)",
-                              textAlign: "center",
-                              cursor: "pointer",
-                              userSelect: "none",
+                              fontSize: "0.62rem",
+                              fontWeight: 700,
+                              color: bus.muted ? DECK_COLORS.red : accent,
+                              lineHeight: 1.25,
                             }}
                           >
-                            <Typography
-                              className="font-mono"
-                              sx={{
-                                fontSize: "0.6rem",
-                                fontWeight: 700,
-                                color: bus.muted ? DECK_COLORS.red : accent,
-                                lineHeight: 1.2,
-                              }}
-                            >
-                              {formatGainDb(bus.gainDb)}
-                            </Typography>
-                          </Box>
-                        </Tooltip>
+                            {formatGainDb(bus.gainDb)}
+                          </Typography>
+                        </Box>
+                      </Tooltip>
+
+                      <Box
+                        sx={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          gap: 0.5,
+                          flexGrow: 1,
+                          width: "100%",
+                          py: 0.15,
+                        }}
+                      >
+                        <MixerMeter
+                          leftDb={meter.peakLeftDb}
+                          rightDb={meter.peakRightDb}
+                          height={286}
+                        />
+                        <FaderScale height={286} compact />
                         <Slider
+                          orientation="vertical"
                           min={-60}
                           max={12}
                           step={0.5}
@@ -3490,16 +3387,13 @@ const Mixer = ({ onOpenSetupWizard }: MixerProps = {}) => {
                             const num = Array.isArray(val) ? val[0] : val;
                             handlePatchBus(bus.id, { gainDb: num }, true);
                           }}
-                          sx={getCompactHorizontalSliderSx(
-                            bus.muted ? DECK_COLORS.red : accent
+                          sx={getFaderSliderSx(
+                            bus.muted ? DECK_COLORS.red : accent,
+                            286
                           )}
                         />
-                        <MiniSignalBar
-                          leftDb={meter.peakLeftDb}
-                          rightDb={meter.peakRightDb}
-                        />
                       </Box>
-                    )}
+                    </Box>
 
                     {renderMidiControl(
                       {
@@ -3558,8 +3452,9 @@ const Mixer = ({ onOpenSetupWizard }: MixerProps = {}) => {
                   elevation={0}
                   data-testid={`mixer-bus-${bus.id}`}
                   sx={{
-                    width: 138,
-                    flexShrink: 0,
+                    ...(isStackedLayout
+                      ? { minWidth: 138, flex: "1 0 138px", maxWidth: 240 }
+                      : { width: 138, flexShrink: 0 }),
                     px: 0.9,
                     py: 1.15,
                     borderRadius: "12px",
@@ -3606,32 +3501,34 @@ const Mixer = ({ onOpenSetupWizard }: MixerProps = {}) => {
                         >
                           {bus.name}
                         </Typography>
-                        <Tooltip title="Minimize bus">
-                          <IconButton
-                            size="small"
-                            data-testid={`toggle-collapse-bus-${bus.id}`}
-                            aria-label={`Collapse ${bus.name}`}
-                            onClick={() => handleToggleBusCollapsed(bus.id)}
-                            sx={{
-                              width: 16,
-                              height: 16,
-                              p: 0,
-                              flexShrink: 0,
-                              borderRadius: "4px",
-                              color: "#94a3b8",
-                              opacity: 0.6,
-                              "&:hover": {
-                                opacity: 1,
-                                color: "#f8fafc",
-                                bgcolor: "rgba(148, 163, 184, 0.16)",
-                              },
-                            }}
-                          >
-                            <UnfoldLessRoundedIcon
-                              sx={{ fontSize: 13, transform: "rotate(90deg)" }}
-                            />
-                          </IconButton>
-                        </Tooltip>
+                        {showOutputFaders && (
+                          <Tooltip title="Switch to narrow bus">
+                            <IconButton
+                              size="small"
+                              data-testid={`toggle-collapse-bus-${bus.id}`}
+                              aria-label={`Collapse ${bus.name}`}
+                              onClick={() => handleToggleBusCollapsed(bus.id)}
+                              sx={{
+                                width: 16,
+                                height: 16,
+                                p: 0,
+                                flexShrink: 0,
+                                borderRadius: "4px",
+                                color: "#94a3b8",
+                                opacity: 0.6,
+                                "&:hover": {
+                                  opacity: 1,
+                                  color: "#f8fafc",
+                                  bgcolor: "rgba(148, 163, 184, 0.16)",
+                                },
+                              }}
+                            >
+                              <UnfoldLessRoundedIcon
+                                sx={{ fontSize: 13, transform: "rotate(90deg)" }}
+                              />
+                            </IconButton>
+                          </Tooltip>
+                        )}
                       </Box>
                       <Typography
                         variant="caption"

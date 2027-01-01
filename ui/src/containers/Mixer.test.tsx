@@ -273,131 +273,146 @@ describe("Mixer container", () => {
     }
   });
 
-  it("collapses and expands individual strips, buses, and sections via per-section Slim toggles", () => {
+  it("switches input and output bays independently between Full, Strips, and Compact modes", () => {
     const { store } = renderMixer();
 
-    // Collapse single input strip -> hides pickers/MONO/SOLO, keeps route + mute
+    const inputFull = screen.getByTestId("input-view-full");
+    const inputStrips = screen.getByTestId("input-view-strips");
+    const inputCompact = screen.getByTestId("input-view-compact");
+    const outputFull = screen.getByTestId("output-view-full");
+    const outputStrips = screen.getByTestId("output-view-strips");
+    const outputCompact = screen.getByTestId("output-view-compact");
+
+    // Defaults to Full for both bays with all 8 stereo meters visible
+    expect(inputFull).toHaveAttribute("aria-pressed", "true");
+    expect(inputStrips).toHaveAttribute("aria-pressed", "false");
+    expect(inputCompact).toHaveAttribute("aria-pressed", "false");
+    expect(outputFull).toHaveAttribute("aria-pressed", "true");
+    expect(outputStrips).toHaveAttribute("aria-pressed", "false");
+    expect(outputCompact).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getAllByLabelText("Stereo level meter")).toHaveLength(8);
+
+    // Narrow a single input strip -> mixed state leaves all 3 input mode buttons unpressed
     expect(screen.getByTestId("strip-fx-select-strip-mic")).toBeInTheDocument();
     expect(screen.getByTestId("mono-strip-mic")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("toggle-collapse-strip-strip-mic"));
     expect(store.getState().mixer.collapsedStrips["strip-mic"]).toBe(true);
+    expect(inputFull).toHaveAttribute("aria-pressed", "false");
+    expect(inputStrips).toHaveAttribute("aria-pressed", "false");
+    expect(inputCompact).toHaveAttribute("aria-pressed", "false");
     expect(screen.queryByTestId("strip-fx-select-strip-mic")).not.toBeInTheDocument();
     expect(screen.queryByTestId("mono-strip-mic")).not.toBeInTheDocument();
 
-    // Mute and route toggle still work while collapsed
+    // Mute and route toggle still work while narrowed
     fireEvent.click(screen.getByTestId("route-strip-mic-A1"));
     expect(store.getState().mixer.strips[0].routes).not.toContain("A1");
     fireEvent.click(screen.getByTestId("mute-strip-mic"));
     expect(store.getState().mixer.strips[0].muted).toBe(true);
 
-    // Re-expand single strip -> pickers return
+    // Re-expand single strip -> Full becomes active again
     fireEvent.click(screen.getByTestId("toggle-collapse-strip-strip-mic"));
     expect(store.getState().mixer.collapsedStrips["strip-mic"]).toBe(false);
+    expect(inputFull).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByTestId("strip-fx-select-strip-mic")).toBeInTheDocument();
-    expect(screen.getByTestId("mono-strip-mic")).toBeInTheDocument();
 
-    // Collapse single output bus -> hides Output Device select, keeps bus mute
-    expect(screen.getByLabelText("A1 Output Device")).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId("toggle-collapse-bus-A1"));
-    expect(store.getState().mixer.collapsedBuses.A1).toBe(true);
-    expect(screen.queryByLabelText("A1 Output Device")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByTestId("bus-mute-A1"));
-    expect(store.getState().mixer.buses[0].muted).toBe(true);
-
-    // Re-expand single output bus
-    fireEvent.click(screen.getByTestId("toggle-collapse-bus-A1"));
-    expect(store.getState().mixer.collapsedBuses.A1).toBe(false);
-    expect(screen.getByLabelText("A1 Output Device")).toBeInTheDocument();
-
-    // Per-section Slim toggles act independently on Inputs vs Outputs
-    const slimInputs = screen.getByTestId("toggle-collapse-all-inputs");
-    const slimOutputs = screen.getByTestId("toggle-collapse-all-buses");
-    expect(slimInputs).toHaveAttribute("aria-pressed", "false");
-    expect(slimOutputs).toHaveAttribute("aria-pressed", "false");
-
-    fireEvent.click(slimInputs);
-    expect(slimInputs).toHaveAttribute("aria-pressed", "true");
-    expect(slimOutputs).toHaveAttribute("aria-pressed", "false");
+    // Switch Inputs to Strips mode independently of Outputs
+    fireEvent.click(inputStrips);
+    expect(inputStrips).toHaveAttribute("aria-pressed", "true");
+    expect(outputFull).toHaveAttribute("aria-pressed", "true");
     expect(screen.queryByTestId("strip-fx-select-strip-mic")).not.toBeInTheDocument();
     expect(screen.queryByTestId("strip-fx-select-strip-chat")).not.toBeInTheDocument();
     expect(screen.getByLabelText("A1 Output Device")).toBeInTheDocument();
-
-    fireEvent.click(slimOutputs);
-    expect(slimOutputs).toHaveAttribute("aria-pressed", "true");
-    expect(screen.queryByLabelText("A1 Output Device")).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("B2 Output Device")).not.toBeInTheDocument();
-
-    // Expanding both restores all controls
-    fireEvent.click(slimInputs);
-    fireEvent.click(slimOutputs);
-    expect(slimInputs).toHaveAttribute("aria-pressed", "false");
-    expect(slimOutputs).toHaveAttribute("aria-pressed", "false");
-    expect(screen.getByTestId("strip-fx-select-strip-mic")).toBeInTheDocument();
-    expect(screen.getByTestId("strip-fx-select-strip-chat")).toBeInTheDocument();
-    expect(screen.getByLabelText("A1 Output Device")).toBeInTheDocument();
-    expect(screen.getByLabelText("B2 Output Device")).toBeInTheDocument();
-  });
-
-  it("hides and shows input and output vertical faders independently", () => {
-    const { store } = renderMixer();
-
-    const toggleInputFaders = screen.getByTestId("toggle-input-faders");
-    const toggleOutputFaders = screen.getByTestId("toggle-output-faders");
-    expect(toggleInputFaders).toHaveAttribute("aria-pressed", "true");
-    expect(toggleOutputFaders).toHaveAttribute("aria-pressed", "true");
     expect(screen.getAllByLabelText("Stereo level meter")).toHaveLength(8);
 
-    // Hide only output faders -> 4 input meters remain
-    fireEvent.click(toggleOutputFaders);
+    // Switch Outputs to Compact -> hides output vertical meters, keeps device pickers, hides per-bus narrow buttons
+    fireEvent.click(outputCompact);
     expect(store.getState().mixer.showOutputFaders).toBe(false);
-    expect(store.getState().mixer.showInputFaders).toBe(true);
-    expect(toggleOutputFaders).toHaveAttribute("aria-pressed", "false");
-    expect(toggleInputFaders).toHaveAttribute("aria-pressed", "true");
+    expect(store.getState().mixer.collapsedBuses).toEqual({});
+    expect(outputCompact).toHaveAttribute("aria-pressed", "true");
+    expect(inputStrips).toHaveAttribute("aria-pressed", "true");
     expect(screen.getAllByLabelText("Stereo level meter")).toHaveLength(4);
+    expect(screen.getByLabelText("A1 Output Device")).toBeInTheDocument();
     expect(screen.getByLabelText("A1 Gain")).toBeInTheDocument();
+    expect(screen.queryByTestId("toggle-collapse-bus-A1")).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId("bus-mute-A1"));
     expect(store.getState().mixer.buses[0].muted).toBe(true);
 
-    // Hide input faders too -> 0 vertical stereo meters remain
-    fireEvent.click(toggleInputFaders);
-    expect(store.getState().mixer.showInputFaders).toBe(false);
-    expect(toggleInputFaders).toHaveAttribute("aria-pressed", "false");
-    expect(screen.queryAllByLabelText("Stereo level meter")).toHaveLength(0);
-    expect(screen.getByLabelText("Mic 1 Gain")).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId("route-strip-mic-B1"));
-    expect(store.getState().mixer.strips[0].routes).not.toContain("B1");
-    fireEvent.click(screen.getByTestId("mono-strip-mic"));
-    fireEvent.click(screen.getByTestId("solo-strip-mic"));
-    fireEvent.click(screen.getByTestId("mute-strip-mic"));
-    expect(store.getState().mixer.strips[0].mono).toBe(true);
-    expect(store.getState().mixer.strips[0].solo).toBe(true);
-    expect(store.getState().mixer.strips[0].muted).toBe(true);
-
-    // Re-enable output faders only -> 4 output meters return
-    fireEvent.click(toggleOutputFaders);
+    // Switch directly from Compact to Strips on Outputs -> vertical faders return and all buses narrow
+    fireEvent.click(outputStrips);
     expect(store.getState().mixer.showOutputFaders).toBe(true);
-    expect(toggleOutputFaders).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getAllByLabelText("Stereo level meter")).toHaveLength(4);
+    expect(store.getState().mixer.collapsedBuses.A1).toBe(true);
+    expect(store.getState().mixer.collapsedBuses.B2).toBe(true);
+    expect(outputStrips).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByLabelText("A1 Output Device")).not.toBeInTheDocument();
+    expect(screen.getAllByLabelText("Stereo level meter")).toHaveLength(8);
 
-    // Re-enable input faders -> all 8 meters return
-    fireEvent.click(toggleInputFaders);
-    expect(store.getState().mixer.showInputFaders).toBe(true);
-    expect(toggleInputFaders).toHaveAttribute("aria-pressed", "true");
+    // Switch Inputs to Compact -> clears collapsedStrips, hides input narrow buttons, keeps route/mono/solo/mute
+    fireEvent.click(inputCompact);
+    expect(store.getState().mixer.showInputFaders).toBe(false);
+    expect(store.getState().mixer.collapsedStrips).toEqual({});
+    expect(inputCompact).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByTestId("toggle-collapse-strip-strip-mic")).not.toBeInTheDocument();
+    expect(screen.getAllByLabelText("Stereo level meter")).toHaveLength(4);
+    expect(screen.getByLabelText("Mic 1 Gain")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("mono-strip-mic"));
+    expect(store.getState().mixer.strips[0].mono).toBe(true);
+
+    // Switching both back to Full restores all controls and 8 stereo meters
+    fireEvent.click(inputFull);
+    fireEvent.click(outputFull);
+    expect(inputFull).toHaveAttribute("aria-pressed", "true");
+    expect(outputFull).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("strip-fx-select-strip-mic")).toBeInTheDocument();
+    expect(screen.getByLabelText("A1 Output Device")).toBeInTheDocument();
+    expect(screen.getByTestId("toggle-collapse-strip-strip-mic")).toBeInTheDocument();
+    expect(screen.getByTestId("toggle-collapse-bus-A1")).toBeInTheDocument();
     expect(screen.getAllByLabelText("Stereo level meter")).toHaveLength(8);
   });
 
-  it("persists slim and fader visibility states in Redux across remounts and handles legacy state", () => {
+  it("toggles between side-by-side and stacked mixer layouts and persists across remounts", () => {
     const { store, unmount } = renderMixer();
 
-    fireEvent.click(screen.getByTestId("toggle-collapse-strip-strip-mic"));
-    fireEvent.click(screen.getByTestId("toggle-collapse-bus-A2"));
-    fireEvent.click(screen.getByTestId("toggle-input-faders"));
-    fireEvent.click(screen.getByTestId("toggle-output-faders"));
+    const splitBtn = screen.getByTestId("mixer-layout-side-by-side");
+    const stackedBtn = screen.getByTestId("mixer-layout-stacked");
+    const grid = screen.getByTestId("mixer-console-grid");
 
-    expect(store.getState().mixer.collapsedStrips["strip-mic"]).toBe(true);
-    expect(store.getState().mixer.collapsedBuses.A2).toBe(true);
+    expect(store.getState().mixer.layoutMode).toBe("side-by-side");
+    expect(splitBtn).toHaveAttribute("aria-pressed", "true");
+    expect(stackedBtn).toHaveAttribute("aria-pressed", "false");
+    expect(grid).toHaveAttribute("data-layout", "side-by-side");
+
+    fireEvent.click(stackedBtn);
+    expect(store.getState().mixer.layoutMode).toBe("stacked");
+    expect(splitBtn).toHaveAttribute("aria-pressed", "false");
+    expect(stackedBtn).toHaveAttribute("aria-pressed", "true");
+    expect(grid).toHaveAttribute("data-layout", "stacked");
+
+    unmount();
+
+    const remounted = render(
+      <Provider store={store}>
+        <MemoryRouter>
+          <ThemeProvider theme={configureTheme()}>
+            <Mixer />
+          </ThemeProvider>
+        </MemoryRouter>
+      </Provider>
+    );
+    expect(screen.getByTestId("mixer-layout-stacked")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("mixer-console-grid")).toHaveAttribute("data-layout", "stacked");
+    remounted.unmount();
+  });
+
+  it("persists bay view modes across remounts and safely normalizes legacy state", () => {
+    const { store, unmount } = renderMixer();
+
+    fireEvent.click(screen.getByTestId("input-view-compact"));
+    fireEvent.click(screen.getByTestId("output-view-strips"));
+
     expect(store.getState().mixer.showInputFaders).toBe(false);
-    expect(store.getState().mixer.showOutputFaders).toBe(false);
+    expect(store.getState().mixer.collapsedStrips).toEqual({});
+    expect(store.getState().mixer.showOutputFaders).toBe(true);
+    expect(store.getState().mixer.collapsedBuses.A1).toBe(true);
 
     unmount();
 
@@ -412,15 +427,15 @@ describe("Mixer container", () => {
       </Provider>
     );
 
-    expect(screen.queryByTestId("strip-fx-select-strip-mic")).not.toBeInTheDocument();
+    expect(screen.getByTestId("input-view-compact")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("output-view-strips")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByTestId("toggle-collapse-strip-strip-mic")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("A2 Output Device")).not.toBeInTheDocument();
-    expect(screen.getByTestId("toggle-input-faders")).toHaveAttribute("aria-pressed", "false");
-    expect(screen.getByTestId("toggle-output-faders")).toHaveAttribute("aria-pressed", "false");
-    expect(screen.queryAllByLabelText("Stereo level meter")).toHaveLength(0);
+    expect(screen.getAllByLabelText("Stereo level meter")).toHaveLength(4);
 
     remounted.unmount();
 
-    // Legacy persisted mixer state missing the 4 new UI layout fields
+    // Legacy persisted mixer state missing layoutMode and UI view fields defaults to Full + side-by-side
     const legacyState = {
       mixer: {
         enabled: false,
@@ -430,12 +445,29 @@ describe("Mixer container", () => {
       },
     } as never;
     const legacy = renderMixer(legacyState);
-    expect(legacy.getByTestId("toggle-input-faders")).toHaveAttribute("aria-pressed", "true");
-    expect(legacy.getByTestId("toggle-output-faders")).toHaveAttribute("aria-pressed", "true");
-    fireEvent.click(legacy.getByTestId("toggle-collapse-strip-strip-mic"));
-    fireEvent.click(legacy.getByTestId("toggle-collapse-bus-A1"));
-    expect(legacy.store.getState().mixer.collapsedStrips["strip-mic"]).toBe(true);
-    expect(legacy.store.getState().mixer.collapsedBuses.A1).toBe(true);
+    expect(legacy.getByTestId("mixer-console-grid")).toHaveAttribute("data-layout", "side-by-side");
+    expect(legacy.getByTestId("input-view-full")).toHaveAttribute("aria-pressed", "true");
+    expect(legacy.getByTestId("output-view-full")).toHaveAttribute("aria-pressed", "true");
+    legacy.unmount();
+
+    // Legacy state that had BOTH showInputFaders: false AND collapsedStrips["strip-mic"]: true renders safely in Compact mode
+    const conflictingLegacyState = {
+      mixer: {
+        enabled: false,
+        strips: store.getState().mixer.strips,
+        buses: store.getState().mixer.buses,
+        runningApps: [],
+        showInputFaders: false,
+        collapsedStrips: { "strip-mic": true },
+        showOutputFaders: true,
+        collapsedBuses: {},
+      },
+    } as never;
+    const conflicting = renderMixer(conflictingLegacyState);
+    expect(conflicting.getByTestId("input-view-compact")).toHaveAttribute("aria-pressed", "true");
+    expect(conflicting.getByTestId("strip-fx-select-strip-mic")).toBeInTheDocument();
+    expect(conflicting.queryByTestId("toggle-collapse-strip-strip-mic")).not.toBeInTheDocument();
+    conflicting.unmount();
   });
 
   it("supports unified Simple/Advanced MIDI Learn for faders and trigger pads (Toggle & Hold)", async () => {

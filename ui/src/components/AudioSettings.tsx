@@ -214,6 +214,7 @@ const AudioSettings = ({
         gap: 2.25,
         height: "100%",
         overflowY: "auto",
+        scrollbarGutter: "stable",
         pr: 0.5,
         pb: 4,
       }}
