@@ -25,8 +25,14 @@ type Config struct {
 	GRPC     grpcConfig     `toml:"grpc"`
 	JWT      jwtConfig      `toml:"jwt"`
 	Auth     authConfig     `toml:"auth"`
+	Email    emailConfig    `toml:"email"`
 	Log      logConfig      `toml:"log"`
 	Database DatabaseConfig `toml:"database"`
+}
+
+type emailConfig struct {
+	ResendAPIKey string `toml:"resend_api_key"`
+	From         string `toml:"from"`
 }
 
 type authConfig struct {
@@ -197,6 +203,15 @@ func (c *Config) ApplyEnvOverrides() error {
 			}
 		}
 		c.Gateway.AllowedOrigins = origins
+	}
+	if v := strings.TrimSpace(os.Getenv("DUCKS_RESEND_API_KEY")); v != "" {
+		c.Email.ResendAPIKey = v
+	}
+	if v := strings.TrimSpace(os.Getenv("DUCKS_EMAIL_FROM")); v != "" {
+		c.Email.From = v
+	}
+	if c.Email.ResendAPIKey != "" && c.Email.From == "" {
+		c.Email.From = "Ducks <noreply@mail.ducks.duhruh.dev>"
 	}
 	return nil
 }

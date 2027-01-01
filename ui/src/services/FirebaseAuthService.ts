@@ -17,6 +17,17 @@ import {
   type User,
 } from "firebase/auth";
 import { getFirebaseAuth } from "../config/firebase";
+import { AuthApiError } from "./AuthService";
+
+function isBackendEmailUnavailable(err: unknown): boolean {
+  if (err instanceof AuthApiError) {
+    return err.status === 404 || err.status === 503;
+  }
+  return (
+    err instanceof Error &&
+    err.message === "Auth service endpoint is not configured"
+  );
+}
 
 export interface FirebaseSessionResult {
   token: string;
@@ -107,19 +118,32 @@ class FirebaseAuthService {
   signUp = async (
     email: string,
     username: string,
-    rawPassword: string
+    rawPassword: string,
+    sendVerificationViaBackend?: (idToken: string) => Promise<void>
   ): Promise<FirebaseSessionResult> => {
     const auth = this.getAuth();
     const cred = await createUserWithEmailAndPassword(auth, email, rawPassword);
     if (username.trim()) {
       await updateProfile(cred.user, { displayName: username.trim() });
     }
+    const token = await cred.user.getIdToken(true);
     try {
-      await sendEmailVerification(cred.user);
+      if (sendVerificationViaBackend) {
+        try {
+          await sendVerificationViaBackend(token);
+        } catch (err) {
+          if (isBackendEmailUnavailable(err)) {
+            await sendEmailVerification(cred.user);
+          } else {
+            throw err;
+          }
+        }
+      } else {
+        await sendEmailVerification(cred.user);
+      }
     } catch {
       // Verification email failures should not block account creation.
     }
-    const token = await cred.user.getIdToken();
     return toSessionResult(cred.user, token);
   };
 
@@ -171,15 +195,42 @@ class FirebaseAuthService {
     return toSessionResult(cred.user, token);
   };
 
-  sendPasswordReset = async (email: string): Promise<void> => {
+  sendPasswordReset = async (
+    email: string,
+    sendResetViaBackend?: (email: string) => Promise<void>
+  ): Promise<void> => {
     const auth = this.getAuth();
-    await sendPasswordResetEmail(auth, email.trim());
+    const target = email.trim();
+    if (sendResetViaBackend) {
+      try {
+        await sendResetViaBackend(target);
+        return;
+      } catch (err) {
+        if (!isBackendEmailUnavailable(err)) {
+          throw err;
+        }
+      }
+    }
+    await sendPasswordResetEmail(auth, target);
   };
 
-  resendVerificationEmail = async (): Promise<void> => {
+  resendVerificationEmail = async (
+    sendVerificationViaBackend?: (idToken: string) => Promise<void>
+  ): Promise<void> => {
     const auth = this.getAuth();
     if (!auth.currentUser) {
       throw new Error("No signed-in user");
+    }
+    if (sendVerificationViaBackend) {
+      const token = await auth.currentUser.getIdToken();
+      try {
+        await sendVerificationViaBackend(token);
+        return;
+      } catch (err) {
+        if (!isBackendEmailUnavailable(err)) {
+          throw err;
+        }
+      }
     }
     await sendEmailVerification(auth.currentUser);
   };

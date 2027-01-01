@@ -8,6 +8,7 @@ locals {
     "iamcredentials.googleapis.com",
     "identitytoolkit.googleapis.com",
     "run.googleapis.com",
+    "secretmanager.googleapis.com",
     "sts.googleapis.com",
   ])
 }

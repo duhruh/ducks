@@ -34,6 +34,7 @@ vi.mock("firebase/auth", () => ({
   updateProfile: firebaseAuthMocks.updateProfile,
 }));
 
+import { AuthApiError } from "./AuthService";
 import FirebaseAuthService, {
   MfaRequiredError,
   clearPendingMfaResolver,
@@ -125,6 +126,70 @@ describe("FirebaseAuthService", () => {
     firebaseAuthMocks.sendPasswordResetEmail.mockResolvedValue(undefined);
     const svc = new FirebaseAuthService(fakeAuth);
     await svc.sendPasswordReset("  reset@ducks.audio ");
+    expect(firebaseAuthMocks.sendPasswordResetEmail).toHaveBeenCalledWith(
+      fakeAuth,
+      "reset@ducks.audio"
+    );
+  });
+
+  it("prefers backend verification sender with refreshed token and falls back on 503/404", async () => {
+    const fakeUser = {
+      uid: "fb-2",
+      email: "quack2@ducks.audio",
+      displayName: "DJ Quack",
+      emailVerified: false,
+      getIdToken: vi.fn().mockResolvedValue("fresh-id-tok"),
+    };
+    firebaseAuthMocks.createUserWithEmailAndPassword.mockResolvedValue({
+      user: fakeUser,
+    });
+    firebaseAuthMocks.updateProfile.mockResolvedValue(undefined);
+    firebaseAuthMocks.sendEmailVerification.mockResolvedValue(undefined);
+
+    const svc = new FirebaseAuthService(fakeAuth);
+    const backendSender = vi.fn().mockResolvedValue(undefined);
+    await svc.signUp("quack2@ducks.audio", "DJ Quack", "StrongPass!", backendSender);
+
+    expect(fakeUser.getIdToken).toHaveBeenCalledWith(true);
+    expect(backendSender).toHaveBeenCalledWith("fresh-id-tok");
+    expect(firebaseAuthMocks.sendEmailVerification).not.toHaveBeenCalled();
+
+    const unavailableSender = vi
+      .fn()
+      .mockRejectedValue(new AuthApiError(503, "email service not configured"));
+    await svc.signUp(
+      "quack2@ducks.audio",
+      "DJ Quack",
+      "StrongPass!",
+      unavailableSender
+    );
+    expect(firebaseAuthMocks.sendEmailVerification).toHaveBeenCalledWith(fakeUser);
+
+    const notFoundSender = vi
+      .fn()
+      .mockRejectedValue(new AuthApiError(404, "not found"));
+    await svc.signUp(
+      "quack2@ducks.audio",
+      "DJ Quack",
+      "StrongPass!",
+      notFoundSender
+    );
+    expect(firebaseAuthMocks.sendEmailVerification).toHaveBeenCalledTimes(2);
+  });
+
+  it("prefers backend password reset sender and falls back on 503", async () => {
+    firebaseAuthMocks.sendPasswordResetEmail.mockResolvedValue(undefined);
+    const svc = new FirebaseAuthService(fakeAuth);
+
+    const okSender = vi.fn().mockResolvedValue(undefined);
+    await svc.sendPasswordReset("  reset@ducks.audio ", okSender);
+    expect(okSender).toHaveBeenCalledWith("reset@ducks.audio");
+    expect(firebaseAuthMocks.sendPasswordResetEmail).not.toHaveBeenCalled();
+
+    const unavailableSender = vi
+      .fn()
+      .mockRejectedValue(new AuthApiError(503, "email service not configured"));
+    await svc.sendPasswordReset("  reset@ducks.audio ", unavailableSender);
     expect(firebaseAuthMocks.sendPasswordResetEmail).toHaveBeenCalledWith(
       fakeAuth,
       "reset@ducks.audio"

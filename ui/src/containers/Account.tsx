@@ -1,4 +1,3 @@
-import AutoAwesomeRoundedIcon from "@mui/icons-material/AutoAwesomeRounded";
 import ExtensionRoundedIcon from "@mui/icons-material/ExtensionRounded";
 import LogoutRoundedIcon from "@mui/icons-material/LogoutRounded";
 import PlaylistPlayRoundedIcon from "@mui/icons-material/PlaylistPlayRounded";
@@ -22,11 +21,12 @@ import QRCode from "qrcode";
 import { useEffect, useMemo, useState } from "react";
 import { shallowEqual, useSelector } from "react-redux";
 import { isFirebaseAuthEnabled } from "../config/firebase";
-import { enterDemoMode, signOutUser } from "../reducers/auth";
+import { signOutUser } from "../reducers/auth";
 import FirebaseAuthService, {
   type MfaHintSummary,
   type TotpEnrollmentStart,
 } from "../services/FirebaseAuthService";
+import { services } from "../store";
 import {
   selectAuth,
   selectDashboard,
@@ -149,7 +149,10 @@ const Account = () => {
     setSecurityBusy(true);
     setSecurityMessage(null);
     try {
-      await firebaseAuthService.resendVerificationEmail();
+      await firebaseAuthService.resendVerificationEmail((idToken) => {
+        services.auth.setAccessToken(idToken);
+        return services.auth.sendVerificationEmail();
+      });
       setSecurityMessage({
         severity: "success",
         text: "Verification email sent. Check your inbox.",
@@ -172,7 +175,9 @@ const Account = () => {
     setSecurityBusy(true);
     setSecurityMessage(null);
     try {
-      await firebaseAuthService.sendPasswordReset(email);
+      await firebaseAuthService.sendPasswordReset(email, (targetEmail) =>
+        services.auth.sendPasswordResetEmail(targetEmail)
+      );
       setSecurityMessage({
         severity: "success",
         text: `Password reset email sent to ${email}.`,
@@ -522,20 +527,11 @@ const Account = () => {
                   Local / Offline Mode
                 </Typography>
                 <Typography variant="body2" color="text.secondary">
-                  You are using Ducks without a cloud account. Switch to Demo
-                  Mode to preview sample chains or sign in anytime.
+                  You are using Ducks without a cloud account. Sign in anytime
+                  to sync and share audio chains.
                 </Typography>
               </Box>
               <Box sx={{ display: "flex", gap: 1 }}>
-                <Button
-                  variant="contained"
-                  color="secondary"
-                  startIcon={<AutoAwesomeRoundedIcon />}
-                  onClick={() => dispatch(enterDemoMode())}
-                  sx={{ color: DECK_COLORS.shell, fontWeight: 700 }}
-                >
-                  Explore Demo
-                </Button>
                 <Button variant="outlined" onClick={() => void dispatch(signOutUser())}>
                   Sign In
                 </Button>

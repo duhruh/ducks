@@ -143,7 +143,11 @@ export const registerUser = createAsyncThunk<
     const session = await firebaseAuthService.signUp(
       credentials.email,
       credentials.username,
-      credentials.password
+      credentials.password,
+      (idToken) => {
+        thunkAPI.extra.services.auth.setAccessToken(idToken);
+        return thunkAPI.extra.services.auth.sendVerificationEmail();
+      }
     );
     thunkAPI.extra.services.auth.setAccessToken(session.token);
     thunkAPI.extra.services.graph.setAccessToken(session.token);
@@ -198,12 +202,15 @@ export const registerUser = createAsyncThunk<
   };
 });
 
-export const sendPasswordReset = createAsyncThunk<void, string>(
-  "auth/sendPasswordReset",
-  async (email) => {
-    await firebaseAuthService.sendPasswordReset(email);
-  }
-);
+export const sendPasswordReset = createAsyncThunk<
+  void,
+  string,
+  { extra: ThunkExtra }
+>("auth/sendPasswordReset", async (email, thunkAPI) => {
+  await firebaseAuthService.sendPasswordReset(email, (targetEmail) =>
+    thunkAPI.extra.services.auth.sendPasswordResetEmail(targetEmail)
+  );
+});
 
 export const signOutUser = createAsyncThunk<void, void, { extra: ThunkExtra }>(
   "auth/signOutUser",

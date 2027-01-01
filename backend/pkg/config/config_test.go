@@ -275,4 +275,26 @@ func TestConfig_ApplyEnvOverrides(t *testing.T) {
 			t.Errorf("Gateway.Address = %q, want 127.0.0.1:8888", cfg.Gateway.Address)
 		}
 	})
+
+	t.Run("loads email env overrides and default From address", func(t *testing.T) {
+		t.Setenv("DUCKS_RESEND_API_KEY", "re_test_key")
+		cfg := &Config{}
+		if err := cfg.ApplyEnvOverrides(); err != nil {
+			t.Fatalf("ApplyEnvOverrides() error = %v", err)
+		}
+		if cfg.Email.ResendAPIKey != "re_test_key" {
+			t.Errorf("Email.ResendAPIKey = %q, want re_test_key", cfg.Email.ResendAPIKey)
+		}
+		if cfg.Email.From != "Ducks <noreply@mail.ducks.duhruh.dev>" {
+			t.Errorf("Email.From = %q, want default Ducks sender", cfg.Email.From)
+		}
+
+		t.Setenv("DUCKS_EMAIL_FROM", "Custom Ducks <auth@example.com>")
+		if err := cfg.ApplyEnvOverrides(); err != nil {
+			t.Fatalf("ApplyEnvOverrides() error = %v", err)
+		}
+		if cfg.Email.From != "Custom Ducks <auth@example.com>" {
+			t.Errorf("Email.From = %q, want Custom Ducks <auth@example.com>", cfg.Email.From)
+		}
+	})
 }
