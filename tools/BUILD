@@ -33,7 +33,7 @@ js_test(
         "//:docs/docs.html",
         "//:docs/index.html",
         "//:docs/version.js",
-        "//audio/ducks:duck_juce.cc",
+        "//audio/native:main.cc",
         "//ui:package_json",
     ],
     entry_point = "bump-version.mjs",
@@ -42,7 +42,7 @@ js_test(
         "//:docs/docs.html",
         "//:docs/index.html",
         "//:docs/version.js",
-        "//audio/ducks:duck_juce.cc",
+        "//audio/native:main.cc",
         "//ui:package_json",
     ],
 )

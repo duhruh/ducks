@@ -29,13 +29,13 @@ flowchart LR
     subgraph Desktop["Desktop Client (ui/)"]
         React["React 18 + TypeScript + Vite 6\nMUI 6 + RTK 2 + @xyflow/react 12"]
         Electron["Electron 35 Main Process\ncontextIsolation + preload.js"]
-        Uiohook["N-API uiohook.node\n(libuiohook 1.2.2)"]
+        Hotkeys["N-API hotkeys.node\n(Win32 WH_KEYBOARD_LL)"]
         React <-->|"window.ducksApi (IPC)"| Electron
-        Electron <--> Uiohook
+        Electron <--> Hotkeys
     end
 
     subgraph Audio["Audio Engine (audio/)"]
-        CppEngine["C++20 / JUCE 8.0.18-security\nVST3 + ASIO"]
+        CppEngine["C++20 Native Ducks Engine\nPortAudio + VST3 + ASIO"]
         Plugins["Local Audio Plugins\n(.vst3)"]
         CppEngine --> Plugins
     end
@@ -56,10 +56,10 @@ flowchart LR
 
 | Path | Description |
 | --- | --- |
-| `audio/` | C++ JUCE 8 audio engine, gRPC server (`audio.proto`), plugin host, FFT spectrum analyser, and GoogleTest unit tests |
+| `audio/` | C++20 Native Ducks Engine (`audio/native/`), gRPC server (`audio.proto`), VST3 plugin host, Studio Mixer, FFT spectrum analyser, and GoogleTest unit tests |
 | `backend/` | Go 1.26 sharing and auth backend (gRPC + grpc-gateway REST + PostgreSQL) and unit tests |
 | `ui/` | Electron 35 + Vite 6 + React 18 + TypeScript 5 desktop app, Redux Toolkit 2 store, and Vitest test suite |
-| `third_party/javascript/uiohook/` | Bazel-compiled ABI-stable N-API addon wrapping `libuiohook` 1.2.2 for global hotkeys |
+| `ui/native/hotkeys/` | First-party Bazel-compiled ABI-stable Win32 N-API addon for global hotkeys |
 | `bazel/` | Bzlmod module extensions (`extensions.bzl`) and custom native addon rules (`rules.bzl`) |
 | `.github/workflows/release.yml` | Release CI workflow (builds and tests all 3 subsystems on Windows) |
 
@@ -93,13 +93,13 @@ $env:BAZEL_VC = "C:\Program Files\Microsoft Visual Studio\18\Community\VC"
 ### Build Everything
 
 ```powershell
-bazel build //backend/cmd:main //audio/ducks:main //third_party/javascript/uiohook:uiohook_js //ui:build //ui:package
+bazel build //backend/cmd:main //audio/native:main //ui/native/hotkeys:hotkeys_js //ui:build //ui:package
 ```
 
 Outputs:
 - Backend binary: `bazel-bin/backend/cmd/main_/main.exe`
-- Audio engine binary: `bazel-bin/audio/ducks/main.exe`
-- Native hotkey addon: `bazel-bin/third_party/javascript/uiohook/uiohook.node`
+- Audio engine binary: `bazel-bin/audio/native/main.exe`
+- Native hotkey addon: `bazel-bin/ui/native/hotkeys/hotkeys.node`
 - Web bundle: `bazel-bin/ui/build/`
 - Packaged Windows installer: `bazel-bin/ui/dist/Ducks Setup 0.1.0.exe`
 
@@ -111,19 +111,19 @@ bazel test --test_output=errors //backend/... //audio/... //ui/...
 
 This runs:
 - Go backend tests (`//backend/pkg/...`: 8 test suites)
-- C++ audio engine GoogleTests (`//audio/ducks:...`: 4 test suites)
+- C++ audio engine GoogleTests (`//audio/native/...`)
 - UI checks (`//ui:lint`, `//ui:typecheck`, `//ui:test`)
 
 ### Local Development
 
-- **Full stack (recommended)**: builds the C++ JUCE audio engine and launches the Go backend with persistent local SQLite (`.ducks-dev.db`, seeded with `dev@ducks.audio` / `ducks123` and 3 starter chains), Vite HMR, and Electron in one supervised command with clean Ctrl-C shutdown. The built audio engine binary and config paths are pre-filled in **Settings -> Engine & Logs** so you can Start, Stop, Restart, and view live engine logs inside the app:
+- **Full stack (recommended)**: builds the C++20 Native Ducks Engine and launches the Go backend with persistent local SQLite (`.ducks-dev.db`, seeded with `dev@ducks.audio` / `ducks123` and 3 starter chains), Vite HMR, and Electron in one supervised command with clean Ctrl-C shutdown. The built audio engine binary and config paths are pre-filled in **Settings -> Developer** so you can override paths or inspect logs inside the app:
   ```powershell
   bazel run //:dev
   ```
   If `audio/ducks.toml` exists in the workspace, `//:dev` uses it automatically; otherwise it falls back to `audio/ducks.example.toml`.
 - **Audio engine only**: copy `audio/ducks.example.toml` to `audio/ducks.toml`, edit plugin paths, and run:
   ```powershell
-  .\bazel-bin\audio\ducks\main.exe --config audio\ducks.toml
+  .\bazel-bin\audio\native\main.exe --config audio\ducks.toml
   ```
 - **Backend only**: use `backend/ducks.dev.toml` for local SQLite (`-seed` creates the dev account and starter chains) or start PostgreSQL (see [backend/README.md](backend/README.md)):
   ```powershell
@@ -137,12 +137,12 @@ This runs:
 
 ## Audio Plugin Formats & ASIO
 
-- **VST3 (`.vst3`)**: Enabled natively via JUCE 8 (`JUCE_PLUGINHOST_VST3=1`) using the MIT-licensed VST3 SDK bundled in JUCE 8, with no external SDK required.
-- **ASIO**: Enabled on Windows via `JUCE_ASIO=1` using the GPLv3-dual-licensed Steinberg ASIO headers bundled in JUCE 8, with no external SDK download required.
+- **VST3 (`.vst3`)**: Enabled natively using the MIT-licensed Steinberg VST3 SDK (`@vst3_public_sdk`, `@vst3_pluginterfaces`, `@vst3_base`).
+- **ASIO**: Enabled on Windows via PortAudio using the Steinberg ASIO SDK (`--//audio:enable_asio=true` by default; pass `--//audio:enable_asio=false` to build with WASAPI/DirectSound/MME only).
 
 ## Native Global Keybindings (N-API)
 
-Instead of relying on abandoned `node-gyp` or NAN builds tied to a single Electron V8 ABI, Ducks compiles `libuiohook` 1.2.2 and a small `node-addon-api` wrapper directly in Bazel (`//third_party/javascript/uiohook:uiohook_js`). The resulting `uiohook.node` addon uses ABI-stable Node-API (N-API) with a custom Windows delay-load hook that works inside both `node.exe` and `electron.exe`.
+Ducks compiles a lightweight first-party Win32 (`WH_KEYBOARD_LL`) and `node-addon-api` wrapper directly in Bazel (`//ui/native/hotkeys:hotkeys_js`). The resulting `hotkeys.node` addon uses ABI-stable Node-API (N-API) with a custom Windows delay-load hook that works inside both `node.exe` and `electron.exe`.
 
 ## Releases & CI
 
@@ -154,10 +154,10 @@ Each job runs tests, builds artifacts on `windows-latest`, and uploads the `back
 
 ## Subsystem Documentation
 
-- [audio/README.md](audio/README.md) - C++ JUCE 8 audio engine, plugin scanning, gRPC API, and config reference
+- [audio/README.md](audio/README.md) - C++20 Native Ducks Engine, plugin scanning, gRPC API, and config reference
 - [backend/README.md](backend/README.md) - Go sharing backend, REST/gRPC API, JWT/RBAC auth, and Docker setup
 - [ui/README.md](ui/README.md) - Electron desktop app, Vite/React/RTK architecture, soundboard, and keybindings
 
 ## License
 
-Ducks is licensed under the GNU Affero General Public License v3.0 (AGPLv3). See [LICENSE](LICENSE) for details.
+See [LICENSE](LICENSE) for details.

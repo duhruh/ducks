@@ -14,13 +14,6 @@ on:
       - main
   workflow_dispatch:
     inputs:
-      audio_engine:
-        description: "Audio engine bundled into the Windows desktop package"
-        type: choice
-        default: native
-        options:
-          - native
-          - juce
       deploy_backend:
         description: "Push OCI image and deploy backend to Cloud Run"
         type: boolean
@@ -345,23 +338,6 @@ jobs:
           dotnet tool install -g vpk
           echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
 
-      - name: Resolve production audio engine
-        shell: bash
-        env:
-          INPUT_ENGINE: ${{ inputs.audio_engine }}
-          VAR_ENGINE: ${{ vars.DUCKS_AUDIO_ENGINE }}
-        run: |
-          ENGINE="${INPUT_ENGINE:-${VAR_ENGINE:-native}}"
-          case "$ENGINE" in
-            native|juce) ;;
-            *)
-              echo "Invalid DUCKS_AUDIO_ENGINE='$ENGINE' (expected 'native' or 'juce')." >&2
-              exit 1
-              ;;
-          esac
-          echo "DUCKS_AUDIO_ENGINE=$ENGINE" >> "$GITHUB_ENV"
-          echo "Selected production audio engine: $ENGINE"
-
       - name: Test audio engine
         shell: bash
         run: node tools/r2_cache_proxy/r2_cache_proxy.mjs -- bazel test --build_tests_only --test_output=errors //audio/...
@@ -369,7 +345,7 @@ jobs:
       - name: Build audio engine and native addon (PR check)
         if: github.event_name == 'pull_request'
         shell: bash
-        run: node tools/r2_cache_proxy/r2_cache_proxy.mjs -- bazel build --//audio:engine=${{ env.DUCKS_AUDIO_ENGINE }} //audio/ducks:main //audio/native:main //third_party/javascript/uiohook:uiohook_js
+        run: node tools/r2_cache_proxy/r2_cache_proxy.mjs -- bazel build //audio/native:main //ui/native/hotkeys:hotkeys_js
 
       - name: Build audio engine, native addon, and desktop bundle
         if: github.event_name != 'pull_request'
@@ -389,7 +365,7 @@ jobs:
           [[ -n "${VITE_FIREBASE_API_KEY}" ]] && VITE_FLAG_ARGS+=("--//ui:vite_firebase_api_key=${VITE_FIREBASE_API_KEY}")
           [[ -n "${VITE_FIREBASE_AUTH_DOMAIN}" ]] && VITE_FLAG_ARGS+=("--//ui:vite_firebase_auth_domain=${VITE_FIREBASE_AUTH_DOMAIN}")
           [[ -n "${VITE_FIREBASE_PROJECT_ID}" ]] && VITE_FLAG_ARGS+=("--//ui:vite_firebase_project_id=${VITE_FIREBASE_PROJECT_ID}")
-          node tools/r2_cache_proxy/r2_cache_proxy.mjs -- bazel build "${VITE_FLAG_ARGS[@]}" --//audio:engine=${{ env.DUCKS_AUDIO_ENGINE }} //audio/ducks:main //audio/native:main //tools/ducks_vac_installer:ducks-vac-installer //third_party/javascript/uiohook:uiohook_js //ui:build //ui:package
+          node tools/r2_cache_proxy/r2_cache_proxy.mjs -- bazel build "${VITE_FLAG_ARGS[@]}" //audio/native:main //tools/ducks_vac_installer:ducks-vac-installer //ui/native/hotkeys:hotkeys_js //ui:build //ui:package
 
       - name: Bundle Microsoft-signed virtual audio driver (if present)
         if: github.event_name != 'pull_request'
@@ -417,15 +393,11 @@ jobs:
         run: |
           test -f bazel-bin/ui/dist/win-unpacked/Ducks.exe
           test -f bazel-bin/ui/dist/win-unpacked/resources/bin/ducks-engine.exe
-          test -f bazel-bin/ui/dist/win-unpacked/resources/bin/ducks-engine-legacy.exe
           test -f bazel-bin/ui/dist/win-unpacked/resources/bin/ducks-vac-installer.exe
           test -f bazel-bin/ui/dist/win-unpacked/resources/config/ducks.default.toml
-          test -f bazel-bin/ui/dist/win-unpacked/resources/config/default-engine.txt
-          test -f bazel-bin/ui/dist/win-unpacked/resources/native/uiohook/uiohook.node
+          test -f bazel-bin/ui/dist/win-unpacked/resources/native/hotkeys/hotkeys.node
           test -f bazel-bin/ui/dist/win-unpacked/resources/proto/audio.proto
-          DEFAULT_ENGINE="$(tr -d '\r\n' < bazel-bin/ui/dist/win-unpacked/resources/config/default-engine.txt)"
-          test "$DEFAULT_ENGINE" = "${{ env.DUCKS_AUDIO_ENGINE }}"
-          echo "All bundled desktop resources verified (default audio engine: $DEFAULT_ENGINE, both Native & Legacy bundled)."
+          echo "All bundled desktop resources verified (Native Ducks Engine)."
 
       - name: Determine version
         id: version

@@ -47,10 +47,10 @@ struct ShortcutEntry {
   Napi::ThreadSafeFunction tsfn;
 };
 
-class UiohookManager {
+class HotkeysManager {
  public:
-  static UiohookManager& Instance() {
-    static UiohookManager instance;
+  static HotkeysManager& Instance() {
+    static HotkeysManager instance;
     return instance;
   }
 
@@ -125,7 +125,7 @@ class UiohookManager {
       has_event_tsfn_ = false;
     }
     event_tsfn_ = Napi::ThreadSafeFunction::New(
-        env, cb, "uiohook_event_callback", 0, 1);
+        env, cb, "hotkeys_event_callback", 0, 1);
     has_event_tsfn_ = true;
   }
 
@@ -149,7 +149,7 @@ class UiohookManager {
     entry->key_set.insert(keys.begin(), keys.end());
     entry->triggered = false;
     entry->tsfn = Napi::ThreadSafeFunction::New(
-        env, cb, "uiohook_shortcut_callback", 0, 1);
+        env, cb, "hotkeys_shortcut_callback", 0, 1);
 
     std::lock_guard<std::mutex> lock(state_mutex_);
     entry->id = next_shortcut_id_++;
@@ -201,8 +201,8 @@ class UiohookManager {
   }
 
  private:
-  UiohookManager() = default;
-  ~UiohookManager() { Shutdown(); }
+  HotkeysManager() = default;
+  ~HotkeysManager() { Shutdown(); }
 
 #ifdef _WIN32
   static uint16_t QueryModifierMask() {
@@ -416,14 +416,14 @@ std::vector<int32_t> ExtractKeyArray(Napi::Env env, const Napi::Value& val) {
 Napi::Value StartHook(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
   if (info.Length() > 0 && info[0].IsFunction()) {
-    UiohookManager::Instance().SetEventCallback(env, info[0].As<Napi::Function>());
+    HotkeysManager::Instance().SetEventCallback(env, info[0].As<Napi::Function>());
   }
-  bool ok = UiohookManager::Instance().Start();
+  bool ok = HotkeysManager::Instance().Start();
   return Napi::Boolean::New(env, ok);
 }
 
 Napi::Value StopHook(const Napi::CallbackInfo& info) {
-  UiohookManager::Instance().Stop();
+  HotkeysManager::Instance().Stop();
   return info.Env().Undefined();
 }
 
@@ -445,7 +445,7 @@ Napi::Value RegisterShortcut(const Napi::CallbackInfo& info) {
     return env.Undefined();
   }
 
-  int32_t id = UiohookManager::Instance().RegisterShortcut(
+  int32_t id = HotkeysManager::Instance().RegisterShortcut(
       env, keys, info[1].As<Napi::Function>());
   return Napi::Number::New(env, id);
 }
@@ -459,7 +459,7 @@ Napi::Value UnregisterShortcut(const Napi::CallbackInfo& info) {
   }
 
   if (info[0].IsNumber()) {
-    bool removed = UiohookManager::Instance().UnregisterShortcutById(
+    bool removed = HotkeysManager::Instance().UnregisterShortcutById(
         info[0].As<Napi::Number>().Int32Value());
     return Napi::Boolean::New(env, removed);
   }
@@ -468,17 +468,17 @@ Napi::Value UnregisterShortcut(const Napi::CallbackInfo& info) {
   if (env.IsExceptionPending()) {
     return env.Undefined();
   }
-  bool removed = UiohookManager::Instance().UnregisterShortcut(keys);
+  bool removed = HotkeysManager::Instance().UnregisterShortcut(keys);
   return Napi::Boolean::New(env, removed);
 }
 
 Napi::Value UnregisterAllShortcuts(const Napi::CallbackInfo& info) {
-  UiohookManager::Instance().UnregisterAllShortcuts();
+  HotkeysManager::Instance().UnregisterAllShortcuts();
   return info.Env().Undefined();
 }
 
 Napi::Object Init(Napi::Env env, Napi::Object exports) {
-  env.AddCleanupHook([]() { UiohookManager::Instance().Shutdown(); });
+  env.AddCleanupHook([]() { HotkeysManager::Instance().Shutdown(); });
 
   exports.Set("start", Napi::Function::New(env, StartHook));
   exports.Set("stop", Napi::Function::New(env, StopHook));
@@ -491,4 +491,4 @@ Napi::Object Init(Napi::Env env, Napi::Object exports) {
 
 }  // namespace
 
-NODE_API_MODULE(uiohook, Init)
+NODE_API_MODULE(hotkeys, Init)

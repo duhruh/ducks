@@ -3,10 +3,10 @@
 const path = require("path");
 const { EventEmitter } = require("events");
 
-const addonPath = path.join(__dirname, "uiohook.node");
+const addonPath = path.join(__dirname, "hotkeys.node");
 const native = require(addonPath);
 
-class Uiohook extends EventEmitter {
+class Hotkeys extends EventEmitter {
   constructor() {
     super();
     this._running = false;
@@ -52,5 +52,5 @@ class Uiohook extends EventEmitter {
   }
 }
 
-module.exports = new Uiohook();
-module.exports.Uiohook = Uiohook;
+module.exports = new Hotkeys();
+module.exports.Hotkeys = Hotkeys;

@@ -29,7 +29,7 @@ export interface SerializedKeyEvent {
 
 export interface NativeKeybindPayload {
   webEvents: SerializedKeyEvent[];
-  uiohookEvent: {
+  keyEvent: {
     type: string;
     keycode: number;
     rawcode: number;
@@ -43,17 +43,10 @@ export interface NativeKeybindPayload {
   };
 }
 
-export type EngineVariant = "juce" | "native";
-
 export interface EngineDefaults {
   exe: string;
   configPath: string;
   isBundled?: boolean;
-  engines?: {
-    juce?: string;
-    native?: string;
-    activeDefault?: EngineVariant;
-  };
 }
 
 export type UpdatePhase =

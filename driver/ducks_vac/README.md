@@ -4,7 +4,7 @@ First-party WDM / PortCls WaveRT kernel-mode virtual audio driver for Ducks Stud
 
 ## Architecture
 
-`ducks_vac` follows the Microsoft SysVAD PortCls/WaveRT architecture and bridges kernel-mode audio streams directly to Ducks' user-mode `VirtualDriverBridge` (`audio/ducks/mixer/virtual_driver_bridge.h`) via lock-free shared-memory ring buffers pinned into non-paged memory.
+`ducks_vac` follows the Microsoft SysVAD PortCls/WaveRT architecture and bridges kernel-mode audio streams directly to Ducks' user-mode `VirtualDriverBridge` (`audio/native/mixer/virtual_driver_bridge.h`) via lock-free shared-memory ring buffers pinned into non-paged memory.
 
 ```
 Windows Apps / Games / OBS / Discord
@@ -16,7 +16,7 @@ Windows Apps / Games / OBS / Discord
    \BaseNamedObjects\DucksVac_*   ◄──►   Global\DucksVac_*
           ▲
           │  (VirtualDriverBridge user-mode mapping inside MixerEngine)
-   Ducks Studio Mixer Engine (C++20 / JUCE 8)
+   Ducks Studio Mixer Engine (C++20 Native Ducks Engine)
 ```
 
 ### Virtual Audio Endpoints (`endpoints.h` & `ducks_vac.inf`)

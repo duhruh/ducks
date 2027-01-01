@@ -17,7 +17,7 @@
 #include "spdlog/cfg/helpers.h"
 #include "spdlog/spdlog.h"
 
-#include "audio/ducks/config.h"
+#include "audio/native/config.h"
 #include "audio/native/engine.h"
 #include "audio/native/grpc_server.h"
 #include "audio/native/message_loop.h"
@@ -130,7 +130,7 @@ int main(int argc, char **argv)
         return 0;
     }
 
-    spdlog::info("ducks-native v0.7.0 (JUCE-free)");
+    spdlog::info("ducks-native v0.10.7");
     spdlog::info("Initialising...");
 
     const std::string configFile = getSingleOption(argc, argv, "--config");

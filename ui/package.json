@@ -102,10 +102,6 @@
         "to": "bin/ducks-engine.exe"
       },
       {
-        "from": "electron/bin/ducks-engine-legacy.exe",
-        "to": "bin/ducks-engine-legacy.exe"
-      },
-      {
         "from": "electron/bin/ducks-vac-installer.exe",
         "to": "bin/ducks-vac-installer.exe"
       },
@@ -114,12 +110,8 @@
         "to": "config/ducks.default.toml"
       },
       {
-        "from": "electron/config/default-engine.txt",
-        "to": "config/default-engine.txt"
-      },
-      {
-        "from": "electron/native/uiohook",
-        "to": "native/uiohook"
+        "from": "electron/native/hotkeys",
+        "to": "native/hotkeys"
       },
       {
         "from": "public/sounds",

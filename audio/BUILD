@@ -1,23 +1,7 @@
-load("@bazel_skylib//rules:common_settings.bzl", "bool_flag", "string_flag")
+load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 
 exports_files(
     ["ducks.example.toml"],
-    visibility = ["//visibility:public"],
-)
-
-string_flag(
-    name = "engine",
-    build_setting_default = "native",
-    values = [
-        "juce",
-        "native",
-    ],
-    visibility = ["//visibility:public"],
-)
-
-config_setting(
-    name = "use_native_engine",
-    flag_values = {":engine": "native"},
     visibility = ["//visibility:public"],
 )
 

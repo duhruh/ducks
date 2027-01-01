@@ -56,7 +56,7 @@ cc_library(
     deps = [
         ":vst3_host",
         ":vst3_scanner",
-        "//audio/ducks:config",
+        "//audio/native:config",
         "//audio/native:core_headers",
         "//audio/native/builtin",
         "//audio/proto/v1/audio:audio_cc_proto",

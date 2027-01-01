@@ -9,8 +9,8 @@
 
 #include <gtest/gtest.h>
 
-#include "audio/ducks/mixer/stereo_ring_buffer.h"
-#include "audio/ducks/mixer/virtual_driver_bridge.h"
+#include "audio/native/mixer/stereo_ring_buffer.h"
+#include "audio/native/mixer/virtual_driver_bridge.h"
 #include "audio/native/mixer/mixer_engine.h"
 #include "audio/native/mixer/soundboard_player.h"
 #include "audio/native/processor.h"
@@ -19,7 +19,7 @@ namespace ducks::native
 {
     namespace
     {
-        // Minimal JUCE-free gain graph processor for testing FX insertion, bypass, and live param sync.
+        // Minimal gain graph processor for testing FX insertion, bypass, and live param sync.
         class TestGainGraphProcessor final : public AudioProcessor
         {
         public:

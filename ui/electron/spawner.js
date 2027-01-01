@@ -33,88 +33,29 @@ function ensureUserConfigFile(defaultConfigPath) {
 
 function resolveDefaultEnginePaths() {
   const exeName = process.platform === "win32" ? "ducks-engine.exe" : "ducks-engine";
-  const legacyExeName =
-    process.platform === "win32" ? "ducks-engine-legacy.exe" : "ducks-engine-legacy";
   const devExeName = process.platform === "win32" ? "main.exe" : "main";
 
   const envExe = (process.env.DUCKS_AUDIO_EXE || "").trim();
   const envConfig = (process.env.DUCKS_AUDIO_CONFIG || "").trim();
 
   if (app?.isPackaged && process.resourcesPath) {
-    const bundledNativeExe = path.join(process.resourcesPath, "bin", exeName);
-    const bundledLegacyExe = path.join(process.resourcesPath, "bin", legacyExeName);
+    const bundledExe = path.join(process.resourcesPath, "bin", exeName);
     const defaultConfig = path.join(process.resourcesPath, "config", "ducks.default.toml");
-    const defaultEngineFile = path.join(process.resourcesPath, "config", "default-engine.txt");
-
-    const nativeExists = fs.existsSync(bundledNativeExe);
-    const legacyExists = fs.existsSync(bundledLegacyExe);
-    const isBundled = nativeExists || legacyExists;
-
-    let markerDefault = "native";
-    try {
-      if (fs.existsSync(defaultEngineFile)) {
-        const raw = fs.readFileSync(defaultEngineFile, "utf8").trim().toLowerCase();
-        if (raw === "juce" || raw === "native") {
-          markerDefault = raw;
-        }
-      }
-    } catch {
-      markerDefault = "native";
-    }
-
-    const activeDefault =
-      markerDefault === "juce" && legacyExists
-        ? "juce"
-        : nativeExists
-        ? "native"
-        : legacyExists
-        ? "juce"
-        : "native";
-
-    const defaultBundledExe =
-      activeDefault === "juce" && legacyExists
-        ? bundledLegacyExe
-        : nativeExists
-        ? bundledNativeExe
-        : legacyExists
-        ? bundledLegacyExe
-        : "";
-
+    const bundledExists = fs.existsSync(bundledExe);
     const configPath =
       envConfig || ensureUserConfigFile(fs.existsSync(defaultConfig) ? defaultConfig : "");
     return {
-      exe: envExe || defaultBundledExe,
+      exe: envExe || (bundledExists ? bundledExe : ""),
       configPath,
-      isBundled,
-      engines:
-        nativeExists || legacyExists
-          ? {
-              native: nativeExists ? bundledNativeExe : undefined,
-              juce: legacyExists ? bundledLegacyExe : undefined,
-              activeDefault,
-            }
-          : undefined,
+      isBundled: bundledExists,
     };
   }
-
-  const envJuceExe = (process.env.DUCKS_AUDIO_EXE_JUCE || "").trim();
-  const envNativeExe = (process.env.DUCKS_AUDIO_EXE_NATIVE || "").trim();
-
-  const juceCandidates = [
-    path.resolve(__dirname, "../../audio/ducks", devExeName),
-    path.resolve(__dirname, "../../bazel-bin/audio/ducks", devExeName),
-  ];
-  const juceExe =
-    envJuceExe || envExe || juceCandidates.find((p) => fs.existsSync(p)) || "";
 
   const nativeCandidates = [
     path.resolve(__dirname, "../../audio/native", devExeName),
     path.resolve(__dirname, "../../bazel-bin/audio/native", devExeName),
   ];
-  const nativeExe =
-    envNativeExe || nativeCandidates.find((p) => fs.existsSync(p)) || "";
-
-  const exe = envExe || nativeExe || juceExe || "";
+  const exe = envExe || nativeCandidates.find((p) => fs.existsSync(p)) || "";
 
   const configCandidates = [
     path.resolve(__dirname, "../../audio/ducks.toml"),
@@ -126,11 +67,6 @@ function resolveDefaultEnginePaths() {
     exe,
     configPath,
     isBundled: false,
-    engines: {
-      juce: juceExe || undefined,
-      native: nativeExe || undefined,
-      activeDefault: nativeExe ? "native" : juceExe ? "juce" : "native",
-    },
   };
 }
 

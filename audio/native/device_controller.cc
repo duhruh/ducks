@@ -19,7 +19,7 @@
 
 #include "spdlog/spdlog.h"
 
-#include "audio/ducks/mixer/stereo_ring_buffer.h"
+#include "audio/native/mixer/stereo_ring_buffer.h"
 
 namespace ducks::native
 {

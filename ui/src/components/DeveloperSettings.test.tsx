@@ -14,9 +14,8 @@ import DeveloperSettings, {
 
 const devSettings: SettingsState = {
   ducks: {
-    exe: "C:/dev/audio/ducks/main.exe",
+    exe: "C:/dev/audio/native/main.exe",
     configPath: "C:/dev/audio/ducks.toml",
-    engineVariant: "juce",
     autoStartEngine: true,
     onboardingCompleted: true,
     launchAtStartup: false,
@@ -112,7 +111,6 @@ function renderDeveloperSettings(
     initializeClient: vi.fn(),
     onSetExe: vi.fn(),
     onSetConfigPath: vi.fn(),
-    onSelectEngineVariant: vi.fn(),
     onSetAudioEndpoint: vi.fn(),
     onSetAuthEndpoint: vi.fn(),
     onSetGraphEndpoint: vi.fn(),
@@ -142,110 +140,68 @@ describe("DeveloperSettings", () => {
     vi.unstubAllEnvs();
   });
 
-  it("switches to native engine, updates executable path, and restarts when running", () => {
+  it("restores bundled engine defaults and restarts when running", () => {
     stubEngineDefaults({
-      exe: "C:/dev/audio/ducks/main.exe",
-      configPath: "C:/dev/audio/ducks.toml",
-      isBundled: false,
-      engines: {
-        juce: "C:/dev/audio/ducks/main.exe",
-        native: "C:/dev/audio/native/main.exe",
-        activeDefault: "juce",
-      },
+      exe: "C:/Program Files/Ducks/resources/bin/ducks-engine.exe",
+      configPath: "C:/Users/dev/AppData/Roaming/Ducks/ducks.toml",
+      isBundled: true,
     });
 
     const props = renderDeveloperSettings({
       ducks: { ...baseDucks, isStarted: true, isRunning: true },
     });
 
-    expect(screen.getByTestId("engine-variant-switcher")).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId("engine-variant-native"));
+    fireEvent.click(screen.getByRole("button", { name: "Use Bundled Default" }));
 
-    expect(props.onSelectEngineVariant).toHaveBeenCalledWith("native");
-    expect(props.onSetExe).toHaveBeenCalledWith("C:/dev/audio/native/main.exe");
+    expect(props.onSetExe).toHaveBeenCalledWith(
+      "C:/Program Files/Ducks/resources/bin/ducks-engine.exe"
+    );
+    expect(props.onSetConfigPath).toHaveBeenCalledWith(
+      "C:/Users/dev/AppData/Roaming/Ducks/ducks.toml"
+    );
+    expect(props.updateProcessConfig).toHaveBeenCalledWith(
+      "C:/Program Files/Ducks/resources/bin/ducks-engine.exe",
+      "C:/Users/dev/AppData/Roaming/Ducks/ducks.toml"
+    );
+    expect(props.onRestart).toHaveBeenCalledTimes(1);
+  });
+
+  it("saves engine paths and re-initializes client when running", () => {
+    stubEngineDefaults({
+      exe: "C:/Program Files/Ducks/resources/bin/ducks-engine.exe",
+      configPath: "C:/Users/dev/AppData/Roaming/Ducks/ducks.toml",
+      isBundled: true,
+    });
+
+    const props = renderDeveloperSettings({
+      ducks: { ...baseDucks, isStarted: true, isRunning: true },
+    });
+
+    fireEvent.click(screen.getByTestId("save-ducks-config-button"));
+
     expect(props.updateProcessConfig).toHaveBeenCalledWith(
       "C:/dev/audio/native/main.exe",
       "C:/dev/audio/ducks.toml"
     );
-    expect(props.onRestart).toHaveBeenCalledTimes(1);
+    expect(props.initializeClient).toHaveBeenCalledWith("127.0.0.1:50051");
+    expect(props.onRestart).not.toHaveBeenCalled();
   });
 
   it("updates executable path without restarting when engine is stopped", () => {
     stubEngineDefaults({
-      exe: "C:/dev/audio/ducks/main.exe",
-      configPath: "C:/dev/audio/ducks.toml",
-      isBundled: false,
-      engines: {
-        juce: "C:/dev/audio/ducks/main.exe",
-        native: "C:/dev/audio/native/main.exe",
-        activeDefault: "juce",
-      },
+      exe: "C:/Program Files/Ducks/resources/bin/ducks-engine.exe",
+      configPath: "C:/Users/dev/AppData/Roaming/Ducks/ducks.toml",
+      isBundled: true,
     });
 
     const props = renderDeveloperSettings();
 
-    fireEvent.click(screen.getByTestId("engine-variant-native"));
+    fireEvent.change(screen.getByLabelText("Executable Path"), {
+      target: { value: "C:/custom/ducks-engine.exe" },
+    });
 
-    expect(props.onSelectEngineVariant).toHaveBeenCalledWith("native");
-    expect(props.onSetExe).toHaveBeenCalledWith("C:/dev/audio/native/main.exe");
-    expect(props.updateProcessConfig).toHaveBeenCalledWith(
-      "C:/dev/audio/native/main.exe",
-      "C:/dev/audio/ducks.toml"
-    );
+    expect(props.onSetExe).toHaveBeenCalledWith("C:/custom/ducks-engine.exe");
     expect(props.onRestart).not.toHaveBeenCalled();
-  });
-
-  it("shows the engine backend switcher in packaged production builds when both engines are bundled", () => {
-    stubEngineDefaults({
-      exe: "C:/Program Files/Ducks/resources/bin/ducks-engine.exe",
-      configPath: "C:/Users/dev/AppData/Roaming/Ducks/ducks.toml",
-      isBundled: true,
-      engines: {
-        native: "C:/Program Files/Ducks/resources/bin/ducks-engine.exe",
-        juce: "C:/Program Files/Ducks/resources/bin/ducks-engine-legacy.exe",
-        activeDefault: "native",
-      },
-    });
-
-    const props = renderDeveloperSettings({
-      settings: {
-        ...devSettings,
-        ducks: {
-          ...devSettings.ducks,
-          engineVariant: "native",
-          exe: "C:/Program Files/Ducks/resources/bin/ducks-engine.exe",
-        },
-      },
-      ducks: { ...baseDucks, isStarted: true, isRunning: true },
-    });
-
-    const nativeBtn = screen.getByTestId("engine-variant-native");
-    const legacyBtn = screen.getByTestId("engine-variant-juce");
-    expect(nativeBtn).toHaveAttribute("aria-pressed", "true");
-    expect(legacyBtn).toHaveAttribute("aria-pressed", "false");
-
-    fireEvent.click(legacyBtn);
-
-    expect(props.onSelectEngineVariant).toHaveBeenCalledWith("juce");
-    expect(props.onSetExe).toHaveBeenCalledWith(
-      "C:/Program Files/Ducks/resources/bin/ducks-engine-legacy.exe"
-    );
-    expect(props.onRestart).toHaveBeenCalledTimes(1);
-  });
-
-  it("hides the engine backend switcher in packaged mode when only one engine is bundled", () => {
-    stubEngineDefaults({
-      exe: "C:/Program Files/Ducks/resources/bin/ducks-engine.exe",
-      configPath: "C:/Users/dev/AppData/Roaming/Ducks/ducks.toml",
-      isBundled: true,
-    });
-
-    renderDeveloperSettings();
-
-    expect(screen.queryByTestId("engine-variant-juce")).not.toBeInTheDocument();
-    expect(
-      screen.queryByTestId("engine-variant-native")
-    ).not.toBeInTheDocument();
   });
 
   it("shows build default placeholders and resets custom backend endpoint overrides", () => {

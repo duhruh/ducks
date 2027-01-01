@@ -12,8 +12,8 @@
 #include <unordered_map>
 #include <vector>
 
-#include "audio/ducks/mixer/stereo_ring_buffer.h"
-#include "audio/ducks/mixer/wasapi_app_capture.h"
+#include "audio/native/mixer/stereo_ring_buffer.h"
+#include "audio/native/mixer/wasapi_app_capture.h"
 #include "audio/native/mixer/device_endpoint.h"
 #include "audio/native/mixer/soundboard_player.h"
 #include "audio/native/processor.h"

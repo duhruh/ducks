@@ -11,7 +11,7 @@ namespace ducks::native
 {
     namespace
     {
-        constexpr uint32_t kJuceXmlBinaryMagic = 0x21324356u;
+        constexpr uint32_t kLegacyXmlBinaryMagic = 0x21324356u;
         constexpr size_t kVstPresetHeaderSize = 48;
         constexpr size_t kVstPresetEntrySize = 20;
         constexpr int32_t kMaxVstPresetEntries = 4096;
@@ -55,9 +55,9 @@ namespace ducks::native
             return s;
         }
 
-        // Decodes legacy JUCE MemoryBlock::toBase64Encoding format: "<numBytes>.<6bit-chars>"
+        // Decodes legacy dot-prefixed base64 format: "<numBytes>.<6bit-chars>"
         // using alphabet ".ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+".
-        [[nodiscard]] std::optional<std::vector<uint8_t>> decodeLegacyJuceBase64(std::string_view s)
+        [[nodiscard]] std::optional<std::vector<uint8_t>> decodeLegacyDotBase64(std::string_view s)
         {
             s = trimWhitespace(s);
             const size_t dotPos = s.find('.');
@@ -133,7 +133,7 @@ namespace ducks::native
             {
                 return standard;
             }
-            return decodeLegacyJuceBase64(text);
+            return decodeLegacyDotBase64(text);
         }
 
         [[nodiscard]] std::optional<Vst3StateChunks> parseVstPreset(const uint8_t *data, size_t size)
@@ -293,7 +293,7 @@ namespace ducks::native
             return std::nullopt;
         }
 
-        [[nodiscard]] std::optional<Vst3StateChunks> parseLegacyJuceXml(std::string_view xml)
+        [[nodiscard]] std::optional<Vst3StateChunks> parseLegacyXml(std::string_view xml)
         {
             // Strip optional UTF-8 BOM and leading/trailing whitespace.
             if (xml.size() >= 3 &&
@@ -433,8 +433,8 @@ namespace ducks::native
             return chunks;
         }
 
-        // 2a. Legacy JUCE copyXmlToBinary envelope (magic 0x21324356 + uint32 LE length + XML).
-        if (size >= 8 && readU32LE(data) == kJuceXmlBinaryMagic)
+        // 2a. Legacy binary XML envelope (magic 0x21324356 + uint32 LE length + XML).
+        if (size >= 8 && readU32LE(data) == kLegacyXmlBinaryMagic)
         {
             const uint32_t xmlLen = readU32LE(data + 4);
             if (xmlLen == 0 || 8ull + static_cast<uint64_t>(xmlLen) > size)
@@ -442,13 +442,13 @@ namespace ducks::native
                 return std::nullopt;
             }
             const std::string_view xml(reinterpret_cast<const char *>(data + 8), xmlLen);
-            return parseLegacyJuceXml(xml);
+            return parseLegacyXml(xml);
         }
 
         // 2b. Plain UTF-8 XML starting with '<' (after optional UTF-8 BOM / whitespace).
         {
             const std::string_view asText(reinterpret_cast<const char *>(data), size);
-            if (auto xmlChunks = parseLegacyJuceXml(asText))
+            if (auto xmlChunks = parseLegacyXml(asText))
             {
                 return xmlChunks;
             }
@@ -477,7 +477,7 @@ namespace ducks::native
         std::vector<uint8_t> raw = base64Decode(trimmed);
         if (raw.empty())
         {
-            auto legacy = decodeLegacyJuceBase64(trimmed);
+            auto legacy = decodeLegacyDotBase64(trimmed);
             if (!legacy || legacy->empty())
             {
                 return std::nullopt;

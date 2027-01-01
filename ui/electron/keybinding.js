@@ -2,28 +2,28 @@ const path = require("path");
 const { ipcMain, app } = require("electron");
 const { logger } = require("./logger");
 
-let uiohook = null;
-const uiohookCandidates = [];
+let hotkeys = null;
+const hotkeysCandidates = [];
 if (app?.isPackaged && process.resourcesPath) {
-  uiohookCandidates.push(path.join(process.resourcesPath, "native", "uiohook"));
+  hotkeysCandidates.push(path.join(process.resourcesPath, "native", "hotkeys"));
 }
-uiohookCandidates.push("../../third_party/javascript/uiohook");
+hotkeysCandidates.push("../native/hotkeys");
 
-for (const candidate of uiohookCandidates) {
+for (const candidate of hotkeysCandidates) {
   try {
-    uiohook = require(candidate);
-    logger.debug("Loaded native uiohook addon", { candidate });
+    hotkeys = require(candidate);
+    logger.debug("Loaded native hotkeys addon", { candidate });
     break;
   } catch (err) {
-    logger.debug("Native uiohook candidate failed", {
+    logger.debug("Native hotkeys candidate failed", {
       candidate,
       error: err.message,
     });
   }
 }
 
-if (!uiohook) {
-  logger.warn("Native uiohook addon unavailable; global keybindings disabled");
+if (!hotkeys) {
+  logger.warn("Native hotkeys addon unavailable; global keybindings disabled");
 }
 
 function serializeKeyCombo(keys) {
@@ -40,17 +40,17 @@ function serializeKeyCombo(keys) {
 exports.enableKeybinding = (getWindow) => {
   const registeredKeys = new Map();
 
-  if (uiohook) {
+  if (hotkeys) {
     try {
-      uiohook.start();
+      hotkeys.start();
     } catch (err) {
-      logger.error("Failed to start uiohook", { error: err.message });
+      logger.error("Failed to start native hotkeys", { error: err.message });
     }
   }
 
   ipcMain.on("keybinding.register", (e, data) => {
     logger.debug("keybinding.register", data);
-    if (!uiohook || !data) {
+    if (!hotkeys || !data) {
       return;
     }
     const comboKey = serializeKeyCombo(data.key);
@@ -59,14 +59,14 @@ exports.enableKeybinding = (getWindow) => {
     }
 
     const keys = JSON.parse(comboKey);
-    const shortcutId = uiohook.registerShortcut(keys, (event) => {
+    const shortcutId = hotkeys.registerShortcut(keys, (event) => {
       logger.debug("shortcut triggered", { comboKey, event });
       const win = typeof getWindow === "function" ? getWindow() : null;
       const target = win && !win.isDestroyed() ? win.webContents : e.sender;
       if (target && !target.isDestroyed()) {
         target.send("keybinding.event", {
           webEvents: data.events || [],
-          uiohookEvent: event,
+          keyEvent: event,
         });
       }
     });
@@ -75,7 +75,7 @@ exports.enableKeybinding = (getWindow) => {
 
   ipcMain.on("keybinding.unregister", (_e, data) => {
     logger.debug("keybinding.unregister", data);
-    if (!uiohook || !data) {
+    if (!hotkeys || !data) {
       return;
     }
     const comboKey = serializeKeyCombo(data.key);
@@ -86,25 +86,25 @@ exports.enableKeybinding = (getWindow) => {
     if (!entry) {
       return;
     }
-    uiohook.unregisterShortcut(entry.shortcutId);
+    hotkeys.unregisterShortcut(entry.shortcutId);
     registeredKeys.delete(comboKey);
   });
 
   ipcMain.on("keybinding.unregisterAll", () => {
     logger.debug("keybinding.unregisterAll");
-    if (uiohook) {
-      uiohook.unregisterAllShortcuts();
+    if (hotkeys) {
+      hotkeys.unregisterAllShortcuts();
     }
     registeredKeys.clear();
   });
 
   return () => {
-    if (uiohook) {
+    if (hotkeys) {
       try {
-        uiohook.unregisterAllShortcuts();
-        uiohook.stop();
+        hotkeys.unregisterAllShortcuts();
+        hotkeys.stop();
       } catch (err) {
-        logger.debug("Error stopping uiohook", { error: err.message });
+        logger.debug("Error stopping native hotkeys", { error: err.message });
       }
     }
     registeredKeys.clear();

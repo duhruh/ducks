@@ -505,14 +505,14 @@
 
       <section class="doc-section" id="audio-engine">
         <h2>Audio Engine &amp; Hardware</h2>
-        <p>Ducks ships with the <strong>Native Ducks Engine</strong> (<code>//audio/native</code>) as the default audio backend for both development and production builds. Both the Native C++20 engine (<code>ducks-engine.exe</code>) and the legacy JUCE 8 engine (<code>ducks-engine-legacy.exe</code>) are bundled inside the installer.</p>
+        <p>Ducks ships with the <strong>Native Ducks Engine</strong> (<code>//audio/native</code>) as the sole C++20 audio backend (<code>ducks-engine.exe</code>) for both development and production builds.</p>
 
         <h3>Native Ducks C++20 Engine Highlights</h3>
         <ul>
           <li><strong>Lock-Free Mixing &amp; Graph Swaps:</strong> Structural edits rebuild immutable render plans off the audio thread and swap them atomically, with automatic Plugin Delay Compensation (PDC).</li>
           <li><strong>Shared Full-Duplex ASIO Clock:</strong> Drivers that enforce single-client exclusive access (like Yamaha Steinberg USB ASIO) share one full-duplex PortAudio ASIO stream inside Studio Mixer in 1:1 callback lockstep.</li>
           <li><strong>Dynamic Sample Rate &amp; Buffer Size:</strong> Inspect and change hardware sample rate and buffer size directly from <strong>Settings → Audio &amp; Devices</strong>.</li>
-          <li><strong>Developer Mode &amp; Engine Switcher:</strong> Click the Ducks logo in the top bar 10 times to toggle secret Developer Mode, exposing live engine switching between Native Ducks Engine and the legacy JUCE backend, raw logs, and custom TOML overrides.</li>
+          <li><strong>Developer Mode:</strong> Click the Ducks logo in the top bar 10 times to toggle secret Developer Mode, exposing custom executable and TOML overrides, gRPC/API endpoint configuration, and updater preview tools.</li>
         </ul>
 
         <h3><code>ducks.toml</code> Configuration</h3>
@@ -633,7 +633,7 @@ level = "info"</code></pre>
         <ul>
           <li><strong>Native OS WinMM MIDI Streaming:</strong> The audio engine streams live MIDI inputs directly over WinMM and pushes port diagnostics to the UI, ensuring reliable reconnects and coexistence alongside multi-client Windows 11 MidiSrv apps.</li>
           <li><strong>MIDI Learn Everywhere:</strong> Click any highlighted fader, mute, solo, mono, FX bypass, bus send, or soundboard pad to bind a CC knob/fader, 14-bit pitch bend, or pad note. Supports <strong>Toggle</strong> and <strong>Hold</strong> (Push-to-Talk / Push-to-Mute) modes plus polarity inversion.</li>
-          <li><strong>Native ABI-Stable Global Hotkeys:</strong> Ducks compiles <code>libuiohook</code> as an N-API addon (<code>uiohook.node</code>) inside <code>resources/native/uiohook/</code>, so your Soundboard triggers, Voice Mute, FX Bypass, Preset Cycle, and <strong>Stop All</strong> hotkey fire globally even inside fullscreen games.</li>
+          <li><strong>Native ABI-Stable Global Hotkeys:</strong> Ducks compiles a first-party Win32 N-API addon (<code>hotkeys.node</code>) inside <code>resources/native/hotkeys/</code>, so your Soundboard triggers, Voice Mute, FX Bypass, Preset Cycle, and <strong>Stop All</strong> hotkey fire globally even inside fullscreen games.</li>
         </ul>
       </section>
 
@@ -676,7 +676,7 @@ $env:BAZEL_VC = "C:\Program Files\Microsoft Visual Studio\18\Community\VC"</code
         <div class="code-wrap">
           <div class="code-head"><span>PowerShell: Test &amp; Build All</span><button class="copy-btn" type="button">Copy</button></div>
           <pre><code>bazel test --test_output=errors //backend/... //audio/... //ui/...
-bazel build //audio/native:main //audio/ducks:main //tools/ducks_vac_installer:ducks-vac-installer //third_party/javascript/uiohook:uiohook_js //ui:build //ui:package</code></pre>
+bazel build //audio/native:main //tools/ducks_vac_installer:ducks-vac-installer //ui/native/hotkeys:hotkeys_js //ui:build //ui:package</code></pre>
         </div>
 
         <div class="code-wrap">

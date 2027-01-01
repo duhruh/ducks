@@ -94,7 +94,7 @@ namespace ducks::native
             EXPECT_TRUE(decoded->controllerState.empty());
         }
 
-        TEST(Vst3StateTest, DecodesLegacyJuceBinaryXmlAttributes)
+        TEST(Vst3StateTest, DecodesLegacyBinaryXmlAttributes)
         {
             const std::vector<uint8_t> compBytes = {0x10, 0x20, 0x30, 0x40};
             const std::vector<uint8_t> ctrlBytes = {0x99, 0x88};
@@ -102,13 +102,13 @@ namespace ducks::native
                 "<VST3State IComponent=\"" + base64Encode(compBytes) +
                 "\" IEditController=\"" + base64Encode(ctrlBytes) + "\"/>";
 
-            std::vector<uint8_t> juceBinary;
-            appendU32LE(juceBinary, 0x21324356u);
-            appendU32LE(juceBinary, static_cast<uint32_t>(xml.size() + 1));
-            juceBinary.insert(juceBinary.end(), xml.begin(), xml.end());
-            juceBinary.push_back('\0');
+            std::vector<uint8_t> legacyBinary;
+            appendU32LE(legacyBinary, 0x21324356u);
+            appendU32LE(legacyBinary, static_cast<uint32_t>(xml.size() + 1));
+            legacyBinary.insert(legacyBinary.end(), xml.begin(), xml.end());
+            legacyBinary.push_back('\0');
 
-            const auto decoded = decodeVst3StateBase64(base64Encode(juceBinary));
+            const auto decoded = decodeVst3StateBase64(base64Encode(legacyBinary));
             ASSERT_TRUE(decoded.has_value());
             EXPECT_EQ(decoded->componentState, compBytes);
             EXPECT_EQ(decoded->controllerState, ctrlBytes);
@@ -169,11 +169,11 @@ namespace ducks::native
             std::vector<uint8_t> badPreset = {'V', 'S', 'T', '3', 0, 0, 0, 1};
             EXPECT_FALSE(decodeVst3StateBase64(base64Encode(badPreset)).has_value());
 
-            // Truncated JUCE copyXmlToBinary header.
-            std::vector<uint8_t> badJuce;
-            appendU32LE(badJuce, 0x21324356u);
-            appendU32LE(badJuce, 500u);
-            EXPECT_FALSE(decodeVst3StateBase64(base64Encode(badJuce)).has_value());
+            // Truncated legacy binary XML header.
+            std::vector<uint8_t> badLegacyXml;
+            appendU32LE(badLegacyXml, 0x21324356u);
+            appendU32LE(badLegacyXml, 500u);
+            EXPECT_FALSE(decodeVst3StateBase64(base64Encode(badLegacyXml)).has_value());
         }
     } // namespace
 } // namespace ducks::native

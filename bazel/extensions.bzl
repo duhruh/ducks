@@ -2,16 +2,6 @@ load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive", "http_file"
 
 def _ducks_deps_impl(_ctx):
     http_archive(
-        name = "juce",
-        build_file = "@//:third_party/cpp/com/github/juce-framework/JUCE/BUILD.external",
-        sha256 = "2e62c172517b7e22b1b1f20650a853223da418e197c4bfe27ade56e849abc3e2",
-        strip_prefix = "JUCE-8.0.18-security",
-        urls = [
-            "https://github.com/juce-framework/JUCE/archive/refs/tags/8.0.18-security.tar.gz",
-        ],
-    )
-
-    http_archive(
         name = "asio",
         build_file = "@//:third_party/cpp/net/steinberg/BUILD.external",
         sha256 = "ef5c3d2d6ce0ee83adfd90dad9fc1c77a7e0e82e46218312ff610919503d8da6",

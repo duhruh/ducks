@@ -25,9 +25,9 @@ namespace ducks::native
     // and base64-encodes the result.
     [[nodiscard]] std::string encodeVst3StateBase64(const Vst3StateChunks &chunks);
 
-    // Decodes base64 (or legacy JUCE MemoryBlock::toBase64Encoding) into VST3 state chunks:
+    // Decodes base64 (or legacy dot-prefixed base64 encoding) into VST3 state chunks:
     //   1. "DKV3" native envelope
-    //   2. Legacy JUCE copyXmlToBinary (magic 0x21324356) or plain UTF-8 XML with
+    //   2. Legacy binary XML envelope (magic 0x21324356) or plain UTF-8 XML with
     //      IComponent / IEditController / VST3Preset attributes or child elements
     //   3. Steinberg .vstpreset binary container ("VST3" header with Comp/Cont chunks)
     //   4. Raw opaque bytes fallback (assigned to componentState)

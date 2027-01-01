@@ -28,7 +28,7 @@ namespace ducks::native::builtin
             return true;
         }
 
-        // Backward-compatibility parser for v0.7.0 JUCE XML binary state:
+        // Backward-compatibility parser for legacy v0.7.0 binary XML state:
         // <DucksBuiltinState name="..."><Param name="..." value="..."/>...</DucksBuiltinState>
         bool tryApplyLegacyXmlState(std::string_view xmlText, BuiltinDspNode &node)
         {
@@ -269,7 +269,7 @@ namespace ducks::native::builtin
             return true;
         }
 
-        // Legacy v0.7.0 JUCE copyXmlToBinary format (magic 0x21324356 LE + 4-byte length + UTF-8 XML)
+        // Legacy v0.7.0 binary XML format (magic 0x21324356 LE + 4-byte length + UTF-8 XML)
         if (bytes.size() > 8 &&
             bytes[0] == 0x56 && bytes[1] == 0x43 && bytes[2] == 0x32 && bytes[3] == 0x21)
         {

@@ -37,7 +37,7 @@ $env:BAZEL_VC = "C:\Program Files\Microsoft Visual Studio\18\Community\VC"
   Atomically updates the Ducks version across:
   - `ui/package.json`
   - `MODULE.bazel`
-  - `audio/ducks/duck_juce.cc`
+  - `audio/native/main.cc`
   - `docs/index.html`
   - `docs/docs.html`
   The marketing and documentation pages load `docs/version.js` to keep displayed versions dynamically synced to the latest GitHub Release at runtime, while `docs/index.html` uses stable `/releases/latest/download/Ducks-win-Setup.exe` links and **Velopack** generates `releases.win.json` directly on each GitHub Release.
@@ -46,9 +46,8 @@ $env:BAZEL_VC = "C:\Program Files\Microsoft Visual Studio\18\Community\VC"
   GitHub Actions workflow triggered on `main` pushes, `pull_request` to `main`, `v*` release tags, and manual `workflow_dispatch`:
   - Docs/Markdown-only changes skip Bazel builds while keeping `CI Gate` green.
   - `backend` and `ui-checks` run on fast `ubuntu-latest` runners (the Go sharing backend is not shipped as a Windows release binary).
-  - On routine PRs, `desktop` (`windows-latest`) tests and builds the C++ audio engine and native `uiohook` addon without running Electron/Velopack packaging.
+  - On routine PRs, `desktop` (`windows-latest`) tests and builds the C++ audio engine and native `hotkeys` addon without running Electron/Velopack packaging.
   - On `main` pushes, `v*` tags, and `workflow_dispatch`, `desktop` also builds `//ui:build //ui:package`, verifies all bundled resources inside `bazel-bin/ui/dist/win-unpacked/resources/`, downloads the previous release for binary delta generation (`continue-on-error: true`), packs the Velopack `win` channel (`Ducks-win-Setup.exe`, full/delta `.nupkg`, `releases.win.json`), and (on `v*` tags) publishes everything atomically to GitHub Releases via `softprops/action-gh-release`.
-  - **Production Audio Engine Selection**: Packaging defaults to the **Native Ducks Engine** (`--//audio:engine=native` in `audio/BUILD`). To switch the production engine in GitHub Actions without a code change, set the repository variable `DUCKS_AUDIO_ENGINE` (`native` or `juce`) under **Settings → Secrets and variables → Actions → Variables**, or pick `audio_engine` when running `workflow_dispatch`.
 
 ---
 
@@ -72,7 +71,7 @@ $env:BAZEL_VC = "C:\Program Files\Microsoft Visual Studio\18\Community\VC"
 2. Run the full Bazel test suite and build:
    ```powershell
    bazel test --test_output=errors //backend/... //audio/... //ui/... //tools/...
-   bazel build //backend/cmd:main //audio/ducks:main //third_party/javascript/uiohook:uiohook_js //ui:build //ui:package
+   bazel build //backend/cmd:main //audio/native:main //ui/native/hotkeys:hotkeys_js //ui:build //ui:package
    ```
 3. Review commits since the previous release tag to decide whether this is a `patch`, `minor`, or `major` bump:
    - **`jj`:**
@@ -96,7 +95,7 @@ If visible UI changes landed since the last release, refresh any affected screen
    ```powershell
    bazel run //tools:bump_version -- <patch|minor|major>
    ```
-2. Review status and diff to confirm `ui/package.json`, `MODULE.bazel`, `audio/ducks/duck_juce.cc`, `docs/index.html`, and `docs/docs.html` all match `X.Y.Z`, then commit `chore(release): vX.Y.Z`:
+2. Review status and diff to confirm `ui/package.json`, `MODULE.bazel`, `audio/native/main.cc`, `docs/index.html`, and `docs/docs.html` all match `X.Y.Z`, then commit `chore(release): vX.Y.Z`:
    - **`jj`:**
      ```bash
      jj status
@@ -109,7 +108,7 @@ If visible UI changes landed since the last release, refresh any affected screen
      ```bash
      git status
      git diff --stat
-     git add ui/package.json MODULE.bazel audio/ducks/duck_juce.cc docs/index.html docs/docs.html
+     git add ui/package.json MODULE.bazel audio/native/main.cc docs/index.html docs/docs.html
      # If screenshots were refreshed:
      # git add docs/assets/
      git commit -m "chore(release): vX.Y.Z"
@@ -206,7 +205,7 @@ Replace the auto-generated commit list with concise, user-facing release notes:
 
 ## Known Pitfalls & Conventions
 
-- **Bundled resources**: Every packaged build must include `resources/bin/ducks-engine.exe`, `resources/config/ducks.default.toml`, `resources/native/uiohook/uiohook.node`, and `resources/proto/audio.proto`. CI explicitly verifies all four before running `vpk pack`.
+- **Bundled resources**: Every packaged build must include `resources/bin/ducks-engine.exe`, `resources/config/ducks.default.toml`, `resources/native/hotkeys/hotkeys.node`, and `resources/proto/audio.proto`. CI explicitly verifies all four before running `vpk pack`.
 - **Velopack `win` channel & first release**: Clients fetch `https://github.com/duhruh/ducks/releases/latest/download/releases.win.json` directly (no GitHub Pages dependency for auto-updates). `vpk download github` uses `continue-on-error: true`, so the first Velopack release ships full `.nupkg` only; deltas generate automatically from release #2 onward.
 - **Unsigned build status**: Builds are currently unsigned (Windows SmartScreen warning on initial install). When signing credentials are ready, add `--signParams` / `--azureTrustedSignFile` above `vpk "[win]" pack` in `.github/workflows/release.yml`.
-- **Child process cleanup on update**: Ducks closes `ducks-engine.exe`, stops `uiohook`, and closes gRPC streams before calling `waitExitThenApplyUpdate` so Windows file locks never block atomic updates.
+- **Child process cleanup on update**: Ducks closes `ducks-engine.exe`, stops native hotkeys, and closes gRPC streams before calling `waitExitThenApplyUpdate` so Windows file locks never block atomic updates.

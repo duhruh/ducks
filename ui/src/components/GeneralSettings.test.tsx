@@ -12,9 +12,8 @@ import GeneralSettings, { type GeneralSettingsProps } from "./GeneralSettings";
 
 const baseSettings: SettingsState = {
   ducks: {
-    exe: "C:/dev/audio/ducks/main.exe",
+    exe: "C:/dev/audio/native/main.exe",
     configPath: "C:/dev/audio/ducks.toml",
-    engineVariant: "native",
     autoStartEngine: true,
     onboardingCompleted: true,
     launchAtStartup: false,
@@ -105,7 +104,7 @@ describe("GeneralSettings", () => {
 
     fireEvent.click(screen.getByTestId("start-ducks-button"));
     expect(props.updateProcessConfig).toHaveBeenCalledWith(
-      "C:/dev/audio/ducks/main.exe",
+      "C:/dev/audio/native/main.exe",
       "C:/dev/audio/ducks.toml"
     );
     expect(props.onStart).toHaveBeenCalledTimes(1);

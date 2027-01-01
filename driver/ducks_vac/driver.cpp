@@ -11,9 +11,6 @@
  *
  * Link libraries (WDK):
  *   portcls.lib, ksguid.lib, stdunk.lib, ntoskrnl.lib, hal.lib
- *
- * NOTE: Not built by Bazel because the WDK toolchain is not present in the
- *       standard Ducks app build environment. See README.md & build-driver.ps1.
  */
 
 #include <ntddk.h>

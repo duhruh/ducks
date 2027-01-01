@@ -77,7 +77,7 @@ ELECTRON_DEPS = [
     "//ui/electron:zip_extract",
     "//ui/public:electron",
     "//ui/electron:audio_proto",
-    "//third_party/javascript/uiohook:uiohook_js",
+    "//ui/native/hotkeys:hotkeys_js",
     ":node_modules/@grpc/grpc-js",
     ":node_modules/@grpc/proto-loader",
     ":node_modules/electron",
@@ -90,7 +90,7 @@ PACKAGE_RESOURCES = [
     "//ui/electron:ducks_engine",
     "//ui/electron:ducks_vac_installer",
     "//ui/electron:ducks_default_config",
-    "//ui/electron:uiohook_packaged",
+    "//ui/electron:hotkeys_packaged",
 ]
 
 string_flag(
@@ -266,7 +266,6 @@ native_js_binary(
     chdir = package_name(),
     data = UI_DEPS + ELECTRON_DEPS + [
         "//audio:ducks.example.toml",
-        "//audio/ducks:main",
         "//audio/native:main",
         "//backend:ducks.dev.toml",
         "//backend/cmd:main",
@@ -284,16 +283,14 @@ native_js_binary(
     entry_point = "stack_dev.mjs",
     env = select({
         "@platforms//os:windows": {
-            "AUDIO_BIN": "$(rlocationpath //audio/ducks:main)",
-            "NATIVE_AUDIO_BIN": "$(rlocationpath //audio/native:main)",
+            "AUDIO_BIN": "$(rlocationpath //audio/native:main)",
             "AUDIO_CONFIG": "$(rlocationpath //audio:ducks.example.toml)",
             "BACKEND_BIN": "$(rlocationpath //backend/cmd:main)",
             "BACKEND_CONFIG": "$(rlocationpath //backend:ducks.dev.toml)",
             "ELECTRON_BIN": "$(rlocationpath @electron_win_x64//:electron_exe)",
         },
         "//conditions:default": {
-            "AUDIO_BIN": "$(rlocationpath //audio/ducks:main)",
-            "NATIVE_AUDIO_BIN": "$(rlocationpath //audio/native:main)",
+            "AUDIO_BIN": "$(rlocationpath //audio/native:main)",
             "AUDIO_CONFIG": "$(rlocationpath //audio:ducks.example.toml)",
             "BACKEND_BIN": "$(rlocationpath //backend/cmd:main)",
             "BACKEND_CONFIG": "$(rlocationpath //backend:ducks.dev.toml)",
@@ -301,7 +298,6 @@ native_js_binary(
     }),
     no_copy_to_bin = [
         "//audio:ducks.example.toml",
-        "//audio/ducks:main",
         "//audio/native:main",
         "//backend:ducks.dev.toml",
         "//backend/cmd:main",

@@ -1,6 +1,5 @@
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
-load("@bazel_skylib//rules:write_file.bzl", "write_file")
 
 copy_file(
     name = "audio_proto_file",
@@ -13,22 +12,6 @@ copy_file(
     src = "//audio/native:main",
     out = "bin/ducks-engine.exe",
     is_executable = True,
-)
-
-copy_file(
-    name = "ducks_engine_legacy_bin",
-    src = "//audio/ducks:main",
-    out = "bin/ducks-engine-legacy.exe",
-    is_executable = True,
-)
-
-write_file(
-    name = "ducks_default_engine_file",
-    content = select({
-        "//audio:use_native_engine": ["native"],
-        "//conditions:default": ["juce"],
-    }),
-    out = "config/default-engine.txt",
 )
 
 copy_file(
@@ -45,15 +28,15 @@ copy_file(
 )
 
 copy_file(
-    name = "uiohook_packaged_node",
-    src = "//third_party/javascript/uiohook:uiohook_node_bin",
-    out = "native/uiohook/uiohook.node",
+    name = "hotkeys_packaged_node",
+    src = "//ui/native/hotkeys:hotkeys_node_bin",
+    out = "native/hotkeys/hotkeys.node",
 )
 
 copy_file(
-    name = "uiohook_packaged_index",
-    src = "//third_party/javascript/uiohook:index.js",
-    out = "native/uiohook/index.js",
+    name = "hotkeys_packaged_index",
+    src = "//ui/native/hotkeys:index.js",
+    out = "native/hotkeys/index.js",
 )
 
 js_library(
@@ -65,9 +48,7 @@ js_library(
 js_library(
     name = "ducks_engine",
     srcs = [
-        ":ducks_default_engine_file",
         ":ducks_engine_bin",
-        ":ducks_engine_legacy_bin",
     ],
     visibility = ["//visibility:public"],
 )
@@ -85,10 +66,10 @@ js_library(
 )
 
 js_library(
-    name = "uiohook_packaged",
+    name = "hotkeys_packaged",
     srcs = [
-        ":uiohook_packaged_index",
-        ":uiohook_packaged_node",
+        ":hotkeys_packaged_index",
+        ":hotkeys_packaged_node",
     ],
     visibility = ["//visibility:public"],
 )
@@ -123,7 +104,7 @@ js_library(
     visibility = ["//visibility:public"],
     deps = [
         ":logger",
-        "//third_party/javascript/uiohook:uiohook_js",
+        "//ui/native/hotkeys:hotkeys_js",
         "//ui:node_modules/electron",
     ],
 )
