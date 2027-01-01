@@ -251,4 +251,49 @@ func TestService(t *testing.T) {
 			t.Fatalf("expected send to succeed after window expiry, got %v", err)
 		}
 	})
+
+	t.Run("rewrites firebaseapp action links to branded Ducks handler", func(t *testing.T) {
+		raw := "https://ducks-duhruh.firebaseapp.com/__/auth/action?mode=verifyEmail&oobCode=CODE123&apiKey=KEY&lang=en"
+		links := &fakeLinkGen{link: raw}
+		sender := &fakeSender{}
+		svc := NewService(links, sender, "Ducks <noreply@mail.ducks.duhruh.dev>")
+
+		if err := svc.SendVerificationEmail(context.Background(), "user@ducks.audio", "Ducky"); err != nil {
+			t.Fatalf("SendVerificationEmail() error = %v", err)
+		}
+		msg := sender.calls[0]
+		if !strings.Contains(msg.HTML, "https://duhruh.me/ducks/auth-action.html") || !strings.Contains(msg.Text, "https://duhruh.me/ducks/auth-action.html") {
+			t.Errorf("expected rewritten action link in HTML and text:\nHTML=%s\nText=%s", msg.HTML, msg.Text)
+		}
+		if strings.Contains(msg.HTML, "firebaseapp.com") || strings.Contains(msg.Text, "firebaseapp.com") {
+			t.Errorf("expected firebaseapp.com host to be stripped from sent email")
+		}
+	})
+}
+
+func TestRewriteActionLink(t *testing.T) {
+	t.Run("rewrites verifyEmail link and preserves lang while stripping apiKey", func(t *testing.T) {
+		raw := "https://ducks-duhruh.firebaseapp.com/__/auth/action?mode=verifyEmail&oobCode=abc_123&apiKey=secret&lang=en"
+		got := RewriteActionLink(raw, defaultActionPageURL)
+		want := "https://duhruh.me/ducks/auth-action.html?lang=en&mode=verifyEmail&oobCode=abc_123"
+		if got != want {
+			t.Fatalf("got %q, want %q", got, want)
+		}
+	})
+
+	t.Run("rewrites resetPassword link without lang", func(t *testing.T) {
+		raw := "https://ducks-duhruh.firebaseapp.com/__/auth/action?mode=resetPassword&oobCode=xyz&apiKey=secret"
+		got := RewriteActionLink(raw, defaultActionPageURL)
+		want := "https://duhruh.me/ducks/auth-action.html?mode=resetPassword&oobCode=xyz"
+		if got != want {
+			t.Fatalf("got %q, want %q", got, want)
+		}
+	})
+
+	t.Run("leaves link unchanged when mode or oobCode missing", func(t *testing.T) {
+		raw := "https://example.com/custom?foo=bar"
+		if got := RewriteActionLink(raw, defaultActionPageURL); got != raw {
+			t.Fatalf("got %q, want %q", got, raw)
+		}
+	})
 }

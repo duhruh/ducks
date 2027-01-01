@@ -4,29 +4,63 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
 )
 
 const (
-	defaultMaxPerEmail = 5
-	defaultMaxPerIP    = 20
-	defaultRateWindow  = 10 * time.Minute
+	defaultMaxPerEmail   = 5
+	defaultMaxPerIP      = 20
+	defaultRateWindow    = 10 * time.Minute
+	defaultActionPageURL = "https://duhruh.me/ducks/auth-action.html"
 )
 
 // ErrRateLimited is returned when a sender key exceeds its sliding-window quota.
 var ErrRateLimited = errors.New("too many email requests; please try again later")
 
+// RewriteActionLink rewrites a Firebase Identity Toolkit action URL to the branded
+// Ducks auth-action page while keeping mode, oobCode, and optional lang.
+func RewriteActionLink(rawLink, actionPageURL string) string {
+	pageURL := strings.TrimSpace(actionPageURL)
+	if pageURL == "" {
+		pageURL = defaultActionPageURL
+	}
+	parsedLink, err := url.Parse(strings.TrimSpace(rawLink))
+	if err != nil {
+		return rawLink
+	}
+	q := parsedLink.Query()
+	mode := strings.TrimSpace(q.Get("mode"))
+	oobCode := strings.TrimSpace(q.Get("oobCode"))
+	if mode == "" || oobCode == "" {
+		return rawLink
+	}
+	target, err := url.Parse(pageURL)
+	if err != nil {
+		return rawLink
+	}
+	nextQ := target.Query()
+	nextQ.Set("mode", mode)
+	nextQ.Set("oobCode", oobCode)
+	if lang := strings.TrimSpace(q.Get("lang")); lang != "" {
+		nextQ.Set("lang", lang)
+	}
+	target.RawQuery = nextQ.Encode()
+	return target.String()
+}
+
 // Service orchestrates Firebase OOB link generation, HTML/text rendering, and delivery.
 type Service struct {
-	links       OOBLinkGenerator
-	sender      Sender
-	from        string
-	now         func() time.Time
-	maxPerEmail int
-	maxPerIP    int
-	window      time.Duration
+	links         OOBLinkGenerator
+	sender        Sender
+	from          string
+	actionPageURL string
+	now           func() time.Time
+	maxPerEmail   int
+	maxPerIP      int
+	window        time.Duration
 
 	mu      sync.Mutex
 	buckets map[string][]time.Time
@@ -35,14 +69,15 @@ type Service struct {
 // NewService constructs an auth email service.
 func NewService(links OOBLinkGenerator, sender Sender, from string) *Service {
 	return &Service{
-		links:       links,
-		sender:      sender,
-		from:        strings.TrimSpace(from),
-		now:         time.Now,
-		maxPerEmail: defaultMaxPerEmail,
-		maxPerIP:    defaultMaxPerIP,
-		window:      defaultRateWindow,
-		buckets:     make(map[string][]time.Time),
+		links:         links,
+		sender:        sender,
+		from:          strings.TrimSpace(from),
+		actionPageURL: defaultActionPageURL,
+		now:           time.Now,
+		maxPerEmail:   defaultMaxPerEmail,
+		maxPerIP:      defaultMaxPerIP,
+		window:        defaultRateWindow,
+		buckets:       make(map[string][]time.Time),
 	}
 }
 
@@ -90,6 +125,7 @@ func (s *Service) SendVerificationEmail(ctx context.Context, toEmail, displayNam
 	if err != nil {
 		return fmt.Errorf("generate verification link: %w", err)
 	}
+	link = RewriteActionLink(link, s.actionPageURL)
 
 	subject, htmlBody, textBody := RenderVerifyEmail(displayName, link)
 	if _, err := s.sender.Send(ctx, Message{
@@ -127,6 +163,7 @@ func (s *Service) SendPasswordResetEmail(ctx context.Context, toEmail, clientIP 
 		}
 		return fmt.Errorf("generate password reset link: %w", err)
 	}
+	link = RewriteActionLink(link, s.actionPageURL)
 
 	subject, htmlBody, textBody := RenderPasswordReset(targetEmail, link)
 	if _, err := s.sender.Send(ctx, Message{

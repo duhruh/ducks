@@ -185,8 +185,19 @@
       border: 1px solid transparent;
       transition: transform 0.1s ease, opacity 0.15s ease, background-color 0.15s ease;
     }
-    .btn:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
+    .btn:disabled { opacity: 0.65; cursor: not-allowed; transform: none; }
     .btn:hover:not(:disabled) { transform: translateY(-1px); }
+    .btn-spinner {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.3);
+      border-top-color: currentColor;
+      animation: btnSpin 0.7s linear infinite;
+      flex-shrink: 0;
+      display: inline-block;
+    }
+    @keyframes btnSpin { to { transform: rotate(360deg); } }
     .btn-sm { height: 34px; padding: 0 12px; font-size: 0.8rem; border-radius: 8px; }
     .btn-block { width: 100%; }
     .btn-primary { background: var(--cobalt); color: #ffffff; }
@@ -473,6 +484,7 @@
           <button id="copy-profile-btn" class="btn btn-secondary btn-sm" type="button">Copy Profile Link</button>
           <button id="signout-btn" class="btn btn-danger btn-sm" type="button">Sign Out</button>
         </div>
+        <div id="hero-alert" class="alert hidden" style="width:100%;margin-bottom:0;"></div>
       </section>
 
       <!-- Profile & Avatar Editor -->
@@ -680,6 +692,24 @@
       el.textContent = "";
     }
 
+    async function runWithButtonBusy(btn, busyLabel, fn) {
+      if (!btn || btn.disabled) return;
+      const originalText = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = "";
+      const spinner = document.createElement("span");
+      spinner.className = "btn-spinner";
+      spinner.setAttribute("aria-hidden", "true");
+      btn.appendChild(spinner);
+      btn.appendChild(document.createTextNode(busyLabel));
+      try {
+        return await fn();
+      } finally {
+        btn.disabled = false;
+        btn.textContent = originalText;
+      }
+    }
+
     function getInitials(name, email) {
       const source = String(name || email || "DU").trim();
       const parts = source.split(/\s+/).filter(Boolean);
@@ -834,7 +864,7 @@
       $("view-public-profile-btn").setAttribute("href", profileHref);
     }
 
-    async function applyAvatar(nextUrl) {
+    async function applyAvatar(nextUrl, triggerBtn = null) {
       if (!auth.currentUser) return;
       const alertEl = $("profile-alert");
       hideAlert(alertEl);
@@ -843,14 +873,27 @@
         showAlert(alertEl, "error", checked.error);
         return;
       }
+      const presetBtns = Array.from(document.querySelectorAll("#avatar-preset-grid .preset-btn"));
+      presetBtns.forEach((b) => { b.disabled = true; });
+      const task = async () => {
+        try {
+          await updateProfile(auth.currentUser, { photoURL: checked.url });
+          await auth.currentUser.getIdToken(true);
+          await syncBackendProfile(auth.currentUser, checked.url === "");
+          updateHeroUI(auth.currentUser);
+          showAlert(alertEl, "success", checked.url ? "Profile picture updated." : "Profile picture reset to initials.");
+        } catch (err) {
+          showAlert(alertEl, "error", err.message || "Could not update profile picture.");
+        }
+      };
       try {
-        await updateProfile(auth.currentUser, { photoURL: checked.url });
-        await auth.currentUser.getIdToken(true);
-        await syncBackendProfile(auth.currentUser, checked.url === "");
-        updateHeroUI(auth.currentUser);
-        showAlert(alertEl, "success", checked.url ? "Profile picture updated." : "Profile picture reset to initials.");
-      } catch (err) {
-        showAlert(alertEl, "error", err.message || "Could not update profile picture.");
+        if (triggerBtn) {
+          await runWithButtonBusy(triggerBtn, triggerBtn.dataset.busyLabel || "Saving...", task);
+        } else {
+          await task();
+        }
+      } finally {
+        presetBtns.forEach((b) => { b.disabled = false; });
       }
     }
 
@@ -951,14 +994,14 @@
           toggleBtn.type = "button";
           toggleBtn.className = "btn btn-sm " + (item.published ? "btn-secondary" : "btn-gold");
           toggleBtn.textContent = item.published ? "Make Private" : "Publish";
-          toggleBtn.addEventListener("click", () => void saveChainUpdate(item, { published: !item.published }));
+          toggleBtn.addEventListener("click", () => void runWithButtonBusy(toggleBtn, "Updating...", () => saveChainUpdate(item, { published: !item.published })));
           actions.appendChild(toggleBtn);
 
           const delBtn = document.createElement("button");
           delBtn.type = "button";
           delBtn.className = "btn btn-danger btn-sm";
           delBtn.textContent = "Delete";
-          delBtn.addEventListener("click", () => void handleDeleteChain(item));
+          delBtn.addEventListener("click", () => void runWithButtonBusy(delBtn, "Deleting...", () => handleDeleteChain(item)));
           actions.appendChild(delBtn);
 
           row.appendChild(actions);
@@ -1045,47 +1088,48 @@
       const password = $("auth-password").value;
       const username = $("auth-username").value.trim();
       const submitBtn = $("auth-submit-btn");
-      submitBtn.disabled = true;
+      const busyLabel =
+        authMode === "signin" ? "Signing in..." : authMode === "signup" ? "Creating account..." : "Sending link...";
 
-      try {
-        if (authMode === "signin") {
-          await signInWithEmailAndPassword(auth, email, password);
-        } else if (authMode === "signup") {
-          const cred = await createUserWithEmailAndPassword(auth, email, password);
-          if (username) {
-            await updateProfile(cred.user, { displayName: username });
+      await runWithButtonBusy(submitBtn, busyLabel, async () => {
+        try {
+          if (authMode === "signin") {
+            await signInWithEmailAndPassword(auth, email, password);
+          } else if (authMode === "signup") {
+            const cred = await createUserWithEmailAndPassword(auth, email, password);
+            if (username) {
+              await updateProfile(cred.user, { displayName: username });
+            }
+            await cred.user.getIdToken(true);
+            try {
+              await syncBackendProfile(cred.user);
+              await apiRequest("/v1/auth/send-verification-email", { method: "POST", body: "{}" });
+            } catch {
+              // Account created; verification email can be resent from profile.
+            }
+          } else {
+            try {
+              await apiRequest("/v1/auth/send-password-reset", {
+                method: "POST",
+                body: JSON.stringify({ email }),
+              }, false);
+            } catch {
+              await sendPasswordResetEmail(auth, email);
+            }
+            showAlert(alertEl, "success", `If an account exists for ${email}, a reset link has been sent.`);
           }
-          await cred.user.getIdToken(true);
-          try {
-            await syncBackendProfile(cred.user);
-            await apiRequest("/v1/auth/send-verification-email", { method: "POST", body: "{}" });
-          } catch {
-            // Account created; verification email can be resent from profile.
+        } catch (err) {
+          if (err?.code === "auth/multi-factor-auth-required") {
+            pendingMfaResolver = getMultiFactorResolver(auth, err);
+            $("auth-form").classList.add("hidden");
+            $("mfa-form").classList.remove("hidden");
+            $("mfa-code").value = "";
+            $("mfa-code").focus();
+          } else {
+            showAlert(alertEl, "error", err.message || "Authentication failed.");
           }
-        } else {
-          try {
-            await apiRequest("/v1/auth/send-password-reset", {
-              method: "POST",
-              body: JSON.stringify({ email }),
-            }, false);
-          } catch {
-            await sendPasswordResetEmail(auth, email);
-          }
-          showAlert(alertEl, "success", `If an account exists for ${email}, a reset link has been sent.`);
         }
-      } catch (err) {
-        if (err?.code === "auth/multi-factor-auth-required") {
-          pendingMfaResolver = getMultiFactorResolver(auth, err);
-          $("auth-form").classList.add("hidden");
-          $("mfa-form").classList.remove("hidden");
-          $("mfa-code").value = "";
-          $("mfa-code").focus();
-        } else {
-          showAlert(alertEl, "error", err.message || "Authentication failed.");
-        }
-      } finally {
-        submitBtn.disabled = false;
-      }
+      });
     });
 
     $("mfa-cancel-btn").addEventListener("click", () => {
@@ -1099,42 +1143,50 @@
       if (!pendingMfaResolver) return;
       const alertEl = $("auth-alert");
       hideAlert(alertEl);
-      try {
-        const hint = pendingMfaResolver.hints.find((h) => h.factorId === TotpMultiFactorGenerator.FACTOR_ID);
-        if (!hint) throw new Error("No TOTP authenticator factor found on this account.");
-        const assertion = TotpMultiFactorGenerator.assertionForSignIn(hint.uid, $("mfa-code").value.trim());
-        await pendingMfaResolver.resolveSignIn(assertion);
-        pendingMfaResolver = null;
-      } catch (err) {
-        showAlert(alertEl, "error", err.message || "Invalid verification code.");
-      }
+      const submitBtn = $("mfa-form").querySelector('button[type="submit"]');
+      await runWithButtonBusy(submitBtn, "Verifying...", async () => {
+        try {
+          const hint = pendingMfaResolver.hints.find((h) => h.factorId === TotpMultiFactorGenerator.FACTOR_ID);
+          if (!hint) throw new Error("No TOTP authenticator factor found on this account.");
+          const assertion = TotpMultiFactorGenerator.assertionForSignIn(hint.uid, $("mfa-code").value.trim());
+          await pendingMfaResolver.resolveSignIn(assertion);
+          pendingMfaResolver = null;
+        } catch (err) {
+          showAlert(alertEl, "error", err.message || "Invalid verification code.");
+        }
+      });
     });
 
     $("signout-btn").addEventListener("click", () => void signOut(auth));
 
-    $("resend-verify-btn").addEventListener("click", async () => {
-      const alertEl = $("profile-alert");
+    $("resend-verify-btn").addEventListener("click", () => {
+      const alertEl = $("hero-alert");
       hideAlert(alertEl);
-      try {
-        await apiRequest("/v1/auth/send-verification-email", { method: "POST", body: "{}" });
-        showAlert(alertEl, "success", "Verification email sent. Check your inbox.");
-      } catch (err) {
-        showAlert(alertEl, "error", err.message || "Failed to send verification email.");
-      }
+      void runWithButtonBusy($("resend-verify-btn"), "Sending...", async () => {
+        try {
+          await apiRequest("/v1/auth/send-verification-email", { method: "POST", body: "{}" });
+          showAlert(alertEl, "success", "Verification email sent. Check your inbox.");
+        } catch (err) {
+          showAlert(alertEl, "error", err.message || "Failed to send verification email.");
+        }
+      });
     });
 
     $("copy-profile-btn").addEventListener("click", () => {
       const displayName = auth.currentUser?.displayName || "Ducks User";
       const query = backendUserUuid ? `?id=${encodeURIComponent(backendUserUuid)}` : `?u=${encodeURIComponent(displayName)}`;
       const url = `https://duhruh.me/ducks/creator.html${query}`;
+      const btn = $("copy-profile-btn");
       navigator.clipboard?.writeText(url).then(() => {
-        showAlert($("profile-alert"), "success", "Public creator profile link copied.");
+        showAlert($("hero-alert"), "success", "Public creator profile link copied.");
+        btn.textContent = "Copied!";
+        window.setTimeout(() => { btn.textContent = "Copy Profile Link"; }, 1800);
       }).catch(() => {
-        showAlert($("profile-alert"), "error", `Copy failed. Share URL: ${url}`);
+        showAlert($("hero-alert"), "error", `Copy failed. Share URL: ${url}`);
       });
     });
 
-    $("save-username-btn").addEventListener("click", async () => {
+    $("save-username-btn").addEventListener("click", () => {
       if (!auth.currentUser) return;
       const alertEl = $("profile-alert");
       hideAlert(alertEl);
@@ -1143,30 +1195,35 @@
         showAlert(alertEl, "error", "Display name must be between 2 and 40 characters.");
         return;
       }
-      try {
-        await updateProfile(auth.currentUser, { displayName: nextName });
-        await auth.currentUser.getIdToken(true);
-        await syncBackendProfile(auth.currentUser);
-        updateHeroUI(auth.currentUser);
-        showAlert(alertEl, "success", "Display name updated.");
-      } catch (err) {
-        showAlert(alertEl, "error", err.message || "Failed to update display name.");
-      }
+      void runWithButtonBusy($("save-username-btn"), "Saving...", async () => {
+        try {
+          await updateProfile(auth.currentUser, { displayName: nextName });
+          await auth.currentUser.getIdToken(true);
+          await syncBackendProfile(auth.currentUser);
+          updateHeroUI(auth.currentUser);
+          showAlert(alertEl, "success", "Display name updated.");
+        } catch (err) {
+          showAlert(alertEl, "error", err.message || "Failed to update display name.");
+        }
+      });
     });
 
+    $("use-gravatar-btn").dataset.busyLabel = "Checking Gravatar...";
     $("use-gravatar-btn").addEventListener("click", async () => {
       if (!auth.currentUser?.email) return;
       const url = await buildGravatarUrl(auth.currentUser.email);
-      await applyAvatar(url);
+      await applyAvatar(url, $("use-gravatar-btn"));
     });
 
-    $("reset-avatar-btn").addEventListener("click", () => void applyAvatar(""));
+    $("reset-avatar-btn").dataset.busyLabel = "Resetting...";
+    $("reset-avatar-btn").addEventListener("click", () => void applyAvatar("", $("reset-avatar-btn")));
 
+    $("save-custom-avatar-btn").dataset.busyLabel = "Applying...";
     $("save-custom-avatar-btn").addEventListener("click", () => {
-      void applyAvatar($("custom-avatar-input").value);
+      void applyAvatar($("custom-avatar-input").value, $("save-custom-avatar-btn"));
     });
 
-    $("refresh-chains-btn").addEventListener("click", () => void loadMyChains());
+    $("refresh-chains-btn").addEventListener("click", () => void runWithButtonBusy($("refresh-chains-btn"), "Refreshing...", loadMyChains));
 
     $("cancel-listing-btn").addEventListener("click", () => {
       editingChain = null;
@@ -1184,9 +1241,11 @@
         .filter(Boolean)
         .slice(0, 5);
       const published = $("listing-published").checked;
-      await saveChainUpdate(editingChain, { name, description, tags, published });
-      editingChain = null;
-      $("edit-listing-modal").classList.add("hidden");
+      await runWithButtonBusy($("save-listing-btn"), "Saving...", async () => {
+        await saveChainUpdate(editingChain, { name, description, tags, published });
+        editingChain = null;
+        $("edit-listing-modal").classList.add("hidden");
+      });
     });
 
     $("password-form").addEventListener("submit", async (e) => {
@@ -1205,34 +1264,38 @@
         showAlert(alertEl, "error", "New passwords do not match.");
         return;
       }
-      try {
-        const cred = EmailAuthProvider.credential(auth.currentUser.email, cur);
-        await reauthenticateWithCredential(auth.currentUser, cred);
-        await updatePassword(auth.currentUser, next);
-        $("current-password").value = "";
-        $("new-password").value = "";
-        $("confirm-password").value = "";
-        showAlert(alertEl, "success", "Password updated successfully.");
-      } catch (err) {
-        showAlert(alertEl, "error", err.message || "Could not update password.");
-      }
+      await runWithButtonBusy($("update-password-btn"), "Updating...", async () => {
+        try {
+          const cred = EmailAuthProvider.credential(auth.currentUser.email, cur);
+          await reauthenticateWithCredential(auth.currentUser, cred);
+          await updatePassword(auth.currentUser, next);
+          $("current-password").value = "";
+          $("new-password").value = "";
+          $("confirm-password").value = "";
+          showAlert(alertEl, "success", "Password updated successfully.");
+        } catch (err) {
+          showAlert(alertEl, "error", err.message || "Could not update password.");
+        }
+      });
     });
 
-    $("send-reset-btn").addEventListener("click", async () => {
+    $("send-reset-btn").addEventListener("click", () => {
       const email = auth.currentUser?.email;
       if (!email) return;
       const alertEl = $("security-alert");
       hideAlert(alertEl);
-      try {
-        await apiRequest("/v1/auth/send-password-reset", {
-          method: "POST",
-          body: JSON.stringify({ email }),
-        }, false);
-        showAlert(alertEl, "success", `Password reset email sent to ${email}.`);
-      } catch {
-        await sendPasswordResetEmail(auth, email);
-        showAlert(alertEl, "success", `Password reset email sent to ${email}.`);
-      }
+      void runWithButtonBusy($("send-reset-btn"), "Sending...", async () => {
+        try {
+          await apiRequest("/v1/auth/send-password-reset", {
+            method: "POST",
+            body: JSON.stringify({ email }),
+          }, false);
+          showAlert(alertEl, "success", `Password reset email sent to ${email}.`);
+        } catch {
+          await sendPasswordResetEmail(auth, email);
+          showAlert(alertEl, "success", `Password reset email sent to ${email}.`);
+        }
+      });
     });
 
     $("open-delete-account-btn").addEventListener("click", () => {
@@ -1255,19 +1318,21 @@
         showAlert(alertEl, "error", "Please type DELETE to confirm.");
         return;
       }
-      try {
-        const cred = EmailAuthProvider.credential(auth.currentUser.email, $("delete-password").value);
-        await reauthenticateWithCredential(auth.currentUser, cred);
+      await runWithButtonBusy($("confirm-delete-account-btn"), "Deleting...", async () => {
         try {
-          await apiRequest("/v1/user", { method: "DELETE" });
-        } catch {
-          // Proceed deleting Firebase account if backend profile is missing.
+          const cred = EmailAuthProvider.credential(auth.currentUser.email, $("delete-password").value);
+          await reauthenticateWithCredential(auth.currentUser, cred);
+          try {
+            await apiRequest("/v1/user", { method: "DELETE" });
+          } catch {
+            // Proceed deleting Firebase account if backend profile is missing.
+          }
+          await deleteUser(auth.currentUser);
+          $("delete-account-modal").classList.add("hidden");
+        } catch (err) {
+          showAlert(alertEl, "error", err.message || "Could not delete account.");
         }
-        await deleteUser(auth.currentUser);
-        $("delete-account-modal").classList.add("hidden");
-      } catch (err) {
-        showAlert(alertEl, "error", err.message || "Could not delete account.");
-      }
+      });
     });
 
     onAuthStateChanged(auth, async (user) => {
