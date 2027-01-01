@@ -267,6 +267,8 @@ export interface DucksApi {
       openAtLogin: boolean;
       startMinimized: boolean;
     }) => Promise<{ ok: boolean; error?: string }>;
+    consumePendingDeepLink?: () => Promise<string | null>;
+    onDeepLink?: (cb: (url: string) => void) => () => void;
   };
   virtualDriver?: {
     getStatus: () => Promise<VirtualDriverInstallerStatus>;

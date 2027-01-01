@@ -10,6 +10,7 @@ import (
 
 	"github.com/duhruh/ducks/backend/pkg/auth"
 	"github.com/duhruh/ducks/backend/pkg/email"
+	"github.com/duhruh/ducks/backend/pkg/models"
 	"github.com/duhruh/ducks/backend/pkg/prefs"
 	"github.com/google/uuid"
 	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
@@ -251,4 +252,156 @@ func TestServeUserPreferences(t *testing.T) {
 	if getRec2.Code != http.StatusOK || !strings.Contains(getRec2.Body.String(), `"mixer":{"enabled":true}`) {
 		t.Fatalf("GET after PUT = %d %s", getRec2.Code, getRec2.Body.String())
 	}
+}
+
+type fakeGraphRepo struct {
+	graphs map[uuid.UUID]*models.Graph
+}
+
+func (f *fakeGraphRepo) Save(g *models.Graph) error {
+	f.graphs[g.UUID] = g
+	return nil
+}
+
+func (f *fakeGraphRepo) Find(id uuid.UUID) (*models.Graph, error) {
+	if g, ok := f.graphs[id]; ok {
+		return g, nil
+	}
+	return nil, errors.New("not found")
+}
+
+func (f *fakeGraphRepo) Delete(g *models.Graph) error {
+	delete(f.graphs, g.UUID)
+	return nil
+}
+
+func (f *fakeGraphRepo) List(page int, owner *uuid.UUID, includeUnPublished bool) ([]models.Graph, error) {
+	return nil, nil
+}
+
+type fakeUserRepo struct {
+	users map[uuid.UUID]*models.User
+}
+
+func (f *fakeUserRepo) Save(u *models.User) error {
+	f.users[u.UUID] = u
+	return nil
+}
+
+func (f *fakeUserRepo) Find(id uuid.UUID) (*models.User, error) {
+	if u, ok := f.users[id]; ok {
+		return u, nil
+	}
+	return nil, errors.New("not found")
+}
+
+func (f *fakeUserRepo) FindByEmail(email string, deleted bool) (*models.User, error) {
+	return nil, errors.New("not found")
+}
+
+func (f *fakeUserRepo) Delete(u *models.User) error {
+	delete(f.users, u.UUID)
+	return nil
+}
+
+func TestServePublicGraph(t *testing.T) {
+	ownerID := uuid.New()
+	pubID := uuid.New()
+	draftID := uuid.New()
+
+	graphRepo := &fakeGraphRepo{
+		graphs: map[uuid.UUID]*models.Graph{
+			pubID: {
+				UUID:          pubID,
+				Name:          "Broadcast Vox",
+				Owner:         ownerID,
+				Published:     true,
+				Description:   "Clean voice chain",
+				FavoriteCount: 7,
+			},
+			draftID: {
+				UUID:      draftID,
+				Name:      "Private Draft",
+				Owner:     ownerID,
+				Published: false,
+			},
+		},
+	}
+	graphRepo.graphs[pubID].SetTagList([]string{"vocal", "podcast"})
+	userRepo := &fakeUserRepo{
+		users: map[uuid.UUID]*models.User{
+			ownerID: {
+				UUID:     ownerID,
+				Username: "duhruh",
+				Email:    "secret@example.com",
+				PhotoURL: "https://example.com/avatar.png",
+			},
+		},
+	}
+
+	t.Run("returns 503 when graph repo is nil", func(t *testing.T) {
+		mux := runtime.NewServeMux()
+		if err := servePublicGraph(mux, nil, nil, nil); err != nil {
+			t.Fatalf("servePublicGraph() error = %v", err)
+		}
+		req := httptest.NewRequest(http.MethodGet, "/v1/public/graphs/"+pubID.String(), nil)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("status = %d, want 503", rec.Code)
+		}
+	})
+
+	mux := runtime.NewServeMux()
+	if err := servePublicGraph(mux, graphRepo, userRepo, nil); err != nil {
+		t.Fatalf("servePublicGraph() error = %v", err)
+	}
+
+	t.Run("returns 200 for published graph with owner metadata and no email", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/v1/public/graphs/"+pubID.String(), nil)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body=%s)", rec.Code, rec.Body.String())
+		}
+		if cc := rec.Header().Get("Cache-Control"); cc != "public, max-age=60" {
+			t.Errorf("Cache-Control = %q, want public, max-age=60", cc)
+		}
+		body := rec.Body.String()
+		for _, want := range []string{`"name":"Broadcast Vox"`, `"ownerUsername":"duhruh"`, `"ownerPhotoUrl":"https://example.com/avatar.png"`, `"favoriteCount":7`, `"Clean voice chain"`} {
+			if !strings.Contains(body, want) {
+				t.Errorf("response body missing %s: %s", want, body)
+			}
+		}
+		if strings.Contains(body, "secret@example.com") {
+			t.Errorf("response body leaked owner email: %s", body)
+		}
+	})
+
+	t.Run("returns 404 for unpublished draft", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/v1/public/graphs/"+draftID.String(), nil)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("status = %d, want 404", rec.Code)
+		}
+	})
+
+	t.Run("returns 404 for missing graph", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/v1/public/graphs/"+uuid.New().String(), nil)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("status = %d, want 404", rec.Code)
+		}
+	})
+
+	t.Run("returns 400 for invalid UUID", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/v1/public/graphs/not-a-uuid", nil)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("status = %d, want 400", rec.Code)
+		}
+	})
 }

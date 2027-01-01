@@ -153,7 +153,7 @@ func main() {
 
 	servers := []server.WaitGroupServerGenerator{
 		server.GenerateGRPCWaitGroup(appConfig, defaultLogger.WithFields(log.Fields{"transport": "GRPC"}), grpcListener, authServer, graphServer, tokenVerifier),
-		server.GenerateHTTPWaitGroup(appConfig, defaultLogger.WithFields(log.Fields{"transport": "HTTP"}), httpListener, appConfig.Gateway.BackendAddress, tokenVerifier, emailService, prefsStore),
+		server.GenerateHTTPWaitGroup(appConfig, defaultLogger.WithFields(log.Fields{"transport": "HTTP"}), httpListener, appConfig.Gateway.BackendAddress, tokenVerifier, emailService, prefsStore, graphRepository, userRepository),
 	}
 
 	for _, serverWg := range servers {

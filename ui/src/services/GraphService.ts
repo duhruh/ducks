@@ -74,6 +74,21 @@ class GraphService {
     });
   };
 
+  readPublicGraph = async (uuid: string): Promise<OwnedGraphResponse> => {
+    if (!this.baseUrl) {
+      throw new Error("Graph service endpoint is not configured");
+    }
+    const res = await fetch(
+      `${this.baseUrl}/v1/public/graphs/${encodeURIComponent(uuid)}`,
+      { method: "GET" }
+    );
+    if (!res.ok) {
+      const text = await res.text();
+      throw new Error(`Public Graph API ${res.status}: ${text || res.statusText}`);
+    }
+    return (await res.json()) as OwnedGraphResponse;
+  };
+
   updateGraph = async (
     uuid: string,
     body: { graph: Partial<OwnedGraph> }

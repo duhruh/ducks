@@ -1,5 +1,6 @@
 import ContentCopyRoundedIcon from "@mui/icons-material/ContentCopyRounded";
 import DeviceHubRoundedIcon from "@mui/icons-material/DeviceHubRounded";
+import LinkRoundedIcon from "@mui/icons-material/LinkRounded";
 import OpenInNewRoundedIcon from "@mui/icons-material/OpenInNewRounded";
 import StarBorderRoundedIcon from "@mui/icons-material/StarBorderRounded";
 import StarRoundedIcon from "@mui/icons-material/StarRounded";
@@ -7,6 +8,7 @@ import WorkspacesRoundedIcon from "@mui/icons-material/WorkspacesRounded";
 import {
   Box,
   Button,
+  ButtonBase,
   Chip,
   IconButton,
   Paper,
@@ -19,12 +21,20 @@ import { DECK_COLORS } from "../theme";
 import type { OwnedGraph } from "../types/models";
 import UserAvatar from "./UserAvatar";
 
+export interface GraphCreatorSelection {
+  key: string;
+  name: string;
+  photoUrl?: string;
+}
+
 export interface GraphListProps {
   graphs: OwnedGraph[];
   favoriteUuids?: string[];
   onFavorite?: (graph: OwnedGraph) => void;
   onLoadInEditor?: (graph: OwnedGraph) => void;
   onClone?: (graph: OwnedGraph) => void;
+  onShare?: (graph: OwnedGraph) => void;
+  onSelectCreator?: (creator: GraphCreatorSelection) => void;
 }
 
 const GraphList = ({
@@ -33,6 +43,8 @@ const GraphList = ({
   onFavorite,
   onLoadInEditor,
   onClone,
+  onShare,
+  onSelectCreator,
 }: GraphListProps) => {
   return (
     <Box
@@ -88,33 +100,103 @@ const GraphList = ({
                 <Typography variant="h6" noWrap sx={{ color: "#f8fafc" }}>
                   {graph.name || graph.graph?.id}
                 </Typography>
-                {authorLabel && (
-                  <Box
-                    data-testid={`graph-author-${uuid || i}`}
-                    sx={{
-                      mt: 0.7,
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: 0.75,
-                    }}
-                  >
-                    <UserAvatar
-                      photoURL={graph.ownerPhotoUrl}
-                      initials={getUserInitials(authorLabel)}
-                      size={22}
-                      borderRadius="7px"
-                    />
-                    <Typography
-                      variant="caption"
-                      noWrap
-                      sx={{ color: "#cbd5e1", fontWeight: 500 }}
+                {authorLabel &&
+                  (onSelectCreator ? (
+                    <Tooltip title={`View chains by ${authorLabel}`}>
+                      <ButtonBase
+                        data-testid={`graph-author-button-${uuid || i}`}
+                        onClick={() =>
+                          onSelectCreator({
+                            key: graph.owner || authorLabel,
+                            name: authorLabel,
+                            photoUrl: graph.ownerPhotoUrl,
+                          })
+                        }
+                        sx={{
+                          mt: 0.7,
+                          px: 0.5,
+                          py: 0.25,
+                          ml: -0.5,
+                          borderRadius: "8px",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 0.75,
+                          transition: "background-color 0.15s ease",
+                          "&:hover": {
+                            backgroundColor: "rgba(96, 165, 250, 0.14)",
+                          },
+                        }}
+                      >
+                        <Box
+                          data-testid={`graph-author-${uuid || i}`}
+                          sx={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 0.75,
+                          }}
+                        >
+                          <UserAvatar
+                            photoURL={graph.ownerPhotoUrl}
+                            initials={getUserInitials(authorLabel)}
+                            size={22}
+                            borderRadius="7px"
+                          />
+                          <Typography
+                            variant="caption"
+                            noWrap
+                            sx={{ color: "#cbd5e1", fontWeight: 500 }}
+                          >
+                            by {authorLabel}
+                          </Typography>
+                        </Box>
+                      </ButtonBase>
+                    </Tooltip>
+                  ) : (
+                    <Box
+                      data-testid={`graph-author-${uuid || i}`}
+                      sx={{
+                        mt: 0.7,
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 0.75,
+                      }}
                     >
-                      by {authorLabel}
-                    </Typography>
-                  </Box>
-                )}
+                      <UserAvatar
+                        photoURL={graph.ownerPhotoUrl}
+                        initials={getUserInitials(authorLabel)}
+                        size={22}
+                        borderRadius="7px"
+                      />
+                      <Typography
+                        variant="caption"
+                        noWrap
+                        sx={{ color: "#cbd5e1", fontWeight: 500 }}
+                      >
+                        by {authorLabel}
+                      </Typography>
+                    </Box>
+                  ))}
               </Box>
               <Box sx={{ display: "flex", alignItems: "center", gap: 0.4 }}>
+                {onShare && uuid && (
+                  <Tooltip title="Copy share link">
+                    <IconButton
+                      aria-label="copy share link"
+                      size="small"
+                      onClick={() => onShare(graph)}
+                      data-testid={`share-graph-${uuid || i}`}
+                      sx={{
+                        color: "#94a3b8",
+                        "&:hover": {
+                          color: DECK_COLORS.blueLight,
+                          backgroundColor: "rgba(41, 121, 255, 0.12)",
+                        },
+                      }}
+                    >
+                      <LinkRoundedIcon sx={{ fontSize: 18 }} />
+                    </IconButton>
+                  </Tooltip>
+                )}
                 {favCount > 0 && (
                   <Typography
                     variant="caption"

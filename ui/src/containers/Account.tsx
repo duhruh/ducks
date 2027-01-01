@@ -5,6 +5,7 @@ import CloudUploadRoundedIcon from "@mui/icons-material/CloudUploadRounded";
 import DeleteForeverRoundedIcon from "@mui/icons-material/DeleteForeverRounded";
 import EditRoundedIcon from "@mui/icons-material/EditRounded";
 import ExtensionRoundedIcon from "@mui/icons-material/ExtensionRounded";
+import LinkRoundedIcon from "@mui/icons-material/LinkRounded";
 import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
 import LogoutRoundedIcon from "@mui/icons-material/LogoutRounded";
 import PhotoCameraRoundedIcon from "@mui/icons-material/PhotoCameraRounded";
@@ -25,6 +26,7 @@ import {
   DialogContent,
   DialogTitle,
   Divider,
+  IconButton,
   LinearProgress,
   Paper,
   TextField,
@@ -42,6 +44,7 @@ import PublishChainDialog, {
 import UserAvatar from "../components/UserAvatar";
 import { isFirebaseAuthEnabled } from "../config/firebase";
 import { getUserInitials } from "../data/avatarPresets";
+import { buildChainShareWebUrl } from "../utils/deepLinks";
 import {
   changeUserPassword,
   deleteCurrentAccount,
@@ -407,6 +410,22 @@ const Account = () => {
       });
     } finally {
       setPublishingUuid(null);
+    }
+  };
+
+  const handleCopyShareLink = async (uuid: string) => {
+    const shareUrl = buildChainShareWebUrl(uuid);
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setSyncMessage({
+        severity: "success",
+        text: "Share link copied to clipboard.",
+      });
+    } catch {
+      setSyncMessage({
+        severity: "error",
+        text: `Could not copy link automatically. Share URL: ${shareUrl}`,
+      });
     }
   };
 
@@ -1084,7 +1103,27 @@ const Account = () => {
                         </Typography>
                       </Box>
                       {item.uuid && (
-                        <Box sx={{ display: "flex", gap: 1 }}>
+                        <Box sx={{ display: "flex", gap: 1, alignItems: "center" }}>
+                          {isPub && (
+                            <Tooltip title="Copy share link">
+                              <IconButton
+                                size="small"
+                                aria-label="copy share link"
+                                onClick={() => void handleCopyShareLink(item.uuid!)}
+                                data-testid={`cloud-graph-share-${item.uuid}`}
+                                sx={{
+                                  color: "#93c5fd",
+                                  border: `1px solid ${DECK_COLORS.borderStrong}`,
+                                  "&:hover": {
+                                    borderColor: DECK_COLORS.blueLight,
+                                    backgroundColor: "rgba(41, 121, 255, 0.12)",
+                                  },
+                                }}
+                              >
+                                <LinkRoundedIcon sx={{ fontSize: 16 }} />
+                              </IconButton>
+                            </Tooltip>
+                          )}
                           <Button
                             size="small"
                             variant="outlined"
