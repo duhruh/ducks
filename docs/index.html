@@ -178,6 +178,34 @@
       box-shadow: 0 6px 26px rgba(255, 212, 59, 0.45);
     }
 
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .nav-account {
+      display: inline-flex;
+      align-items: center;
+      height: 36px;
+      padding: 0 14px;
+      border-radius: 999px;
+      border: 1px solid var(--border-hi);
+      background: rgba(148, 163, 184, 0.08);
+      color: var(--text);
+      font-family: var(--font-display);
+      font-size: 0.82rem;
+      font-weight: 600;
+      transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s var(--ease-out);
+    }
+
+    .nav-account:hover {
+      background: rgba(148, 163, 184, 0.16);
+      border-color: var(--cobalt-hi);
+      transform: translateY(-1px);
+    }
+
     /* Hero Stage */
     .hero {
       position: relative;
@@ -919,6 +947,8 @@
       .closing { padding: 104px 0 88px; }
       .patchbay-wrap { padding: 28px 18px; }
       .hardware-frame { transform: none; }
+      .nav-account, .nav-cta { height: 32px; padding: 0 11px; font-size: 0.76rem; }
+      .nav-actions { gap: 6px; }
     }
 
     @media (prefers-reduced-motion: reduce) {
@@ -955,14 +985,16 @@
       <a href="#features">Studio Suite</a>
       <a href="#soundboard">Soundboard</a>
       <a href="docs.html">Docs</a>
-      <a href="account.html">Account</a>
       <a href="https://github.com/duhruh/ducks" target="_blank" rel="noopener">GitHub</a>
     </nav>
 
-    <a href="https://github.com/duhruh/ducks/releases/latest/download/Ducks-win-Setup.exe" class="nav-cta">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-      Download
-    </a>
+    <div class="nav-actions">
+      <a href="account.html" class="nav-account">Account</a>
+      <a href="https://github.com/duhruh/ducks/releases/latest/download/Ducks-win-Setup.exe" class="nav-cta">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        Download
+      </a>
+    </div>
   </header>
 
   <!-- Hero Stage -->
@@ -1333,6 +1365,7 @@
           <span>Download Ducks Setup</span>
         </a>
         <a href="docs.html" class="btn-ghost">Open Documentation</a>
+        <a href="account.html" class="btn-ghost">Manage Account</a>
       </div>
       <div class="closing-note">WINDOWS x64 · <span data-ducks-version>v0.10.4</span> STUDIO SUITE · AUTOMATIC DELTA UPDATES · NO ACCOUNT REQUIRED</div>
     </div>
@@ -1343,6 +1376,7 @@
       <div>DUCKS · Built by <a href="https://github.com/duhruh" style="color: var(--text-muted);">duhruh</a></div>
       <div class="footer-links">
         <a href="docs.html">Documentation</a>
+        <a href="account.html">Account</a>
         <a href="https://github.com/duhruh/ducks/releases" target="_blank" rel="noopener">Releases</a>
         <a href="https://github.com/duhruh/ducks" target="_blank" rel="noopener">GitHub</a>
       </div>
