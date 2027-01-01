@@ -2,6 +2,11 @@ common --enable_platform_specific_config
 common --enable_bzlmod
 common --noenable_workspace
 
+# Local disk cache shared across branches/worktrees (CI overrides via $HOME/.bazelrc)
+common --disk_cache=~/.cache/bazel-dc
+common --experimental_disk_cache_gc_max_size=50G
+common --experimental_disk_cache_gc_max_age=30d
+
 build --enable_runfiles
 build --remote_download_outputs=all
 build --define=protobuf_allow_msvc=true
