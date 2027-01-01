@@ -43,6 +43,8 @@ class EmailTemplatesTest(unittest.TestCase):
             self.assertIn("DUCKS", html, f"{filename} missing Ducks branding")
             self.assertIn("The Ducks team", html, f"{filename} missing 'The Ducks team' sign-off")
             self.assertNotIn("%APP_NAME%", html, f"{filename} should not expose raw %APP_NAME%")
+            self.assertNotIn("<!DOCTYPE", html, f"{filename} should be an HTML fragment without DOCTYPE")
+            self.assertNotIn("<head>", html, f"{filename} should be an HTML fragment without <head>")
             for ph in placeholders:
                 self.assertIn(ph, html, f"{filename} missing required placeholder {ph}")
 
@@ -99,14 +101,63 @@ class EmailTemplatesTest(unittest.TestCase):
             },
         )
 
-        for method, _url, payload in calls[1:]:
+        for method, url, payload in calls[1:]:
             self.assertEqual(method, "PATCH")
+            self.assertIn("senderDisplayName", url)
+            self.assertIn("subject", url)
+            self.assertIn("body", url)
+            self.assertIn("bodyFormat", url)
+            self.assertNotIn("senderLocalPart", url)
             assert payload is not None
             tpl = next(iter(payload["notification"]["sendEmail"].values()))
             self.assertEqual(tpl["bodyFormat"], "HTML")
-            self.assertEqual(tpl["senderLocalPart"], "noreply")
+            self.assertNotIn("senderLocalPart", tpl)
             self.assertEqual(tpl["senderDisplayName"], "Ducks")
             self.assertIn("The Ducks team", tpl["body"])
+
+    def test_custom_smtp_template_http_error_logs_detail_without_leaking_secret(self) -> None:
+        templates_dir = _find_templates_dir()
+        secret_token = "re_super_secret_test_token_67890"
+        error_body = json.dumps(
+            {
+                "error": {
+                    "code": 400,
+                    "message": "TEMPLATE_REJECTED_BY_TEST",
+                    "status": "INVALID_ARGUMENT",
+                }
+            }
+        )
+
+        def fake_request(url: str, token: str, project_id: str, method: str = "GET", payload=None):
+            if "notification.sendEmail.smtp" in url:
+                return {}
+            raise urllib.error.HTTPError(
+                url, 400, "Bad Request", {}, io.BytesIO(error_body.encode("utf-8"))
+            )
+
+        env = {
+            "GOOGLE_OAUTH_ACCESS_TOKEN": "tok",
+            "PROJECT_ID": "ducks-test",
+            "TEMPLATES_DIR": templates_dir,
+            "SENDER_DISPLAY_NAME": "Ducks",
+            "SMTP_HOST": "smtp.resend.com",
+            "SMTP_PORT": "465",
+            "SMTP_SECURITY_MODE": "SSL",
+            "SMTP_USERNAME": "resend",
+            "SMTP_PASSWORD": secret_token,
+            "SMTP_SENDER_EMAIL": "noreply@mail.ducks.duhruh.dev",
+        }
+        stdout_buf = io.StringIO()
+        stderr_buf = io.StringIO()
+        with mock.patch.dict(os.environ, env, clear=False), mock.patch.object(
+            mod, "_request_json", side_effect=fake_request
+        ), contextlib.redirect_stdout(stdout_buf), contextlib.redirect_stderr(stderr_buf):
+            rc = mod.main()
+
+        self.assertEqual(rc, 1)
+        self.assertIn("TEMPLATE_REJECTED_BY_TEST", stderr_buf.getvalue())
+        self.assertNotIn(secret_token, stdout_buf.getvalue())
+        self.assertNotIn(secret_token, stderr_buf.getvalue())
 
     def test_custom_smtp_applies_all_four_full_html_templates(self) -> None:
         templates_dir = _find_templates_dir()

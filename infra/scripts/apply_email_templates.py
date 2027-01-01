@@ -89,26 +89,31 @@ def main() -> int:
 
     if smtp_host and smtp_password and smtp_sender_email:
         smtp_port = int(smtp_port_raw)
-        _patch_config(
-            project_id,
-            token,
-            "notification.sendEmail.method,notification.sendEmail.smtp",
-            {
-                "notification": {
-                    "sendEmail": {
-                        "method": "CUSTOM_SMTP",
-                        "smtp": {
-                            "senderEmail": smtp_sender_email,
-                            "host": smtp_host,
-                            "port": smtp_port,
-                            "username": smtp_username,
-                            "password": smtp_password,
-                            "securityMode": smtp_security_mode,
-                        },
+        try:
+            _patch_config(
+                project_id,
+                token,
+                "notification.sendEmail.method,notification.sendEmail.smtp",
+                {
+                    "notification": {
+                        "sendEmail": {
+                            "method": "CUSTOM_SMTP",
+                            "smtp": {
+                                "senderEmail": smtp_sender_email,
+                                "host": smtp_host,
+                                "port": smtp_port,
+                                "username": smtp_username,
+                                "password": smtp_password,
+                                "securityMode": smtp_security_mode,
+                            },
+                        }
                     }
-                }
-            },
-        )
+                },
+            )
+        except urllib.error.HTTPError as err:
+            detail = err.read().decode("utf-8", errors="replace")
+            print(f"Failed configuring CUSTOM_SMTP ({err.code}): {detail}", file=sys.stderr)
+            return 1
         print(
             "Configured Identity Platform CUSTOM_SMTP: "
             f"host={smtp_host} port={smtp_port} securityMode={smtp_security_mode} "
@@ -128,11 +133,16 @@ def main() -> int:
     if email_method == "CUSTOM_SMTP":
         for key, filename, subject in TEMPLATES:
             html_body = _read_template(templates_dir, filename)
+            update_mask = (
+                f"notification.sendEmail.{key}.senderDisplayName,"
+                f"notification.sendEmail.{key}.subject,"
+                f"notification.sendEmail.{key}.body,"
+                f"notification.sendEmail.{key}.bodyFormat"
+            )
             payload = {
                 "notification": {
                     "sendEmail": {
                         key: {
-                            "senderLocalPart": sender_local_part,
                             "senderDisplayName": sender_display_name,
                             "subject": subject,
                             "body": html_body,
@@ -141,7 +151,12 @@ def main() -> int:
                     }
                 }
             }
-            _patch_config(project_id, token, f"notification.sendEmail.{key}", payload)
+            try:
+                _patch_config(project_id, token, update_mask, payload)
+            except urllib.error.HTTPError as err:
+                detail = err.read().decode("utf-8", errors="replace")
+                print(f"Failed updating {key} ({err.code}): {detail}", file=sys.stderr)
+                return 1
             applied_full.append(key)
     else:
         for key, _filename, subject in TEMPLATES:
