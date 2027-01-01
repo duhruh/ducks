@@ -38,6 +38,7 @@ resource "google_identity_platform_config" "default" {
     "localhost",
     var.domain,
     "ducks.duhruh.dev",
+    "duhruh.me",
   ]
 
   depends_on = [google_firebase_project.default]

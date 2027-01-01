@@ -15,6 +15,7 @@ import (
 	"github.com/duhruh/ducks/backend/pkg/config"
 	"github.com/duhruh/ducks/backend/pkg/email"
 	"github.com/duhruh/ducks/backend/pkg/graph"
+	"github.com/duhruh/ducks/backend/pkg/models"
 	"github.com/duhruh/ducks/backend/pkg/prefs"
 	as "github.com/duhruh/ducks/backend/proto/v1/auth"
 	ps "github.com/duhruh/ducks/backend/proto/v1/graph"
@@ -78,6 +79,11 @@ func RunHTTP(
 	}
 
 	err = servePublicGraph(mux, graphRepo, userRepo, logger)
+	if err != nil {
+		return err
+	}
+
+	err = servePublicCreator(mux, graphRepo, userRepo, logger)
 	if err != nil {
 		return err
 	}
@@ -358,6 +364,128 @@ func servePublicGraph(
 		}
 		w.Header().Set("Cache-Control", "public, max-age=60")
 		writeJSON(w, http.StatusOK, map[string]json.RawMessage{"graph": raw})
+	})
+}
+
+func servePublicCreator(
+	mux *runtime.ServeMux,
+	graphRepo graph.GraphRepository,
+	userRepo auth.UserRepository,
+	logger log.FieldLogger,
+) error {
+	marshaler := protojson.MarshalOptions{
+		UseProtoNames:   false,
+		EmitUnpopulated: false,
+	}
+	type publicCreatorSummary struct {
+		UUID           string `json:"uuid"`
+		Username       string `json:"username"`
+		PhotoURL       string `json:"photoUrl,omitempty"`
+		ChainCount     int    `json:"chainCount"`
+		TotalFavorites int    `json:"totalFavorites"`
+	}
+	return mux.HandlePath("GET", "/v1/public/creators/{identifier}", func(w http.ResponseWriter, r *http.Request, pathParams map[string]string) {
+		if graphRepo == nil || userRepo == nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "creator profile service not configured"})
+			return
+		}
+		identifier := strings.TrimSpace(pathParams["identifier"])
+		if identifier == "" || len(identifier) > 64 {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid creator identifier"})
+			return
+		}
+
+		var owner *models.User
+		if parsedID, err := uuid.Parse(identifier); err == nil {
+			found, findErr := userRepo.Find(parsedID)
+			if findErr != nil || found == nil {
+				writeJSON(w, http.StatusNotFound, map[string]string{"error": "creator not found"})
+				return
+			}
+			owner = found
+		} else {
+			pubGraphs, listErr := graphRepo.List(0, nil, false)
+			if listErr != nil {
+				if logger != nil {
+					logger.WithError(listErr).Error("Failed to list public graphs for creator lookup")
+				}
+				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to load creator"})
+				return
+			}
+			ownerCache := make(map[uuid.UUID]*models.User)
+			for _, g := range pubGraphs {
+				if !g.Published || g.Owner == uuid.Nil {
+					continue
+				}
+				candidate, ok := ownerCache[g.Owner]
+				if !ok {
+					found, findErr := userRepo.Find(g.Owner)
+					if findErr == nil {
+						candidate = found
+					}
+					ownerCache[g.Owner] = candidate
+				}
+				if candidate != nil && strings.EqualFold(strings.TrimSpace(candidate.Username), identifier) {
+					owner = candidate
+					break
+				}
+			}
+			if owner == nil {
+				writeJSON(w, http.StatusNotFound, map[string]string{"error": "creator not found"})
+				return
+			}
+		}
+
+		ownerID := owner.UUID
+		graphs, err := graphRepo.List(0, &ownerID, false)
+		if err != nil {
+			if logger != nil {
+				logger.WithError(err).Error("Failed to list creator published graphs")
+			}
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to load creator chains"})
+			return
+		}
+
+		rawGraphs := make([]json.RawMessage, 0, len(graphs))
+		totalFavorites := 0
+		for i := range graphs {
+			g := &graphs[i]
+			if !g.Published {
+				continue
+			}
+			graphProto, protoErr := g.Proto()
+			if protoErr != nil {
+				if logger != nil {
+					logger.WithError(protoErr).Error("Failed to convert creator graph to proto")
+				}
+				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to load creator chains"})
+				return
+			}
+			graphProto.OwnerUsername = owner.Username
+			graphProto.OwnerPhotoUrl = owner.PhotoURL
+			raw, marshalErr := marshaler.Marshal(graphProto)
+			if marshalErr != nil {
+				if logger != nil {
+					logger.WithError(marshalErr).Error("Failed to marshal creator graph")
+				}
+				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to marshal creator chains"})
+				return
+			}
+			rawGraphs = append(rawGraphs, raw)
+			totalFavorites += int(g.FavoriteCount)
+		}
+
+		w.Header().Set("Cache-Control", "public, max-age=60")
+		writeJSON(w, http.StatusOK, map[string]any{
+			"creator": publicCreatorSummary{
+				UUID:           owner.UUID.String(),
+				Username:       owner.Username,
+				PhotoURL:       owner.PhotoURL,
+				ChainCount:     len(rawGraphs),
+				TotalFavorites: totalFavorites,
+			},
+			"graphs": rawGraphs,
+		})
 	})
 }
 

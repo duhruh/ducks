@@ -276,7 +276,17 @@ func (f *fakeGraphRepo) Delete(g *models.Graph) error {
 }
 
 func (f *fakeGraphRepo) List(page int, owner *uuid.UUID, includeUnPublished bool) ([]models.Graph, error) {
-	return nil, nil
+	result := []models.Graph{}
+	for _, g := range f.graphs {
+		if !includeUnPublished && !g.Published {
+			continue
+		}
+		if owner != nil && g.Owner != *owner {
+			continue
+		}
+		result = append(result, *g)
+	}
+	return result, nil
 }
 
 type fakeUserRepo struct {
@@ -402,6 +412,141 @@ func TestServePublicGraph(t *testing.T) {
 		mux.ServeHTTP(rec, req)
 		if rec.Code != http.StatusBadRequest {
 			t.Fatalf("status = %d, want 400", rec.Code)
+		}
+	})
+}
+
+func TestServePublicCreator(t *testing.T) {
+	ownerID := uuid.New()
+	otherOwnerID := uuid.New()
+	pub1 := uuid.New()
+	pub2 := uuid.New()
+	draft := uuid.New()
+	otherPub := uuid.New()
+
+	graphRepo := &fakeGraphRepo{
+		graphs: map[uuid.UUID]*models.Graph{
+			pub1: {
+				UUID:          pub1,
+				Name:          "Vocal Chain",
+				Owner:         ownerID,
+				Published:     true,
+				Description:   "Warm vocal",
+				FavoriteCount: 4,
+			},
+			pub2: {
+				UUID:          pub2,
+				Name:          "Stream Chain",
+				Owner:         ownerID,
+				Published:     true,
+				FavoriteCount: 5,
+			},
+			draft: {
+				UUID:          draft,
+				Name:          "Secret Draft",
+				Owner:         ownerID,
+				Published:     false,
+				FavoriteCount: 99,
+			},
+			otherPub: {
+				UUID:          otherPub,
+				Name:          "Other Chain",
+				Owner:         otherOwnerID,
+				Published:     true,
+				FavoriteCount: 1,
+			},
+		},
+	}
+	userRepo := &fakeUserRepo{
+		users: map[uuid.UUID]*models.User{
+			ownerID: {
+				UUID:     ownerID,
+				Username: "duhruh",
+				Email:    "private@example.com",
+				PhotoURL: "https://duhruh.me/ducks/assets/ducks-icon.png",
+			},
+			otherOwnerID: {
+				UUID:     otherOwnerID,
+				Username: "someone",
+				Email:    "other@example.com",
+			},
+		},
+	}
+
+	t.Run("returns 503 when repos are nil", func(t *testing.T) {
+		mux := runtime.NewServeMux()
+		if err := servePublicCreator(mux, nil, nil, nil); err != nil {
+			t.Fatalf("servePublicCreator() error = %v", err)
+		}
+		req := httptest.NewRequest(http.MethodGet, "/v1/public/creators/"+ownerID.String(), nil)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("status = %d, want 503", rec.Code)
+		}
+	})
+
+	mux := runtime.NewServeMux()
+	if err := servePublicCreator(mux, graphRepo, userRepo, nil); err != nil {
+		t.Fatalf("servePublicCreator() error = %v", err)
+	}
+
+	assertCreatorResponse := func(t *testing.T, rec *httptest.ResponseRecorder) {
+		t.Helper()
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body=%s)", rec.Code, rec.Body.String())
+		}
+		if cc := rec.Header().Get("Cache-Control"); cc != "public, max-age=60" {
+			t.Errorf("Cache-Control = %q, want public, max-age=60", cc)
+		}
+		body := rec.Body.String()
+		for _, want := range []string{
+			`"username":"duhruh"`,
+			`"chainCount":2`,
+			`"totalFavorites":9`,
+			`"name":"Vocal Chain"`,
+			`"name":"Stream Chain"`,
+		} {
+			if !strings.Contains(body, want) {
+				t.Errorf("response missing %s: %s", want, body)
+			}
+		}
+		for _, forbid := range []string{"private@example.com", "Secret Draft", "Other Chain"} {
+			if strings.Contains(body, forbid) {
+				t.Errorf("response leaked %s: %s", forbid, body)
+			}
+		}
+	}
+
+	t.Run("returns 200 by UUID", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/v1/public/creators/"+ownerID.String(), nil)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		assertCreatorResponse(t, rec)
+	})
+
+	t.Run("returns 200 by username case-insensitively", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/v1/public/creators/DUHRUH", nil)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		assertCreatorResponse(t, rec)
+	})
+
+	t.Run("returns 404 for unknown UUID", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/v1/public/creators/"+uuid.New().String(), nil)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("status = %d, want 404", rec.Code)
+		}
+	})
+
+	t.Run("returns 404 for unknown username", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/v1/public/creators/nobody_here", nil)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("status = %d, want 404", rec.Code)
 		}
 	})
 }

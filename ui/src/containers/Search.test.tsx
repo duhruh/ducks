@@ -192,4 +192,29 @@ describe("Search (Discover)", () => {
       await screen.findByText(/Share link copied for "Studio Vox"/i)
     ).toBeInTheDocument();
   });
+
+  it("copies creator profile link from the creator banner", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+
+    renderSearch([
+      makeGraph({ uuid: "g-1", name: "Alice Vocal", owner: "owner-abc", ownerUsername: "alice" }),
+    ]);
+    await screen.findByText("Alice Vocal");
+
+    fireEvent.click(screen.getByTestId("graph-author-button-g-1"));
+    fireEvent.click(await screen.findByTestId("discover-copy-creator-link"));
+
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith(
+        "https://duhruh.me/ducks/creator.html?id=owner-abc"
+      );
+    });
+    expect(
+      await screen.findByText(/Creator profile link copied for "alice"/i)
+    ).toBeInTheDocument();
+  });
 });

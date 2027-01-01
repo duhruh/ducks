@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildChainDeepLinkUrl,
   buildChainShareWebUrl,
+  buildCreatorProfileWebUrl,
   isValidChainId,
   parseDucksDeepLink,
 } from "./deepLinks";
@@ -20,6 +21,12 @@ describe("deepLinks", () => {
       "https://duhruh.me/ducks/chain.html?id=abc-123"
     );
     expect(buildChainDeepLinkUrl("abc-123")).toBe("ducks://chain/abc-123");
+    expect(buildCreatorProfileWebUrl({ uuid: "owner-123", username: "alice" })).toBe(
+      "https://duhruh.me/ducks/creator.html?id=owner-123"
+    );
+    expect(buildCreatorProfileWebUrl({ username: "DJ Quack" })).toBe(
+      "https://duhruh.me/ducks/creator.html?u=DJ%20Quack"
+    );
   });
 
   it("parses ducks://chain links in path and query forms", () => {
