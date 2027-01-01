@@ -38,7 +38,10 @@ $env:BAZEL_VC = "C:\Program Files\Microsoft Visual Studio\18\Community\VC"
   - `ui/package.json`
   - `MODULE.bazel`
   - `audio/ducks/duck_juce.cc`
-  The landing page (`docs/index.html`) uses stable `/releases/latest/download/Ducks-win-Setup.exe` links and dynamically displays the latest release tag via the GitHub Releases API, while **Velopack** generates `releases.win.json` directly on each GitHub Release.
+  - `docs/index.html`
+  - `docs/docs.html`
+  The marketing and documentation pages load `docs/version.js` to keep displayed versions dynamically synced to the latest GitHub Release at runtime, while `docs/index.html` uses stable `/releases/latest/download/Ducks-win-Setup.exe` links and **Velopack** generates `releases.win.json` directly on each GitHub Release.
+  Version consistency across all 5 files is enforced by `bazel test //tools:version_sync_test` and the CI `Verify Version Sync` job (`node tools/bump-version.mjs --check`).
 - **`.github/workflows/release.yml`**
   GitHub Actions workflow triggered on `main` pushes, `pull_request` to `main`, `v*` release tags, and manual `workflow_dispatch`:
   - Docs/Markdown-only changes skip Bazel builds while keeping `CI Gate` green.
@@ -68,7 +71,7 @@ $env:BAZEL_VC = "C:\Program Files\Microsoft Visual Studio\18\Community\VC"
      ```
 2. Run the full Bazel test suite and build:
    ```powershell
-   bazel test --test_output=errors //backend/... //audio/... //ui/...
+   bazel test --test_output=errors //backend/... //audio/... //ui/... //tools/...
    bazel build //backend/cmd:main //audio/ducks:main //third_party/javascript/uiohook:uiohook_js //ui:build //ui:package
    ```
 3. Review commits since the previous release tag to decide whether this is a `patch`, `minor`, or `major` bump:
@@ -93,7 +96,7 @@ If visible UI changes landed since the last release, refresh any affected screen
    ```powershell
    bazel run //tools:bump_version -- <patch|minor|major>
    ```
-2. Review status and diff to confirm `ui/package.json`, `MODULE.bazel`, and `audio/ducks/duck_juce.cc` all match `X.Y.Z`, then commit `chore(release): vX.Y.Z`:
+2. Review status and diff to confirm `ui/package.json`, `MODULE.bazel`, `audio/ducks/duck_juce.cc`, `docs/index.html`, and `docs/docs.html` all match `X.Y.Z`, then commit `chore(release): vX.Y.Z`:
    - **`jj`:**
      ```bash
      jj status
@@ -106,7 +109,7 @@ If visible UI changes landed since the last release, refresh any affected screen
      ```bash
      git status
      git diff --stat
-     git add ui/package.json MODULE.bazel audio/ducks/duck_juce.cc
+     git add ui/package.json MODULE.bazel audio/ducks/duck_juce.cc docs/index.html docs/docs.html
      # If screenshots were refreshed:
      # git add docs/assets/
      git commit -m "chore(release): vX.Y.Z"

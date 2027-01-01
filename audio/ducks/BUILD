@@ -4,6 +4,8 @@ package(
     default_visibility = ["//visibility:public"],
 )
 
+exports_files(["duck_juce.cc"])
+
 cc_binary(
     name = "main",
     srcs = ["main.cc"],
