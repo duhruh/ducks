@@ -17,7 +17,7 @@ func TestRenderVerifyEmail(t *testing.T) {
 	if subject != "Verify your Ducks email address" {
 		t.Fatalf("unexpected subject: %q", subject)
 	}
-	for _, want := range []string{"DUCKS", "The Ducks team", "&lt;script&gt;", "oobCode=abc"} {
+	for _, want := range []string{"DUCKS", "The Ducks team", "https://ducks.duhruh.dev/assets/ducks-icon.png", "&lt;script&gt;", "oobCode=abc"} {
 		if !strings.Contains(htmlBody, want) {
 			t.Errorf("htmlBody missing %q", want)
 		}
@@ -45,7 +45,7 @@ func TestRenderPasswordReset(t *testing.T) {
 	if subject != "Reset your Ducks password" {
 		t.Fatalf("unexpected subject: %q", subject)
 	}
-	for _, want := range []string{"DUCKS", "The Ducks team", "user@ducks.audio", "code=123"} {
+	for _, want := range []string{"DUCKS", "The Ducks team", "https://ducks.duhruh.dev/assets/ducks-icon.png", "user@ducks.audio", "code=123"} {
 		if !strings.Contains(htmlBody, want) {
 			t.Errorf("htmlBody missing %q", want)
 		}

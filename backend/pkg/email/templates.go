@@ -13,6 +13,12 @@ var verifyEmailTemplateHTML string
 //go:embed templates/reset_password.html
 var resetPasswordTemplateHTML string
 
+//go:embed templates/ducks-icon.png
+var DucksIconPNG []byte
+
+// DucksIconPublicURL is the HTTPS URL used inside outbound emails.
+const DucksIconPublicURL = "https://ducks.duhruh.dev/assets/ducks-icon.png"
+
 // RenderVerifyEmail renders the Ducks-branded verification email in both HTML and plain text.
 func RenderVerifyEmail(displayName, link string) (subject, htmlBody, textBody string) {
 	name := strings.TrimSpace(displayName)

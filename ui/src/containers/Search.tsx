@@ -1,4 +1,3 @@
-import AutoAwesomeRoundedIcon from "@mui/icons-material/AutoAwesomeRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import {
   Alert,
@@ -17,7 +16,7 @@ import { useNavigate } from "react-router-dom";
 import { protoToGraph } from "../components/graph/types";
 import GraphList from "../components/GraphList";
 import { DEMO_COMMUNITY_META } from "../data/demoData";
-import { enterDemoMode, logoutUser } from "../reducers/auth";
+import { logoutUser } from "../reducers/auth";
 import { setEditGraph, setOwnedGraph } from "../reducers/graph";
 import {
   favoriteSearchGraph,
@@ -118,19 +117,9 @@ const Search = () => {
             You are in Local / Offline Mode
           </Typography>
           <Typography variant="body2" color="text.secondary" sx={{ maxWidth: "520px" }}>
-            Sign in to browse and share live community audio graphs, or explore
-            curated sample chains instantly using Demo Mode.
+            Sign in to browse and share live community audio graphs.
           </Typography>
           <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1.25 }}>
-            <Button
-              variant="contained"
-              color="secondary"
-              startIcon={<AutoAwesomeRoundedIcon />}
-              onClick={() => dispatch(enterDemoMode())}
-              sx={{ color: DECK_COLORS.shell, fontWeight: 700 }}
-            >
-              Explore Demo Data
-            </Button>
             <Button variant="outlined" onClick={() => dispatch(logoutUser())}>
               Sign In
             </Button>

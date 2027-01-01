@@ -1,4 +1,3 @@
-import AutoAwesomeRoundedIcon from "@mui/icons-material/AutoAwesomeRounded";
 import EqualizerRoundedIcon from "@mui/icons-material/EqualizerRounded";
 import HubRoundedIcon from "@mui/icons-material/HubRounded";
 import TuneRoundedIcon from "@mui/icons-material/TuneRounded";
@@ -16,7 +15,7 @@ import {
 import { styled } from "@mui/material/styles";
 import { useState, type FormEvent } from "react";
 import { shallowEqual, useSelector } from "react-redux";
-import { Navigate, useNavigate } from "react-router-dom";
+import { Navigate } from "react-router-dom";
 import DuckSvg from "../components/ducksStroke.svg?react";
 import { isFirebaseAuthEnabled } from "../config/firebase";
 import {
@@ -24,7 +23,6 @@ import {
   clearMfaChallenge,
   completeMfaLogin,
   continueOffline,
-  enterDemoMode,
   loginUser,
   registerUser,
   sendPasswordReset,
@@ -88,7 +86,6 @@ const LoginRegister = () => {
   const firebaseEnabled = isFirebaseAuthEnabled();
   const auth = useSelector(selectAuth, shallowEqual);
   const dispatch = useAppDispatch();
-  const navigate = useNavigate();
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -135,11 +132,6 @@ const LoginRegister = () => {
   const handleCancelMfa = () => {
     clearPendingMfaResolver();
     dispatch(clearMfaChallenge());
-  };
-
-  const handleEnterDemo = () => {
-    dispatch(enterDemoMode());
-    navigate("/dashboard");
   };
 
   if (auth.isLoggedIn) {
@@ -389,31 +381,11 @@ const LoginRegister = () => {
 
             <Divider sx={{ my: 2 }}>
               <Typography variant="caption" color="text.secondary">
-                or try instantly
+                or continue offline
               </Typography>
             </Divider>
 
             <Box sx={{ display: "flex", flexDirection: "column", gap: 1.25 }}>
-              <Button
-                type="button"
-                fullWidth
-                variant="contained"
-                color="secondary"
-                startIcon={<AutoAwesomeRoundedIcon />}
-                onClick={handleEnterDemo}
-                data-testid="demo-account-button"
-                sx={{
-                  color: DECK_COLORS.shell,
-                  fontWeight: 700,
-                  boxShadow: "0 4px 16px rgba(255, 212, 59, 0.25)",
-                  "&:hover": {
-                    backgroundColor: DECK_COLORS.yellowLight,
-                    boxShadow: "0 6px 22px rgba(255, 212, 59, 0.36)",
-                  },
-                }}
-              >
-                Explore Demo Account (Sample Data)
-              </Button>
               <Button
                 type="button"
                 fullWidth

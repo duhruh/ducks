@@ -119,25 +119,10 @@ describe("LoginRegister", () => {
     expect(loginSpy).not.toHaveBeenCalled();
   });
 
-  it("enters demo mode and navigates to dashboard without calling backend", async () => {
-    const services = configureServices({
-      auth: { endpoint: "http://localhost:8081", token: "" },
-      graph: { endpoint: "http://localhost:8081", token: "" },
-      keybindings: {},
-    });
-    const loginSpy = vi.spyOn(services.auth, "loginUser");
-    const { store } = renderLogin(undefined, services);
-
-    fireEvent.click(screen.getByTestId("demo-account-button"));
-
-    expect(await screen.findByTestId("dashboard")).toBeInTheDocument();
-    expect(store.getState().auth.isLoggedIn).toBe(true);
-    expect(store.getState().auth.isOffline).toBe(true);
-    expect(store.getState().auth.isDemo).toBe(true);
-    expect(store.getState().auth.user.username).toBe("DJ Quack");
-    expect(store.getState().dashboard.graphs.length).toBeGreaterThanOrEqual(4);
-    expect(store.getState().search.graphs.length).toBeGreaterThanOrEqual(6);
-    expect(loginSpy).not.toHaveBeenCalled();
+  it("does not render the demo account button while keeping offline mode available", () => {
+    renderLogin();
+    expect(screen.queryByTestId("demo-account-button")).not.toBeInTheDocument();
+    expect(screen.getByTestId("continue-offline-button")).toBeInTheDocument();
   });
 
   it("shows MFA code verification form when mfaRequired is set", async () => {

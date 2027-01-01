@@ -8,7 +8,10 @@ go_library(
         "service.go",
         "templates.go",
     ],
-    embedsrcs = glob(["templates/*.html"]),
+    embedsrcs = glob([
+        "templates/*.html",
+        "templates/*.png",
+    ]),
     importpath = "github.com/duhruh/ducks/backend/pkg/email",
     visibility = ["//visibility:public"],
     deps = [
@@ -21,4 +24,10 @@ go_test(
     name = "email_test",
     srcs = ["email_test.go"],
     embed = [":email"],
+)
+
+alias(
+    name = "preview",
+    actual = "//backend/pkg/email/cmd/preview:preview",
+    visibility = ["//visibility:public"],
 )
