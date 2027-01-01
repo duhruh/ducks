@@ -34,12 +34,11 @@ resource "google_secret_manager_secret_version" "resend_api_key" {
   secret_data = resend_api_key.firebase_smtp[0].token
 }
 
-resource "google_secret_manager_secret_iam_member" "backend_resend_secret" {
-  count     = var.enable_resend_email ? 1 : 0
-  project   = var.project_id
-  secret_id = google_secret_manager_secret.resend_api_key[0].secret_id
-  role      = "roles/secretmanager.secretAccessor"
-  member    = "serviceAccount:${google_service_account.backend.email}"
+resource "google_project_iam_member" "backend_secret_accessor" {
+  count   = var.enable_resend_email ? 1 : 0
+  project = var.project_id
+  role    = "roles/secretmanager.secretAccessor"
+  member  = "serviceAccount:${google_service_account.backend.email}"
 }
 
 resource "google_cloud_run_v2_service" "backend" {
@@ -162,7 +161,7 @@ resource "google_cloud_run_v2_service" "backend" {
     google_project_iam_member.backend_firestore,
     google_project_iam_member.backend_firebase_auth,
     google_secret_manager_secret_version.resend_api_key,
-    google_secret_manager_secret_iam_member.backend_resend_secret,
+    google_project_iam_member.backend_secret_accessor,
   ]
 }
 
