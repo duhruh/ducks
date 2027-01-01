@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
+import contextlib
 import io
 import json
 import os
-import sys
 import unittest
 import urllib.error
 from unittest import mock
@@ -29,11 +29,10 @@ class EmailTemplatesTest(unittest.TestCase):
     def test_all_templates_contain_required_placeholders(self) -> None:
         templates_dir = _find_templates_dir()
         expected = {
-            "reset_password.html": ["%APP_NAME%", "%EMAIL%", "%LINK%"],
-            "verify_email.html": ["%APP_NAME%", "%DISPLAY_NAME%", "%LINK%"],
-            "change_email.html": ["%APP_NAME%", "%DISPLAY_NAME%", "%NEW_EMAIL%", "%LINK%"],
+            "reset_password.html": ["%EMAIL%", "%LINK%"],
+            "verify_email.html": ["%DISPLAY_NAME%", "%LINK%"],
+            "change_email.html": ["%DISPLAY_NAME%", "%NEW_EMAIL%", "%LINK%"],
             "revert_second_factor.html": [
-                "%APP_NAME%",
                 "%DISPLAY_NAME%",
                 "%SECOND_FACTOR%",
                 "%LINK%",
@@ -42,8 +41,72 @@ class EmailTemplatesTest(unittest.TestCase):
         for filename, placeholders in expected.items():
             html = mod._read_template(templates_dir, filename)
             self.assertIn("DUCKS", html, f"{filename} missing Ducks branding")
+            self.assertIn("The Ducks team", html, f"{filename} missing 'The Ducks team' sign-off")
+            self.assertNotIn("%APP_NAME%", html, f"{filename} should not expose raw %APP_NAME%")
             for ph in placeholders:
                 self.assertIn(ph, html, f"{filename} missing required placeholder {ph}")
+
+    def test_smtp_config_patches_custom_smtp_and_templates_without_leaking_secret(self) -> None:
+        templates_dir = _find_templates_dir()
+        calls: list[tuple[str, str, dict | None]] = []
+
+        def fake_request(url: str, token: str, project_id: str, method: str = "GET", payload=None):
+            calls.append((method, url, payload))
+            return {}
+
+        secret_token = "re_super_secret_test_token_12345"
+        env = {
+            "GOOGLE_OAUTH_ACCESS_TOKEN": "tok",
+            "PROJECT_ID": "ducks-test",
+            "TEMPLATES_DIR": templates_dir,
+            "SENDER_DISPLAY_NAME": "Ducks",
+            "SENDER_LOCAL_PART": "noreply",
+            "SMTP_HOST": "smtp.resend.com",
+            "SMTP_PORT": "465",
+            "SMTP_SECURITY_MODE": "SSL",
+            "SMTP_USERNAME": "resend",
+            "SMTP_PASSWORD": secret_token,
+            "SMTP_SENDER_EMAIL": "noreply@mail.ducks.duhruh.dev",
+        }
+        stdout_buf = io.StringIO()
+        stderr_buf = io.StringIO()
+        with mock.patch.dict(os.environ, env, clear=False), mock.patch.object(
+            mod, "_request_json", side_effect=fake_request
+        ), contextlib.redirect_stdout(stdout_buf), contextlib.redirect_stderr(stderr_buf):
+            rc = mod.main()
+
+        self.assertEqual(rc, 0)
+        self.assertNotIn(secret_token, stdout_buf.getvalue())
+        self.assertNotIn(secret_token, stderr_buf.getvalue())
+        self.assertEqual(len(calls), 5)
+
+        first_method, first_url, first_payload = calls[0]
+        self.assertEqual(first_method, "PATCH")
+        self.assertIn("notification.sendEmail.method", first_url)
+        self.assertIn("notification.sendEmail.smtp", first_url)
+        assert first_payload is not None
+        send_email_cfg = first_payload["notification"]["sendEmail"]
+        self.assertEqual(send_email_cfg["method"], "CUSTOM_SMTP")
+        self.assertEqual(
+            send_email_cfg["smtp"],
+            {
+                "senderEmail": "noreply@mail.ducks.duhruh.dev",
+                "host": "smtp.resend.com",
+                "port": 465,
+                "username": "resend",
+                "password": secret_token,
+                "securityMode": "SSL",
+            },
+        )
+
+        for method, _url, payload in calls[1:]:
+            self.assertEqual(method, "PATCH")
+            assert payload is not None
+            tpl = next(iter(payload["notification"]["sendEmail"].values()))
+            self.assertEqual(tpl["bodyFormat"], "HTML")
+            self.assertEqual(tpl["senderLocalPart"], "noreply")
+            self.assertEqual(tpl["senderDisplayName"], "Ducks")
+            self.assertIn("The Ducks team", tpl["body"])
 
     def test_custom_smtp_applies_all_four_full_html_templates(self) -> None:
         templates_dir = _find_templates_dir()

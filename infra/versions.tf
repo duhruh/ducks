@@ -12,6 +12,14 @@ terraform {
       source  = "hashicorp/google-beta"
       version = "~> 6.0"
     }
+    cloudflare = {
+      source  = "cloudflare/cloudflare"
+      version = "~> 5.0"
+    }
+    resend = {
+      source  = "Softwarehuset-com/resend"
+      version = "~> 2.0"
+    }
   }
 }
 
@@ -28,3 +36,7 @@ provider "google-beta" {
   user_project_override = true
   billing_project       = var.project_id
 }
+
+provider "cloudflare" {}
+
+provider "resend" {}
