@@ -721,7 +721,16 @@
       const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
       if (!res.ok) {
         const text = await res.text();
-        throw new Error(text || `Request failed (${res.status})`);
+        let message = text;
+        try {
+          const parsed = JSON.parse(text);
+          if (parsed && typeof parsed === "object") {
+            message = parsed.message || parsed.error || text;
+          }
+        } catch {
+          // Keep raw text when response is not JSON.
+        }
+        throw new Error(message || `Request failed (${res.status})`);
       }
       return res.json();
     }

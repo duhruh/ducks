@@ -26,7 +26,9 @@ func newMemUserDocStore() *memUserDocStore {
 func (m *memUserDocStore) saveUser(_ context.Context, doc firestoreUserDoc) error {
 	if doc.EmailKey != "" {
 		if existing, ok := m.emails[doc.EmailKey]; ok && existing != doc.UUID {
-			return errors.New("email is already registered")
+			if existingUser, exists := m.users[existing]; exists && !canReclaimEmailReservation(&existingUser) {
+				return errors.New("email is already registered")
+			}
 		}
 		m.emails[doc.EmailKey] = doc.UUID
 	}
@@ -113,5 +115,30 @@ func TestFirestoreUserRepository(t *testing.T) {
 	}
 	if !deletedUser.DeletedAt.Valid {
 		t.Error("expected deleted user to have DeletedAt set")
+	}
+
+	recreated := models.NewUser("DJ Quack II", "quack@example.com", nil, models.UserRole)
+	if err := repo.Save(recreated); err != nil {
+		t.Fatalf("expected re-registering deleted email to succeed, got %v", err)
+	}
+	activeAgain, err := repo.FindByEmail("quack@example.com", false)
+	if err != nil {
+		t.Fatalf("FindByEmail() after re-registration error = %v", err)
+	}
+	if activeAgain.UUID != recreated.UUID {
+		t.Errorf("FindByEmail UUID = %v, want new user %v", activeAgain.UUID, recreated.UUID)
+	}
+}
+
+func TestCanReclaimEmailReservation(t *testing.T) {
+	now := time.Now()
+	if !canReclaimEmailReservation(nil) {
+		t.Error("expected nil existing user to be reclaimable")
+	}
+	if !canReclaimEmailReservation(&firestoreUserDoc{DeletedAt: &now}) {
+		t.Error("expected soft-deleted user to be reclaimable")
+	}
+	if canReclaimEmailReservation(&firestoreUserDoc{DeletedAt: nil}) {
+		t.Error("expected active user to NOT be reclaimable")
 	}
 }
