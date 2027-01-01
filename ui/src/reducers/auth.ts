@@ -3,6 +3,7 @@ import { isFirebaseAuthEnabled } from "../config/firebase";
 import { DEMO_USER } from "../data/demoData";
 import FirebaseAuthService, {
   MfaRequiredError,
+  type FirebaseSessionResult,
   type MfaHintSummary,
 } from "../services/FirebaseAuthService";
 import type { ThunkExtra } from "../store/types";
@@ -81,7 +82,12 @@ export const loginUser = createAsyncThunk<
       return {
         token: session.token,
         email: session.email,
-        user: { username: session.username, email: session.email, role: "user" },
+        user: {
+          username: session.username,
+          email: session.email,
+          photoURL: session.photoURL,
+          role: "user",
+        },
         emailVerified: session.emailVerified,
         authProvider: "firebase",
       };
@@ -122,7 +128,12 @@ export const completeMfaLogin = createAsyncThunk<
   return {
     token: session.token,
     email: session.email,
-    user: { username: session.username, email: session.email, role: "user" },
+    user: {
+      username: session.username,
+      email: session.email,
+      photoURL: session.photoURL,
+      role: "user",
+    },
     emailVerified: session.emailVerified,
     authProvider: "firebase",
   };
@@ -154,6 +165,7 @@ export const registerUser = createAsyncThunk<
     let userProfile: UserInfo = {
       username: session.username,
       email: session.email,
+      photoURL: session.photoURL,
       role: "user",
     };
     try {
@@ -164,7 +176,10 @@ export const registerUser = createAsyncThunk<
         },
       });
       if (synced?.user) {
-        userProfile = synced.user;
+        userProfile = {
+          ...synced.user,
+          photoURL: synced.user.photoURL ?? session.photoURL,
+        };
       }
     } catch {
       // Backend profile sync will be retried on subsequent authenticated actions.
@@ -212,6 +227,17 @@ export const sendPasswordReset = createAsyncThunk<
   );
 });
 
+export const updateUserPhoto = createAsyncThunk<
+  FirebaseSessionResult,
+  string,
+  { extra: ThunkExtra }
+>("auth/updateUserPhoto", async (photoURL, thunkAPI) => {
+  const session = await firebaseAuthService.updateUserPhoto(photoURL);
+  thunkAPI.extra.services.auth.setAccessToken(session.token);
+  thunkAPI.extra.services.graph.setAccessToken(session.token);
+  return session;
+});
+
 export const signOutUser = createAsyncThunk<void, void, { extra: ThunkExtra }>(
   "auth/signOutUser",
   async (_, thunkAPI) => {
@@ -233,6 +259,25 @@ const authSlice = createSlice({
     },
     setAuthUser: (state, action: PayloadAction<UserInfo>) => {
       state.user = action.payload;
+    },
+    syncAuthUserProfile: (
+      state,
+      action: PayloadAction<{
+        email?: string;
+        username?: string;
+        photoURL?: string;
+      }>
+    ) => {
+      if (action.payload.email) {
+        state.email = action.payload.email;
+        state.user.email = action.payload.email;
+      }
+      if (action.payload.username !== undefined) {
+        state.user.username = action.payload.username;
+      }
+      if (action.payload.photoURL !== undefined) {
+        state.user.photoURL = action.payload.photoURL;
+      }
     },
     setAuthUserToken: (state, action: PayloadAction<string>) => {
       state.token = action.payload;
@@ -383,6 +428,15 @@ const authSlice = createSlice({
         state.isUpdating = false;
         state.passwordResetSent = false;
         state.error = action.error.message ?? "Could not send password reset email";
+      })
+      .addCase(updateUserPhoto.fulfilled, (state, action) => {
+        state.token = action.payload.token;
+        state.user = {
+          ...state.user,
+          username: action.payload.username,
+          email: action.payload.email,
+          photoURL: action.payload.photoURL,
+        };
       });
   },
 });
@@ -390,6 +444,7 @@ const authSlice = createSlice({
 export const {
   setEmail,
   setAuthUser,
+  syncAuthUserProfile,
   setAuthUserToken,
   continueOffline,
   enterDemoMode,

@@ -15,6 +15,7 @@ import type { ReactNode } from "react";
 import { NavLink } from "react-router-dom";
 import { isCloudAccountsEnabled } from "../config/features";
 import { DECK_COLORS } from "../theme";
+import UserAvatar from "./UserAvatar";
 
 const StyledSideBar = styled(Box)({
   backgroundColor: DECK_COLORS.shell,
@@ -139,12 +140,16 @@ export interface SideBarProps {
   isRunning: boolean;
   isDemo?: boolean;
   cloudAccountsEnabled?: boolean;
+  userPhotoURL?: string;
+  userInitials?: string;
 }
 
 const SideBar = ({
   isRunning,
   isDemo = false,
   cloudAccountsEnabled = isCloudAccountsEnabled(),
+  userPhotoURL,
+  userInitials,
 }: SideBarProps) => {
   const primaryItems = cloudAccountsEnabled
     ? PRIMARY_ITEMS
@@ -212,7 +217,17 @@ const SideBar = ({
               to={item.to}
               aria-label={item.ariaLabel}
             >
-              {item.icon}
+              {item.to === "/account" && userPhotoURL ? (
+                <UserAvatar
+                  testId="sidebar-account-avatar"
+                  photoURL={userPhotoURL}
+                  initials={userInitials || "DU"}
+                  size={22}
+                  borderRadius="7px"
+                />
+              ) : (
+                item.icon
+              )}
               <Typography
                 component="span"
                 sx={{

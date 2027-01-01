@@ -22,12 +22,14 @@ import {
   MidiProvider,
 } from "../contexts/MidiContext";
 import { isBuiltinDucksPlugin } from "../data/builtinPlugins";
+import { getUserInitials } from "../data/avatarPresets";
 import { STARTER_PRESETS } from "../data/starterPresets";
 import {
   continueOffline,
   logoutUser,
   setAuthUserToken,
   setEmailVerified,
+  syncAuthUserProfile,
 } from "../reducers/auth";
 import FirebaseAuthService from "../services/FirebaseAuthService";
 import {
@@ -1340,6 +1342,13 @@ const Root = () => {
       services.graph.setAccessToken(session.token);
       dispatch(setAuthUserToken(session.token));
       dispatch(setEmailVerified(session.emailVerified));
+      dispatch(
+        syncAuthUserProfile({
+          email: session.email,
+          username: session.username,
+          photoURL: session.photoURL,
+        })
+      );
     });
   }, [
     isAuxiliaryWindow,
@@ -1586,6 +1595,12 @@ const Root = () => {
               isRunning={ducks.isRunning}
               isDemo={cloudAccountsEnabled && auth.isDemo}
               cloudAccountsEnabled={cloudAccountsEnabled}
+              userPhotoURL={
+                auth.isLoggedIn && !auth.isOffline
+                  ? auth.user.photoURL
+                  : undefined
+              }
+              userInitials={getUserInitials(auth.user.username, auth.email)}
             />
           </Box>
         )}

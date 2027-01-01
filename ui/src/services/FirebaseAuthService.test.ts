@@ -84,6 +84,7 @@ describe("FirebaseAuthService", () => {
       username: "DJ Quack",
       emailVerified: false,
       uid: "fb-1",
+      photoURL: "",
     });
   });
 
@@ -194,5 +195,69 @@ describe("FirebaseAuthService", () => {
       fakeAuth,
       "reset@ducks.audio"
     );
+  });
+
+  it("updates user photoURL, forces token refresh, and returns updated session", async () => {
+    const fakeUser = {
+      uid: "fb-photo",
+      email: "quack@ducks.audio",
+      displayName: "DJ Quack",
+      emailVerified: true,
+      photoURL: "",
+      getIdToken: vi.fn().mockResolvedValue("refreshed-tok"),
+    };
+    firebaseAuthMocks.updateProfile.mockImplementation(
+      async (user: { photoURL: string }, patch: { photoURL?: string }) => {
+        user.photoURL = patch.photoURL ?? "";
+      }
+    );
+    const authWithUser = { currentUser: fakeUser } as never;
+    const svc = new FirebaseAuthService(authWithUser);
+
+    const updated = await svc.updateUserPhoto(
+      "  https://duhruh.me/ducks/assets/avatars/neon-duck.svg  "
+    );
+    expect(firebaseAuthMocks.updateProfile).toHaveBeenCalledWith(fakeUser, {
+      photoURL: "https://duhruh.me/ducks/assets/avatars/neon-duck.svg",
+    });
+    expect(fakeUser.getIdToken).toHaveBeenCalledWith(true);
+    expect(updated.photoURL).toBe(
+      "https://duhruh.me/ducks/assets/avatars/neon-duck.svg"
+    );
+    expect(updated.token).toBe("refreshed-tok");
+
+    const cleared = await svc.updateUserPhoto("");
+    expect(firebaseAuthMocks.updateProfile).toHaveBeenCalledWith(fakeUser, {
+      photoURL: "",
+    });
+    expect(cleared.photoURL).toBe("");
+  });
+
+  it("rejects non-HTTPS avatar URLs and missing signed-in user", async () => {
+    const fakeUser = {
+      uid: "fb-photo",
+      email: "quack@ducks.audio",
+      displayName: "DJ Quack",
+      emailVerified: true,
+      photoURL: "",
+      getIdToken: vi.fn().mockResolvedValue("tok"),
+    };
+    const svcWithUser = new FirebaseAuthService({ currentUser: fakeUser } as never);
+
+    await expect(
+      svcWithUser.updateUserPhoto("http://example.com/avatar.png")
+    ).rejects.toThrow("https://");
+    await expect(
+      svcWithUser.updateUserPhoto("javascript:alert(1)")
+    ).rejects.toThrow("https://");
+    await expect(
+      svcWithUser.updateUserPhoto("data:image/png;base64,abc")
+    ).rejects.toThrow("https://");
+    expect(firebaseAuthMocks.updateProfile).not.toHaveBeenCalled();
+
+    const svcNoUser = new FirebaseAuthService({ currentUser: null } as never);
+    await expect(
+      svcNoUser.updateUserPhoto("https://example.com/avatar.png")
+    ).rejects.toThrow("No signed-in user");
   });
 });
