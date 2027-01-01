@@ -67,6 +67,62 @@ def _is_update_not_allowed(err: urllib.error.HTTPError) -> tuple[bool, str]:
     return (err.code == 400 and "EMAIL_TEMPLATE_UPDATE_NOT_ALLOWED" in detail), detail
 
 
+def _apply_partial_template(
+    project_id: str,
+    token: str,
+    key: str,
+    sender_display_name: str,
+    subject: str,
+) -> tuple[str | None, str | None]:
+    """Attempts senderDisplayName+subject, then senderDisplayName only.
+
+    Returns (applied_label, fatal_error_message).
+    """
+    try:
+        _patch_config(
+            project_id,
+            token,
+            f"notification.sendEmail.{key}.senderDisplayName,notification.sendEmail.{key}.subject",
+            {
+                "notification": {
+                    "sendEmail": {
+                        key: {
+                            "senderDisplayName": sender_display_name,
+                            "subject": subject,
+                        }
+                    }
+                }
+            },
+        )
+        return f"{key}(senderDisplayName+subject)", None
+    except urllib.error.HTTPError as err:
+        not_allowed, detail = _is_update_not_allowed(err)
+        if not not_allowed:
+            return None, f"Failed updating {key} ({err.code}): {detail}"
+
+    try:
+        _patch_config(
+            project_id,
+            token,
+            f"notification.sendEmail.{key}.senderDisplayName",
+            {
+                "notification": {
+                    "sendEmail": {
+                        key: {
+                            "senderDisplayName": sender_display_name,
+                        }
+                    }
+                }
+            },
+        )
+        return f"{key}(senderDisplayName)", None
+    except urllib.error.HTTPError as err:
+        not_allowed, detail = _is_update_not_allowed(err)
+        if not not_allowed:
+            return None, f"Failed updating {key} senderDisplayName ({err.code}): {detail}"
+        return None, None
+
+
 def main() -> int:
     token = os.environ.get("GOOGLE_OAUTH_ACCESS_TOKEN", "").strip()
     project_id = os.environ.get("PROJECT_ID", "").strip()
@@ -128,7 +184,7 @@ def main() -> int:
 
     applied_full: list[str] = []
     applied_partial: list[str] = []
-    blocked_default: list[str] = []
+    blocked_templates: list[str] = []
 
     if email_method == "CUSTOM_SMTP":
         for key, filename, subject in TEMPLATES:
@@ -153,73 +209,55 @@ def main() -> int:
             }
             try:
                 _patch_config(project_id, token, update_mask, payload)
-            except urllib.error.HTTPError as err:
-                detail = err.read().decode("utf-8", errors="replace")
-                print(f"Failed updating {key} ({err.code}): {detail}", file=sys.stderr)
-                return 1
-            applied_full.append(key)
-    else:
-        for key, _filename, subject in TEMPLATES:
-            # Try senderDisplayName + subject first.
-            try:
-                _patch_config(
-                    project_id,
-                    token,
-                    f"notification.sendEmail.{key}.senderDisplayName,notification.sendEmail.{key}.subject",
-                    {
-                        "notification": {
-                            "sendEmail": {
-                                key: {
-                                    "senderDisplayName": sender_display_name,
-                                    "subject": subject,
-                                }
-                            }
-                        }
-                    },
-                )
-                applied_partial.append(f"{key}(senderDisplayName+subject)")
-                continue
+                applied_full.append(key)
             except urllib.error.HTTPError as err:
                 not_allowed, detail = _is_update_not_allowed(err)
                 if not not_allowed:
                     print(f"Failed updating {key} ({err.code}): {detail}", file=sys.stderr)
                     return 1
-
-            # Fall back to senderDisplayName only.
-            try:
-                _patch_config(
-                    project_id,
-                    token,
-                    f"notification.sendEmail.{key}.senderDisplayName",
-                    {
-                        "notification": {
-                            "sendEmail": {
-                                key: {
-                                    "senderDisplayName": sender_display_name,
-                                }
-                            }
-                        }
-                    },
+                partial, fatal = _apply_partial_template(
+                    project_id, token, key, sender_display_name, subject
                 )
-                applied_partial.append(f"{key}(senderDisplayName)")
-            except urllib.error.HTTPError as err:
-                not_allowed, detail = _is_update_not_allowed(err)
-                if not not_allowed:
-                    print(f"Failed updating {key} senderDisplayName ({err.code}): {detail}", file=sys.stderr)
+                if fatal:
+                    print(fatal, file=sys.stderr)
                     return 1
-                blocked_default.append(key)
+                if partial:
+                    applied_partial.append(partial)
+                else:
+                    blocked_templates.append(key)
+    else:
+        for key, _filename, subject in TEMPLATES:
+            partial, fatal = _apply_partial_template(
+                project_id, token, key, sender_display_name, subject
+            )
+            if fatal:
+                print(fatal, file=sys.stderr)
+                return 1
+            if partial:
+                applied_partial.append(partial)
+            else:
+                blocked_templates.append(key)
 
     if applied_full:
         print(f"Applied full Ducks HTML templates: {', '.join(applied_full)}")
     if applied_partial:
         print(f"Applied partial template fields: {', '.join(applied_partial)}")
-    if blocked_default:
-        print(
-            "Skipped programmatic updates under DEFAULT sender (Google returned "
-            f"EMAIL_TEMPLATE_UPDATE_NOT_ALLOWED): {', '.join(blocked_default)}. "
-            "Configure CUSTOM_SMTP (e.g. Resend/Brevo) or edit Sender Name in Firebase Console "
-            "to activate the Ducks HTML templates in infra/templates/."
-        )
+    if blocked_templates:
+        if email_method == "CUSTOM_SMTP":
+            print(
+                "Skipped programmatic template updates under CUSTOM_SMTP (Google returned "
+                "project-level anti-abuse lock EMAIL_TEMPLATE_UPDATE_NOT_ALLOWED): "
+                f"{', '.join(blocked_templates)}. "
+                "Request a template-update unlock via Firebase Support or send branded HTML "
+                "emails directly from the backend via Firebase Admin SDK + Resend."
+            )
+        else:
+            print(
+                "Skipped programmatic updates under DEFAULT sender (Google returned "
+                f"EMAIL_TEMPLATE_UPDATE_NOT_ALLOWED): {', '.join(blocked_templates)}. "
+                "Configure CUSTOM_SMTP (e.g. Resend/Brevo) or edit Sender Name in Firebase Console "
+                "to activate the Ducks HTML templates in infra/templates/."
+            )
 
     return 0
 
