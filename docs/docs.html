@@ -39,6 +39,7 @@
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { overflow-x: clip; }
     html { scroll-behavior: smooth; scroll-padding-top: 84px; background: var(--bg-void); color: var(--text); }
     body { font-family: var(--font-body); background: var(--bg-void); color: var(--text); line-height: 1.72; }
     a { color: var(--cobalt-hi); text-decoration: none; }
@@ -79,6 +80,8 @@
     }
 
     .topbar-right { display: flex; align-items: center; gap: 12px; }
+    .topbar-account { font-size: 0.86rem; font-weight: 600; color: var(--text-muted); padding: 0 6px; }
+    .topbar-account:hover { color: var(--text); text-decoration: none; }
 
     .search-btn {
       display: inline-flex;
@@ -189,6 +192,8 @@
     .content {
       padding: 52px 64px 104px;
       max-width: 920px;
+      min-width: 0;
+      width: 100%;
     }
 
     .doc-section {
@@ -390,6 +395,30 @@
       .menu-toggle { display: inline-flex; align-items: center; justify-content: center; }
       .content { padding: 36px 24px 80px; }
     }
+
+    @media (max-width: 720px) {
+      .topbar { padding: 0 12px; gap: 8px; height: 56px; }
+      .topbar-left { gap: 10px; min-width: 0; }
+      .doc-pill { display: none; }
+      .topbar-right { gap: 8px; }
+      .search-btn { height: 34px; padding: 0 10px; font-size: 0.78rem; gap: 6px; }
+      .search-btn .kbd { display: none; }
+      .topbar-account { font-size: 0.8rem; padding: 0 4px; }
+      .dl-link { height: 32px; padding: 0 10px; font-size: 0.76rem; }
+      .layout { padding-top: 56px; }
+      .sidebar { top: 56px; }
+      .content { padding: 24px 16px 64px; }
+      .doc-section h1 { font-size: 2rem; }
+      .doc-section h2 { font-size: 1.45rem; }
+      .doc-section p, .doc-section ul, .doc-section ol, .callout { overflow-wrap: anywhere; }
+      table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    }
+
+    @media (max-width: 440px) {
+      .brand span { letter-spacing: 0.08em; font-size: 0.82rem; }
+      .search-btn .search-label-full { display: none; }
+      .search-btn::before { content: "Search"; }
+    }
   </style>
 </head>
 <body>
@@ -414,10 +443,10 @@
 
     <div class="topbar-right">
       <button class="search-btn" id="open-search" type="button">
-        <span>Search docs…</span>
+        <span class="search-label-full">Search docs…</span>
         <span class="kbd">Ctrl K</span>
       </button>
-      <a href="account.html" style="font-size:0.86rem;font-weight:600;color:var(--text-muted);padding:0 6px;">Account</a>
+      <a href="account.html" class="topbar-account">Account</a>
       <a href="https://github.com/duhruh/ducks/releases/latest/download/Ducks-win-Setup.exe" class="dl-link">Download</a>
     </div>
   </header>
@@ -447,7 +476,9 @@
       </div>
       <div class="nav-group">
         <div class="nav-group-label">Links</div>
-        <a class="side-link" href="index.html">← Marketing Home</a>
+        <a class="side-link" href="index.html">← Overview</a>
+        <a class="side-link" href="account.html">Account</a>
+        <a class="side-link" href="https://github.com/duhruh/ducks/releases/latest" target="_blank" rel="noopener">Releases</a>
         <a class="side-link" href="https://github.com/duhruh/ducks" target="_blank" rel="noopener">GitHub Repository</a>
       </div>
     </aside>
