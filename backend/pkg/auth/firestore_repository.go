@@ -35,6 +35,10 @@ func normalizeEmail(email string) string {
 	return strings.ToLower(strings.TrimSpace(email))
 }
 
+func canReclaimEmailReservation(existing *firestoreUserDoc) bool {
+	return existing == nil || existing.DeletedAt != nil
+}
+
 func userToFirestoreDoc(user *models.User, now time.Time) firestoreUserDoc {
 	if user.UUID == uuid.Nil {
 		user.UUID = uuid.New()
@@ -108,7 +112,19 @@ func (s *realUserDocStore) saveUser(ctx context.Context, doc firestoreUserDoc) e
 			if snap != nil && snap.Exists() {
 				if existingUID, _ := snap.DataAt("user_uuid"); existingUID != nil {
 					if str, ok := existingUID.(string); ok && str != "" && str != doc.UUID {
-						return status.Errorf(codes.AlreadyExists, "email is already registered")
+						existingUserSnap, userErr := tx.Get(s.client.Collection(usersCollection).Doc(str))
+						if userErr != nil && status.Code(userErr) != codes.NotFound {
+							return userErr
+						}
+						if existingUserSnap != nil && existingUserSnap.Exists() {
+							var existingUser firestoreUserDoc
+							if dataErr := existingUserSnap.DataTo(&existingUser); dataErr != nil {
+								return dataErr
+							}
+							if !canReclaimEmailReservation(&existingUser) {
+								return status.Errorf(codes.AlreadyExists, "email is already registered")
+							}
+						}
 					}
 				}
 			}
