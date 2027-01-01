@@ -1,5 +1,6 @@
 const path = require("path");
-const { app, BrowserWindow, ipcMain, protocol, session } = require("electron");
+const { spawn } = require("child_process");
+const { app, BrowserWindow, ipcMain, protocol, session, shell } = require("electron");
 const {
   DucksUpdater,
   initVelopackApp,
@@ -505,6 +506,29 @@ function registerAppStartupHandlers() {
         args: startMinimized ? ["--minimized"] : [],
       });
       return { ok: true, openAtLogin, startMinimized };
+    } catch (err) {
+      return { ok: false, error: err?.message || String(err) };
+    }
+  });
+
+  ipcMain.handle("app.openWindowsSoundSettings", async (_e, page) => {
+    if (process.platform !== "win32") {
+      return { ok: false, error: "Windows Sound Settings is only available on Windows." };
+    }
+    try {
+      if (page === "apps-volume") {
+        await shell.openExternal("ms-settings:apps-volume");
+      } else if (page === "legacy") {
+        const proc = spawn("control.exe", ["mmsys.cpl", "sounds"], {
+          detached: true,
+          stdio: "ignore",
+          windowsHide: false,
+        });
+        proc.unref();
+      } else {
+        await shell.openExternal("ms-settings:sound");
+      }
+      return { ok: true };
     } catch (err) {
       return { ok: false, error: err?.message || String(err) };
     }

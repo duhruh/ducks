@@ -978,6 +978,17 @@ namespace ducks
         return routeAppToDevice(pid, deviceName);
     }
 
+    SystemDefaultAudioDevices Ducks::GetSystemDefaultAudioDevices() const
+    {
+        return getSystemDefaultAudioDevices();
+    }
+
+    AppRouteResult Ducks::SetSystemDefaultAudioDevice(SystemDefaultRole role,
+                                                      std::string_view deviceName) const
+    {
+        return setSystemDefaultAudioDevice(role, deviceName);
+    }
+
     VirtualDriverDetection Ducks::GetVirtualDriverStatus()
     {
         const auto types = ListAudioDevices();

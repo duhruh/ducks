@@ -12,6 +12,9 @@ import type {
   NodeMetersResponse,
   PluginInfo,
   RouteAppToDeviceResponse,
+  SetSystemDefaultAudioDeviceResponse,
+  SystemDefaultAudioDevices,
+  SystemDefaultAudioRole,
   VirtualDriverStatus,
 } from "../types/models";
 
@@ -272,6 +275,23 @@ class AudioService {
     return this._call<RouteAppToDeviceResponse>(
       request as unknown as Record<string, unknown>,
       "RouteAppToDevice"
+    );
+  };
+
+  GetSystemDefaultAudioDevices = (request: Record<string, unknown> = {}) => {
+    return this._call<SystemDefaultAudioDevices>(
+      request,
+      "GetSystemDefaultAudioDevices"
+    );
+  };
+
+  SetSystemDefaultAudioDevice = (request: {
+    role: SystemDefaultAudioRole;
+    deviceName: string;
+  }) => {
+    return this._call<SetSystemDefaultAudioDeviceResponse>(
+      request as unknown as Record<string, unknown>,
+      "SetSystemDefaultAudioDevice"
     );
   };
 

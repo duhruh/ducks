@@ -607,6 +607,8 @@ namespace ducks::native
             out->set_pid(app.pid);
             out->set_processname(app.processName);
             out->set_displayname(app.displayName);
+            out->set_currentoutputdevice(app.currentOutputDevice);
+            out->set_persistedoutputdevice(app.persistedOutputDevice);
         }
         return grpc::Status::OK;
     }
@@ -796,6 +798,78 @@ namespace ducks::native
         const auto result = engine_->RouteAppToDevice(request->pid(), request->devicename());
         response->set_applied(result.applied);
         response->set_message(result.message);
+        return grpc::Status::OK;
+    }
+
+    namespace
+    {
+        void fillNativeSystemDefaultsProto(const ducks::SystemDefaultAudioDevices &defaults,
+                                           audio::proto::v1::audio::SystemDefaultAudioDevicesResponse *response)
+        {
+            response->set_defaultplayback(defaults.defaultPlayback);
+            response->set_defaultcommsplayback(defaults.defaultCommsPlayback);
+            response->set_defaultrecording(defaults.defaultRecording);
+            response->set_defaultcommsrecording(defaults.defaultCommsRecording);
+            response->set_supported(defaults.supported);
+        }
+
+        bool mapNativeSystemDefaultRole(audio::proto::v1::audio::SystemDefaultAudioRole protoRole,
+                                        ducks::SystemDefaultRole *outRole)
+        {
+            switch (protoRole)
+            {
+            case audio::proto::v1::audio::SYSTEM_DEFAULT_PLAYBACK:
+                *outRole = ducks::SystemDefaultRole::Playback;
+                return true;
+            case audio::proto::v1::audio::SYSTEM_DEFAULT_COMMS_PLAYBACK:
+                *outRole = ducks::SystemDefaultRole::CommsPlayback;
+                return true;
+            case audio::proto::v1::audio::SYSTEM_DEFAULT_RECORDING:
+                *outRole = ducks::SystemDefaultRole::Recording;
+                return true;
+            case audio::proto::v1::audio::SYSTEM_DEFAULT_COMMS_RECORDING:
+                *outRole = ducks::SystemDefaultRole::CommsRecording;
+                return true;
+            default:
+                return false;
+            }
+        }
+    } // namespace
+
+    grpc::Status NativeServiceImpl::GetSystemDefaultAudioDevices(
+        [[maybe_unused]] grpc::ServerContext *context,
+        [[maybe_unused]] const audio::proto::v1::audio::GetSystemDefaultAudioDevicesRequest *request,
+        audio::proto::v1::audio::SystemDefaultAudioDevicesResponse *response)
+    {
+        if (engine_ == nullptr)
+        {
+            return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
+        }
+        fillNativeSystemDefaultsProto(engine_->GetSystemDefaultAudioDevices(), response);
+        return grpc::Status::OK;
+    }
+
+    grpc::Status NativeServiceImpl::SetSystemDefaultAudioDevice(
+        [[maybe_unused]] grpc::ServerContext *context,
+        const audio::proto::v1::audio::SetSystemDefaultAudioDeviceRequest *request,
+        audio::proto::v1::audio::SetSystemDefaultAudioDeviceResponse *response)
+    {
+        if (engine_ == nullptr)
+        {
+            return grpc::Status(grpc::FAILED_PRECONDITION, "Audio engine is not initialized");
+        }
+        ducks::SystemDefaultRole role{};
+        if (!mapNativeSystemDefaultRole(request->role(), &role))
+        {
+            response->set_applied(false);
+            response->set_message("Invalid system default audio role.");
+            fillNativeSystemDefaultsProto(engine_->GetSystemDefaultAudioDevices(), response->mutable_defaults());
+            return grpc::Status::OK;
+        }
+        const auto result = engine_->SetSystemDefaultAudioDevice(role, request->devicename());
+        response->set_applied(result.applied);
+        response->set_message(result.message);
+        fillNativeSystemDefaultsProto(engine_->GetSystemDefaultAudioDevices(), response->mutable_defaults());
         return grpc::Status::OK;
     }
 

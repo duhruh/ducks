@@ -32,10 +32,12 @@
 #include <chrono>
 #include <cstring>
 #include <filesystem>
+#include <map>
 #include <set>
 #include <utility>
 #include <vector>
 
+#include "app_audio_router.h"
 #include "spdlog/spdlog.h"
 
 namespace ducks
@@ -257,113 +259,200 @@ namespace ducks
             HRESULT activateResult_ = E_FAIL;
             IAudioClient *audioClient_ = nullptr;
         };
+        // PKEY_Device_FriendlyName: {a45c254e-df1c-4efd-8020-67d146a850e0}, 14
+        constexpr PROPERTYKEY kDeviceFriendlyNameKey = {
+            {0xa45c254e, 0xdf1c, 0x4efd, {0x80, 0x20, 0x67, 0xd1, 0x46, 0xa8, 0x50, 0xe0}},
+            14};
+
+        std::string readEndpointFriendlyName(IMMDevice *device)
+        {
+            if (device == nullptr)
+            {
+                return {};
+            }
+            ComPtr<IPropertyStore> props;
+            if (FAILED(device->OpenPropertyStore(STGM_READ, props.put())) || !props)
+            {
+                return {};
+            }
+            PROPVARIANT varName;
+            PropVariantInit(&varName);
+            std::string name;
+            if (SUCCEEDED(props->GetValue(kDeviceFriendlyNameKey, &varName)) &&
+                varName.vt == VT_LPWSTR && varName.pwszVal != nullptr)
+            {
+                name = wideToUtf8(varName.pwszVal);
+            }
+            PropVariantClear(&varName);
+            return name;
+        }
+
+        std::vector<AudioAppInfo> listRunningAudioAppsImpl()
+        {
+            std::vector<AudioAppInfo> apps;
+            ScopedComInit com(COINIT_MULTITHREADED);
+            if (!com.usable())
+            {
+                return apps;
+            }
+
+            ComPtr<IMMDeviceEnumerator> enumerator;
+            if (FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator),
+                                        nullptr,
+                                        CLSCTX_ALL,
+                                        __uuidof(IMMDeviceEnumerator),
+                                        enumerator.putVoid())))
+            {
+                return apps;
+            }
+
+            ComPtr<IMMDeviceCollection> collection;
+            if (FAILED(enumerator->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, collection.put())) || !collection)
+            {
+                return apps;
+            }
+
+            UINT deviceCount = 0;
+            if (FAILED(collection->GetCount(&deviceCount)))
+            {
+                return apps;
+            }
+
+            const DWORD selfPid = GetCurrentProcessId();
+            struct FoundApp
+            {
+                AudioAppInfo info;
+                bool active = false;
+            };
+            std::map<uint32_t, FoundApp> byPid;
+
+            for (UINT d = 0; d < deviceCount; ++d)
+            {
+                ComPtr<IMMDevice> device;
+                if (FAILED(collection->Item(d, device.put())) || !device)
+                {
+                    continue;
+                }
+
+                const std::string endpointName = readEndpointFriendlyName(device.get());
+
+                ComPtr<IAudioSessionManager2> sessionManager;
+                if (FAILED(device->Activate(__uuidof(IAudioSessionManager2),
+                                            CLSCTX_ALL,
+                                            nullptr,
+                                            sessionManager.putVoid())))
+                {
+                    continue;
+                }
+
+                ComPtr<IAudioSessionEnumerator> sessionEnumerator;
+                if (FAILED(sessionManager->GetSessionEnumerator(sessionEnumerator.put())))
+                {
+                    continue;
+                }
+
+                int count = 0;
+                if (FAILED(sessionEnumerator->GetCount(&count)))
+                {
+                    continue;
+                }
+
+                for (int i = 0; i < count; ++i)
+                {
+                    ComPtr<IAudioSessionControl> control;
+                    if (FAILED(sessionEnumerator->GetSession(i, control.put())) || !control)
+                    {
+                        continue;
+                    }
+
+                    AudioSessionState sessionState = AudioSessionStateInactive;
+                    control->GetState(&sessionState);
+                    if (sessionState == AudioSessionStateExpired)
+                    {
+                        continue;
+                    }
+                    const bool isActive = (sessionState == AudioSessionStateActive);
+
+                    ComPtr<IAudioSessionControl2> control2;
+                    if (FAILED(control->QueryInterface(__uuidof(IAudioSessionControl2), control2.putVoid())) || !control2)
+                    {
+                        continue;
+                    }
+
+                    DWORD pid = 0;
+                    if (FAILED(control2->GetProcessId(&pid)) || pid == 0 || pid == selfPid)
+                    {
+                        continue;
+                    }
+
+                    const uint32_t uid = static_cast<uint32_t>(pid);
+                    auto existingIt = byPid.find(uid);
+                    if (existingIt != byPid.end())
+                    {
+                        if (!existingIt->second.active && isActive)
+                        {
+                            existingIt->second.active = true;
+                            existingIt->second.info.currentOutputDevice = endpointName;
+                        }
+                        continue;
+                    }
+
+                    std::string processName = resolveProcessImageName(pid);
+                    std::string displayName;
+
+                    LPWSTR rawDisplay = nullptr;
+                    if (SUCCEEDED(control->GetDisplayName(&rawDisplay)) && rawDisplay != nullptr)
+                    {
+                        const std::string candidate = wideToUtf8(rawDisplay);
+                        CoTaskMemFree(rawDisplay);
+                        // Ignore indirect resource strings like "@%SystemRoot%\\System32\\AudioSrv.Dll,-202"
+                        if (!candidate.empty() && candidate.front() != '@')
+                        {
+                            displayName = candidate;
+                        }
+                    }
+
+                    if (displayName.empty())
+                    {
+                        displayName = processName.empty() ? ("PID " + std::to_string(pid)) : stripExeExtension(processName);
+                    }
+                    if (processName.empty())
+                    {
+                        processName = displayName;
+                    }
+
+                    std::string persistedOutput = getAppPersistedOutputDevice(uid);
+                    byPid.emplace(uid,
+                                  FoundApp{
+                                      AudioAppInfo{
+                                          uid,
+                                          std::move(processName),
+                                          std::move(displayName),
+                                          endpointName,
+                                          std::move(persistedOutput),
+                                      },
+                                      isActive,
+                                  });
+                }
+            }
+
+            apps.reserve(byPid.size());
+            for (auto &entry : byPid)
+            {
+                apps.push_back(std::move(entry.second.info));
+            }
+
+            std::sort(apps.begin(), apps.end(), [](const AudioAppInfo &a, const AudioAppInfo &b) {
+                return a.displayName < b.displayName;
+            });
+
+            return apps;
+        }
     } // namespace
 
     std::vector<AudioAppInfo> listRunningAudioApps()
     {
-        std::vector<AudioAppInfo> apps;
-        ScopedComInit com(COINIT_MULTITHREADED);
-        if (!com.usable())
-        {
-            return apps;
-        }
-
-        ComPtr<IMMDeviceEnumerator> enumerator;
-        if (FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator),
-                                    nullptr,
-                                    CLSCTX_ALL,
-                                    __uuidof(IMMDeviceEnumerator),
-                                    enumerator.putVoid())))
-        {
-            return apps;
-        }
-
-        ComPtr<IMMDevice> device;
-        if (FAILED(enumerator->GetDefaultAudioEndpoint(eRender, eConsole, device.put())))
-        {
-            return apps;
-        }
-
-        ComPtr<IAudioSessionManager2> sessionManager;
-        if (FAILED(device->Activate(__uuidof(IAudioSessionManager2),
-                                    CLSCTX_ALL,
-                                    nullptr,
-                                    sessionManager.putVoid())))
-        {
-            return apps;
-        }
-
-        ComPtr<IAudioSessionEnumerator> sessionEnumerator;
-        if (FAILED(sessionManager->GetSessionEnumerator(sessionEnumerator.put())))
-        {
-            return apps;
-        }
-
-        int count = 0;
-        if (FAILED(sessionEnumerator->GetCount(&count)))
-        {
-            return apps;
-        }
-
-        const DWORD selfPid = GetCurrentProcessId();
-        std::set<uint32_t> seenPids;
-
-        for (int i = 0; i < count; ++i)
-        {
-            ComPtr<IAudioSessionControl> control;
-            if (FAILED(sessionEnumerator->GetSession(i, control.put())) || !control)
-            {
-                continue;
-            }
-
-            ComPtr<IAudioSessionControl2> control2;
-            if (FAILED(control->QueryInterface(__uuidof(IAudioSessionControl2), control2.putVoid())) || !control2)
-            {
-                continue;
-            }
-
-            DWORD pid = 0;
-            if (FAILED(control2->GetProcessId(&pid)) || pid == 0 || pid == selfPid)
-            {
-                continue;
-            }
-            if (!seenPids.insert(static_cast<uint32_t>(pid)).second)
-            {
-                continue;
-            }
-
-            std::string processName = resolveProcessImageName(pid);
-            std::string displayName;
-
-            LPWSTR rawDisplay = nullptr;
-            if (SUCCEEDED(control->GetDisplayName(&rawDisplay)) && rawDisplay != nullptr)
-            {
-                const std::string candidate = wideToUtf8(rawDisplay);
-                CoTaskMemFree(rawDisplay);
-                // Ignore indirect resource strings like "@%SystemRoot%\\System32\\AudioSrv.Dll,-202"
-                if (!candidate.empty() && candidate.front() != '@')
-                {
-                    displayName = candidate;
-                }
-            }
-
-            if (displayName.empty())
-            {
-                displayName = processName.empty() ? ("PID " + std::to_string(pid)) : stripExeExtension(processName);
-            }
-            if (processName.empty())
-            {
-                processName = displayName;
-            }
-
-            apps.push_back(AudioAppInfo{static_cast<uint32_t>(pid), std::move(processName), std::move(displayName)});
-        }
-
-        std::sort(apps.begin(), apps.end(), [](const AudioAppInfo &a, const AudioAppInfo &b) {
-            return a.displayName < b.displayName;
-        });
-
-        return apps;
+        return listRunningAudioAppsImpl();
     }
 
     WasapiAppCapture::~WasapiAppCapture()

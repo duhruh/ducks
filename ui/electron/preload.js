@@ -108,6 +108,8 @@ const ducksApi = {
   app: {
     getLoginItem: () => ipcRenderer.invoke("app.getLoginItem"),
     setLoginItem: (options) => ipcRenderer.invoke("app.setLoginItem", options),
+    openWindowsSoundSettings: (page = "sound") =>
+      ipcRenderer.invoke("app.openWindowsSoundSettings", page),
   },
   virtualDriver: {
     getStatus: () => ipcRenderer.invoke("virtualDriver.getStatus"),

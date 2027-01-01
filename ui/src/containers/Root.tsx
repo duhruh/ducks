@@ -1586,7 +1586,7 @@ const Root = () => {
                 path="/mixer"
                 element={
                   <AuthRoute>
-                    <Mixer />
+                    <Mixer onOpenSetupWizard={() => setOnboardingOpen(true)} />
                   </AuthRoute>
                 }
               />

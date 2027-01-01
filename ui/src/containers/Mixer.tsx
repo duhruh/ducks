@@ -22,7 +22,6 @@ import {
   Collapse,
   FormControl,
   IconButton,
-  InputLabel,
   MenuItem,
   Paper,
   Select,
@@ -40,7 +39,9 @@ import { shallowEqual, useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import { protoToGraph } from "../components/graph/types";
 import MixerMeter from "../components/MixerMeter";
+import WindowsAudioRoutingPanel from "../components/WindowsAudioRoutingPanel";
 import { useMidiLearn } from "../contexts/MidiContext";
+import { detectVirtualAudioSetup } from "../core/audioRouting";
 import { STARTER_PRESETS } from "../data/starterPresets";
 import { setAudioDevice, setAudioDevices } from "../reducers/ducks";
 import { setEditGraph, setOwnedGraphName } from "../reducers/graph";
@@ -92,6 +93,7 @@ import type {
   MixerSourceKind,
   MixerState,
   MixerStripConfig,
+  SystemDefaultAudioDevices,
   VirtualDriverStatus,
 } from "../types/models";
 
@@ -99,11 +101,11 @@ const DUCKS_VIRTUAL_DEVICE_TYPE = "Ducks Virtual";
 const DUCKS_VIRTUAL_INPUT_ENDPOINTS = ["Ducks Game", "Ducks Chat", "Ducks Media"];
 const DUCKS_VIRTUAL_OUTPUT_ENDPOINTS = ["Ducks Microphone", "Ducks Stream"];
 
-const BUS_HINTS: Record<string, string> = {
+const BUS_HINTS_BASE: Record<string, string> = {
   A1: "Local Monitor (Headphones)",
   A2: "Secondary Monitor (Speakers)",
-  B1: "Ducks Microphone / Chat Out (Discord/Zoom)",
-  B2: "Ducks Stream Mix (OBS / Recording)",
+  B1: "Virtual Mic / Chat Out (Discord/Zoom)",
+  B2: "Stream Mix (OBS / Recording)",
 };
 
 const BUS_SHORT_HINTS: Record<string, string> = {
@@ -358,7 +360,11 @@ function formatGainDb(db: number): string {
   return `${db > 0 ? "+" : ""}${db.toFixed(1)} dB`;
 }
 
-const Mixer = () => {
+export interface MixerProps {
+  onOpenSetupWizard?: () => void;
+}
+
+const Mixer = ({ onOpenSetupWizard }: MixerProps = {}) => {
   const mixer = useSelector(selectMixer, shallowEqual);
   const midi = useSelector(selectMidi, shallowEqual);
   const ducks = useSelector(selectDucks, shallowEqual);
@@ -380,9 +386,8 @@ const Mixer = () => {
   const [driverActionBusy, setDriverActionBusy] = useState(false);
   const [driverActionResult, setDriverActionResult] =
     useState<VirtualDriverActionResult | null>(null);
-  const [routeAppPid, setRouteAppPid] = useState<string>("");
-  const [routeDeviceName, setRouteDeviceName] = useState<string>("");
-  const [routeMessage, setRouteMessage] = useState<string | null>(null);
+  const [systemDefaults, setSystemDefaults] =
+    useState<SystemDefaultAudioDevices | null>(null);
   const collapsedStrips = mixer.collapsedStrips ?? {};
   const collapsedBuses = mixer.collapsedBuses ?? {};
   const showInputFaders = mixer.showInputFaders ?? true;
@@ -412,8 +417,28 @@ const Mixer = () => {
     [ducks.audioDevices]
   );
 
-  const ducksDriverInstalled = Boolean(
-    virtualStatus?.driverInstalled || installerStatus?.driverInstalled
+  const virtualSetup = useMemo(
+    () =>
+      detectVirtualAudioSetup(
+        ducks.audioDevices,
+        virtualStatus,
+        installerStatus
+      ),
+    [ducks.audioDevices, virtualStatus, installerStatus]
+  );
+
+  const ducksDriverInstalled = virtualSetup.ducksVac.driverInstalled;
+  const BUS_HINTS = useMemo<Record<string, string>>(
+    () => ({
+      ...BUS_HINTS_BASE,
+      B1: ducksDriverInstalled
+        ? "Ducks Microphone / Chat Out (Discord/Zoom)"
+        : "Virtual Mic / Chat Out (Discord/Zoom)",
+      B2: ducksDriverInstalled
+        ? "Ducks Stream Mix (OBS / Recording)"
+        : "Stream Mix (OBS / Recording)",
+    }),
+    [ducksDriverInstalled]
   );
 
   const fallbackInputDevices = useMemo(() => {
@@ -610,6 +635,12 @@ const Mixer = () => {
         setVirtualStatus(vStatus);
       } catch {
         // Optional virtual driver status check.
+      }
+      try {
+        const sysDefaults = await services.audio.GetSystemDefaultAudioDevices();
+        setSystemDefaults(sysDefaults);
+      } catch {
+        // Optional on older engines.
       }
       await refreshInstallerStatus();
     } catch (err) {
@@ -3883,7 +3914,7 @@ const Mixer = () => {
         </Box>
       </Box>
 
-      {/* Virtual Audio & App Routing Panel */}
+      {/* Windows Audio Routing Panel */}
       <Paper
         elevation={0}
         data-testid="virtual-audio-panel"
@@ -3909,38 +3940,44 @@ const Mixer = () => {
           <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
             <CableRoundedIcon sx={{ fontSize: 18, color: DECK_COLORS.yellow }} />
             <Typography variant="subtitle2" sx={{ color: "#f8fafc", fontWeight: 800 }}>
-              Virtual Audio &amp; App Routing
+              {virtualSetup.ducksVac.showDucksVacUi
+                ? "Virtual Audio & App Routing"
+                : "Windows Audio Routing"}
             </Typography>
             <Chip
               size="small"
               label={
-                ducksDriverInstalled
+                virtualSetup.ducksVac.driverInstalled
                   ? "Ducks VAC Installed"
-                  : installerStatus?.packageFound &&
-                    (installerStatus.packageSignature === "microsoft" ||
-                      installerStatus.testSigningEnabled)
+                  : virtualSetup.ducksVac.canInstall
                   ? "Ready to Install"
-                  : installerStatus?.packageFound &&
-                    installerStatus.packageSignature === "test"
-                  ? "Test Signing Needed"
-                  : virtualStatus && virtualStatus.detectedVirtualDevices.length > 0
-                  ? `${virtualStatus.detectedVirtualDevices.length} Virtual Devices`
-                  : "No Virtual Driver Yet"
+                  : virtualSetup.cablePairs.length > 0
+                  ? `${virtualSetup.cablePairs.length} Virtual ${
+                      virtualSetup.cablePairs.length === 1 ? "Cable" : "Cables"
+                    }`
+                  : virtualSetup.hasVoicemeeter
+                  ? "Voicemeeter Detected"
+                  : "Windows Audio Setup"
               }
               sx={{
                 height: 20,
                 fontSize: "0.64rem",
                 fontWeight: 700,
-                bgcolor: ducksDriverInstalled
-                  ? "rgba(34, 197, 94, 0.16)"
-                  : "rgba(255, 212, 59, 0.14)",
-                color: ducksDriverInstalled
-                  ? DECK_COLORS.ledGreen
-                  : DECK_COLORS.yellowLight,
+                bgcolor:
+                  virtualSetup.ducksVac.driverInstalled ||
+                  virtualSetup.cablePairs.length > 0
+                    ? "rgba(34, 197, 94, 0.16)"
+                    : "rgba(41, 121, 255, 0.16)",
+                color:
+                  virtualSetup.ducksVac.driverInstalled ||
+                  virtualSetup.cablePairs.length > 0
+                    ? DECK_COLORS.ledGreen
+                    : "#bfdbfe",
                 border: `1px solid ${
-                  ducksDriverInstalled
+                  virtualSetup.ducksVac.driverInstalled ||
+                  virtualSetup.cablePairs.length > 0
                     ? "rgba(34, 197, 94, 0.35)"
-                    : "rgba(255, 212, 59, 0.3)"
+                    : "rgba(96, 165, 250, 0.32)"
                 }`,
               }}
             />
@@ -3953,284 +3990,106 @@ const Mixer = () => {
         </Box>
 
         <Collapse in={virtualPanelOpen}>
-          <Box sx={{ mt: 1.75, display: "flex", flexDirection: "column", gap: 1.5 }}>
-            {virtualStatus?.detectedVirtualDevices &&
-              virtualStatus.detectedVirtualDevices.length > 0 && (
-                <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.75 }}>
-                  {virtualStatus.detectedVirtualDevices.map((dev) => (
-                    <Chip
-                      key={dev}
-                      size="small"
-                      label={dev}
-                      sx={{
-                        fontSize: "0.68rem",
-                        bgcolor: "#0d203c",
-                        color: "#bfdbfe",
-                        border: "1px solid rgba(147, 197, 253, 0.2)",
-                      }}
-                    />
-                  ))}
-                </Box>
-              )}
-
-            <Typography variant="caption" sx={{ color: "#cbd5e1" }}>
-              Route a running app directly to a virtual playback device or use the native{" "}
-              <code>Ducks Microphone</code>, <code>Ducks Game</code>, <code>Ducks Chat</code>,{" "}
-              <code>Ducks Media</code>, and <code>Ducks Stream</code> endpoints.
-            </Typography>
-
-            {/* Driver Install / Recommended Routing Controls */}
-            <Box
-              sx={{
-                display: "flex",
-                flexWrap: "wrap",
-                gap: 1.25,
-                alignItems: "center",
+          <Box sx={{ mt: 1.75 }}>
+            <WindowsAudioRoutingPanel
+              mode="mixer"
+              devices={ducks.audioDevices}
+              mixerState={{
+                enabled: mixer.enabled,
+                strips: mixer.strips,
+                buses: mixer.buses,
               }}
-            >
-              {ducksDriverInstalled ? (
-                <>
-                  <Button
-                    size="small"
-                    variant="contained"
-                    data-testid="virtual-apply-recommended"
-                    onClick={() => {
-                      const nextBuses = mixer.buses.map((bus) => {
-                        if (bus.id === "B1") {
-                          return {
-                            ...bus,
-                            deviceType: DUCKS_VIRTUAL_DEVICE_TYPE,
-                            deviceName: "Ducks Microphone",
-                          };
-                        }
-                        if (bus.id === "B2") {
-                          return {
-                            ...bus,
-                            deviceType: DUCKS_VIRTUAL_DEVICE_TYPE,
-                            deviceName: "Ducks Stream",
-                          };
-                        }
-                        return bus;
-                      });
-                      dispatch(
-                        updateMixerBus({
-                          id: "B1",
-                          patch: {
-                            deviceType: DUCKS_VIRTUAL_DEVICE_TYPE,
-                            deviceName: "Ducks Microphone",
-                          },
-                        })
-                      );
-                      dispatch(
-                        updateMixerBus({
-                          id: "B2",
-                          patch: {
-                            deviceType: DUCKS_VIRTUAL_DEVICE_TYPE,
-                            deviceName: "Ducks Stream",
-                          },
-                        })
-                      );
-                      schedulePushMixerState(
-                        buildNextState(mixer.strips, nextBuses),
-                        true
-                      );
-                      setDriverActionResult({
-                        ok: true,
-                        code: "ROUTED",
-                        message: "Mapped B1 -> Ducks Microphone and B2 -> Ducks Stream.",
-                      });
-                    }}
-                    sx={{
-                      bgcolor: "#2979ff",
-                      fontWeight: 700,
-                      textTransform: "none",
-                      borderRadius: "8px",
-                    }}
-                  >
-                    Apply Recommended Routing
-                  </Button>
-                  {window.ducksApi?.virtualDriver?.uninstall && (
-                    <Button
-                      size="small"
-                      variant="outlined"
-                      color="error"
-                      disabled={driverActionBusy}
-                      data-testid="virtual-driver-uninstall"
-                      onClick={() => {
-                        setDriverActionBusy(true);
-                        setDriverActionResult(null);
-                        void window.ducksApi?.virtualDriver
-                          ?.uninstall()
-                          .then(async (res) => {
-                            setDriverActionResult(res);
-                            await refreshInstallerStatus();
-                            if (ducks.isRunning) {
-                              await refreshDevicesAndApps();
-                            }
-                          })
-                          .finally(() => setDriverActionBusy(false));
-                      }}
-                      sx={{
-                        fontWeight: 700,
-                        textTransform: "none",
-                        borderRadius: "8px",
-                      }}
-                    >
-                      Uninstall Driver
-                    </Button>
-                  )}
-                </>
-              ) : installerStatus?.packageFound &&
-                (installerStatus.packageSignature === "microsoft" ||
-                  installerStatus.testSigningEnabled) ? (
-                <Button
-                  size="small"
-                  variant="contained"
-                  disabled={driverActionBusy}
-                  data-testid="virtual-driver-install"
-                  onClick={() => {
-                    setDriverActionBusy(true);
-                    setDriverActionResult(null);
-                    void window.ducksApi?.virtualDriver
-                      ?.install()
-                      .then(async (res) => {
-                        setDriverActionResult(res);
-                        await refreshInstallerStatus();
-                        if (ducks.isRunning) {
-                          await refreshDevicesAndApps();
-                        }
-                      })
-                      .finally(() => setDriverActionBusy(false));
-                  }}
-                  sx={{
-                    bgcolor: DECK_COLORS.green,
-                    fontWeight: 700,
-                    textTransform: "none",
-                    borderRadius: "8px",
-                  }}
-                >
-                  {driverActionBusy
-                    ? "Installing..."
-                    : "Install Ducks Virtual Driver"}
-                </Button>
-              ) : null}
-            </Box>
-
-            {!ducksDriverInstalled &&
-              installerStatus?.packageFound &&
-              installerStatus.packageSignature === "test" &&
-              !installerStatus.testSigningEnabled && (
-                <Alert
-                  severity="info"
-                  sx={{
-                    borderRadius: "8px",
-                    bgcolor: "rgba(41, 121, 255, 0.14)",
-                    color: "#e2e8f0",
-                  }}
-                >
-                  A test-signed developer build of <code>ducks_vac.sys</code> was found.
-                  For local/VM testing enable Windows Test Signing, or use a Microsoft-signed
-                  release build for Secure Boot PCs.
-                </Alert>
-              )}
-
-            {driverActionResult && (
-              <Alert
-                severity={driverActionResult.ok ? "success" : "warning"}
-                onClose={() => setDriverActionResult(null)}
-                sx={{
-                  borderRadius: "8px",
-                  bgcolor: driverActionResult.ok
-                    ? "rgba(34, 197, 94, 0.14)"
-                    : "rgba(245, 158, 11, 0.14)",
-                  color: "#f1f5f9",
-                }}
-              >
-                {driverActionResult.message}
-              </Alert>
-            )}
-
-            <Box
-              sx={{
-                display: "flex",
-                flexWrap: "wrap",
-                gap: 1.25,
-                alignItems: "center",
+              runningApps={mixer.runningApps}
+              virtualStatus={virtualStatus}
+              installerStatus={installerStatus}
+              systemDefaults={systemDefaults}
+              isEngineRunning={ducks.isRunning}
+              showPerAppRouting
+              onRefresh={refreshDevicesAndApps}
+              onSystemDefaultsChange={setSystemDefaults}
+              onOpenSetupWizard={onOpenSetupWizard}
+              driverActionBusy={driverActionBusy}
+              driverActionResult={driverActionResult}
+              onClearDriverActionResult={() => setDriverActionResult(null)}
+              onApplyDucksVacRecommended={() => {
+                const nextBuses = mixer.buses.map((bus) => {
+                  if (bus.id === "B1") {
+                    return {
+                      ...bus,
+                      deviceType: DUCKS_VIRTUAL_DEVICE_TYPE,
+                      deviceName: "Ducks Microphone",
+                    };
+                  }
+                  if (bus.id === "B2") {
+                    return {
+                      ...bus,
+                      deviceType: DUCKS_VIRTUAL_DEVICE_TYPE,
+                      deviceName: "Ducks Stream",
+                    };
+                  }
+                  return bus;
+                });
+                dispatch(
+                  updateMixerBus({
+                    id: "B1",
+                    patch: {
+                      deviceType: DUCKS_VIRTUAL_DEVICE_TYPE,
+                      deviceName: "Ducks Microphone",
+                    },
+                  })
+                );
+                dispatch(
+                  updateMixerBus({
+                    id: "B2",
+                    patch: {
+                      deviceType: DUCKS_VIRTUAL_DEVICE_TYPE,
+                      deviceName: "Ducks Stream",
+                    },
+                  })
+                );
+                schedulePushMixerState(
+                  buildNextState(mixer.strips, nextBuses),
+                  true
+                );
+                setDriverActionResult({
+                  ok: true,
+                  code: "ROUTED",
+                  message: "Mapped B1 -> Ducks Microphone and B2 -> Ducks Stream.",
+                });
               }}
-            >
-              <FormControl size="small" sx={{ minWidth: 200 }}>
-                <InputLabel sx={{ color: "#94a3b8", fontSize: "0.75rem" }}>
-                  App
-                </InputLabel>
-                <Select
-                  label="App"
-                  value={routeAppPid}
-                  onChange={(e) => setRouteAppPid(e.target.value)}
-                  sx={{ bgcolor: "#0d203c", color: "#f8fafc", borderRadius: "8px" }}
-                >
-                  {mixer.runningApps.map((app) => (
-                    <MenuItem key={app.pid} value={String(app.pid)}>
-                      {app.displayName} ({app.processName})
-                    </MenuItem>
-                  ))}
-                </Select>
-              </FormControl>
-
-              <FormControl size="small" sx={{ minWidth: 220 }}>
-                <InputLabel sx={{ color: "#94a3b8", fontSize: "0.75rem" }}>
-                  Target Output Device
-                </InputLabel>
-                <Select
-                  label="Target Output Device"
-                  value={routeDeviceName}
-                  onChange={(e) => setRouteDeviceName(e.target.value)}
-                  sx={{ bgcolor: "#0d203c", color: "#f8fafc", borderRadius: "8px" }}
-                >
-                  {fallbackOutputDevices.map((d) => (
-                    <MenuItem key={`${d.type}:${d.name}`} value={d.name}>
-                      {d.name}
-                    </MenuItem>
-                  ))}
-                </Select>
-              </FormControl>
-
-              <Button
-                size="small"
-                variant="contained"
-                disabled={!ducks.isRunning || !routeAppPid || !routeDeviceName}
-                onClick={() => {
-                  void services.audio
-                    .RouteAppToDevice({
-                      pid: Number(routeAppPid),
-                      deviceName: routeDeviceName,
-                    })
-                    .then((res) => setRouteMessage(res.message))
-                    .catch((err) => setRouteMessage(String(err)));
-                }}
-                sx={{
-                  bgcolor: "#2979ff",
-                  fontWeight: 700,
-                  textTransform: "none",
-                  borderRadius: "8px",
-                }}
-              >
-                Route App
-              </Button>
-            </Box>
-
-            {routeMessage && (
-              <Alert
-                severity="info"
-                onClose={() => setRouteMessage(null)}
-                sx={{
-                  borderRadius: "8px",
-                  bgcolor: "rgba(41, 121, 255, 0.14)",
-                  color: "#e2e8f0",
-                }}
-              >
-                {routeMessage}
-              </Alert>
-            )}
+              onInstallDucksVac={() => {
+                setDriverActionBusy(true);
+                setDriverActionResult(null);
+                void window.ducksApi?.virtualDriver
+                  ?.install()
+                  .then(async (res) => {
+                    setDriverActionResult(res);
+                    await refreshInstallerStatus();
+                    if (ducks.isRunning) {
+                      await refreshDevicesAndApps();
+                    }
+                  })
+                  .finally(() => setDriverActionBusy(false));
+              }}
+              onUninstallDucksVac={
+                window.ducksApi?.virtualDriver?.uninstall
+                  ? () => {
+                      setDriverActionBusy(true);
+                      setDriverActionResult(null);
+                      void window.ducksApi?.virtualDriver
+                        ?.uninstall()
+                        .then(async (res) => {
+                          setDriverActionResult(res);
+                          await refreshInstallerStatus();
+                          if (ducks.isRunning) {
+                            await refreshDevicesAndApps();
+                          }
+                        })
+                        .finally(() => setDriverActionBusy(false));
+                    }
+                  : undefined
+              }
+            />
           </Box>
         </Collapse>
       </Paper>

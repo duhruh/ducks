@@ -48,7 +48,15 @@ import {
   selectSettings,
   useAppDispatch,
 } from "../store/hooks";
-import type { EngineDefaults, UpdateStatus } from "../types/ducksApi";
+import type {
+  EngineDefaults,
+  UpdateStatus,
+  VirtualDriverInstallerStatus,
+} from "../types/ducksApi";
+import type {
+  SystemDefaultAudioDevices,
+  VirtualDriverStatus,
+} from "../types/models";
 
 const SettingsShell = styled(Box)({
   flexGrow: 1,
@@ -353,6 +361,13 @@ const Settings = ({
   );
   const [isLoadingDevices, setIsLoadingDevices] = useState(false);
   const [deviceError, setDeviceError] = useState<string | null>(null);
+  const [virtualStatus, setVirtualStatus] = useState<VirtualDriverStatus | null>(
+    null
+  );
+  const [installerStatus, setInstallerStatus] =
+    useState<VirtualDriverInstallerStatus | null>(null);
+  const [systemDefaults, setSystemDefaults] =
+    useState<SystemDefaultAudioDevices | null>(null);
   const [releaseNotes, setReleaseNotes] = useState<ReleaseNotesData | null>(null);
   const [releaseNotesStatus, setReleaseNotesStatus] = useState<
     "idle" | "loading" | "loaded" | "error"
@@ -466,6 +481,26 @@ const Settings = ({
         }
       } catch {
         // Ignore when no audio device is selected yet.
+      }
+      try {
+        const vStatus = await services.audio.GetVirtualDriverStatus();
+        setVirtualStatus(vStatus);
+      } catch {
+        // Optional virtual driver check.
+      }
+      try {
+        const sysDefaults = await services.audio.GetSystemDefaultAudioDevices();
+        setSystemDefaults(sysDefaults);
+      } catch {
+        // Optional on older engines.
+      }
+      if (window.ducksApi?.virtualDriver?.getStatus) {
+        try {
+          const iStatus = await window.ducksApi.virtualDriver.getStatus();
+          setInstallerStatus(iStatus);
+        } catch {
+          // Optional installer check.
+        }
       }
     } catch (err) {
       setDeviceError(`Failed to list audio devices: ${String(err)}`);
@@ -635,6 +670,15 @@ const Settings = ({
                 deviceError={deviceError}
                 onStartEngine={services.processRunner.start}
                 onOpenSetupWizard={onOpenSetupWizard}
+                mixerState={{
+                  enabled: mixer.enabled,
+                  strips: mixer.strips,
+                  buses: mixer.buses,
+                }}
+                virtualStatus={virtualStatus}
+                installerStatus={installerStatus}
+                systemDefaults={systemDefaults}
+                onSystemDefaultsChange={setSystemDefaults}
                 mixerManaged={{
                   enabled: mixer.enabled,
                   primaryInputDevice:

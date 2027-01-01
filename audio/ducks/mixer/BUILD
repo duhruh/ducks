@@ -20,10 +20,12 @@ cc_library(
             "uuid.lib",
             "avrt.lib",
             "winmm.lib",
+            "propsys.lib",
         ],
         "//conditions:default": [],
     }),
     deps = [
+        ":app_audio_router",
         ":stereo_ring_buffer",
         "@spdlog",
     ],

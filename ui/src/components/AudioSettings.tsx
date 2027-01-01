@@ -1,18 +1,14 @@
 import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
-import ExpandLessIcon from "@mui/icons-material/ExpandLess";
-import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import GraphicEqIcon from "@mui/icons-material/GraphicEq";
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import SpeedIcon from "@mui/icons-material/Speed";
 import SyncIcon from "@mui/icons-material/Sync";
-import TuneIcon from "@mui/icons-material/Tune";
 import {
   Alert,
   Box,
   Button,
   Chip,
   CircularProgress,
-  Collapse,
   FormControl,
   InputLabel,
   MenuItem,
@@ -23,7 +19,14 @@ import {
   type SelectChangeEvent,
 } from "@mui/material";
 import { useState } from "react";
-import type { AudioDevice } from "../types/models";
+import type { VirtualDriverInstallerStatus } from "../types/ducksApi";
+import type {
+  AudioDevice,
+  MixerState,
+  SystemDefaultAudioDevices,
+  VirtualDriverStatus,
+} from "../types/models";
+import WindowsAudioRoutingPanel from "./WindowsAudioRoutingPanel";
 
 export interface AudioDeviceSelection {
   type: string;
@@ -51,6 +54,11 @@ export interface AudioSettingsProps {
   onStartEngine?: () => void;
   onOpenSetupWizard?: () => void;
   mixerManaged?: MixerManagedAudioInfo;
+  mixerState?: MixerState;
+  virtualStatus?: VirtualDriverStatus | null;
+  installerStatus?: VirtualDriverInstallerStatus | null;
+  systemDefaults?: SystemDefaultAudioDevices | null;
+  onSystemDefaultsChange?: (defaults: SystemDefaultAudioDevices) => void;
 }
 
 const selectSx = {
@@ -67,8 +75,6 @@ const selectSx = {
     borderColor: "#2979ff",
   },
 };
-
-const VOICEMEETER_INSERT_PATTERN = /voicemeeter.*insert.*asio/i;
 
 function formatChannelPreview(channels: string[]): string {
   if (channels.length <= 4) {
@@ -88,8 +94,12 @@ const AudioSettings = ({
   onStartEngine,
   onOpenSetupWizard,
   mixerManaged,
+  mixerState,
+  virtualStatus,
+  installerStatus,
+  systemDefaults,
+  onSystemDefaultsChange,
 }: AudioSettingsProps) => {
-  const [guideOpen, setGuideOpen] = useState(false);
   const [overrideStandaloneDevice, setOverrideStandaloneDevice] = useState(false);
   const isMixerManaged = Boolean(mixerManaged?.enabled);
   const standaloneLocked = isMixerManaged && !overrideStandaloneDevice;
@@ -109,15 +119,6 @@ const AudioSettings = ({
     currentAudioDevice.inputDeviceName || currentAudioDevice.name || "";
   const activeOutputName =
     currentAudioDevice.outputDeviceName || currentAudioDevice.name || "";
-
-  const voicemeeterInsertDevice = audioDevices.find((device) =>
-    VOICEMEETER_INSERT_PATTERN.test(device.name)
-  );
-  const isVoicemeeterSelected = Boolean(
-    voicemeeterInsertDevice &&
-      currentAudioDevice.type === voicemeeterInsertDevice.type &&
-      activeInputName === voicemeeterInsertDevice.name
-  );
 
   const handleAudioTypeSelected = (e: SelectChangeEvent<string>) => {
     onSetAudioDevice({
@@ -157,17 +158,6 @@ const AudioSettings = ({
       type: currentAudioDevice.type,
       inputName: fallbackInput,
       outputName: selectedOutput,
-    });
-  };
-
-  const handleUseVoicemeeterInsert = () => {
-    if (!voicemeeterInsertDevice) {
-      return;
-    }
-    onSetAudioDevice({
-      type: voicemeeterInsertDevice.type,
-      inputName: voicemeeterInsertDevice.name,
-      outputName: voicemeeterInsertDevice.name,
     });
   };
 
@@ -729,98 +719,30 @@ const AudioSettings = ({
         </Box>
       )}
 
-      {/* Voicemeeter Insert Quick-Setup Card */}
+      {/* Mode-Aware Windows Audio Routing & Signal Flow Guide */}
       <Paper
         elevation={0}
         sx={{
-          p: 2,
+          p: 2.25,
           borderRadius: "12px",
           bgcolor: "#1d3f73",
-          border: "1px solid rgba(255, 212, 59, 0.24)",
+          border: "1px solid rgba(147, 197, 253, 0.2)",
           backgroundImage: "none",
         }}
       >
-        <Box
-          sx={{
-            display: "flex",
-            flexWrap: "wrap",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: 1.5,
-          }}
-        >
-          <Box
-            onClick={() => setGuideOpen((prev) => !prev)}
-            sx={{
-              display: "flex",
-              alignItems: "center",
-              gap: 1,
-              cursor: "pointer",
-              userSelect: "none",
-              flexGrow: 1,
-            }}
-          >
-            <TuneIcon sx={{ fontSize: 18, color: "#ffd43b" }} />
-            <Typography variant="subtitle2" sx={{ fontWeight: 700, color: "#f1f5f9" }}>
-              Voicemeeter Insert Setup Guide
-            </Typography>
-            {guideOpen ? (
-              <ExpandLessIcon sx={{ fontSize: 18, color: "#94a3b8" }} />
-            ) : (
-              <ExpandMoreIcon sx={{ fontSize: 18, color: "#94a3b8" }} />
-            )}
-          </Box>
-
-          {voicemeeterInsertDevice && !isVoicemeeterSelected && (
-            <Button
-              size="small"
-              variant="contained"
-              onClick={handleUseVoicemeeterInsert}
-              sx={{
-                bgcolor: "#ffd43b",
-                color: "#071122",
-                fontWeight: 800,
-                textTransform: "none",
-                borderRadius: "8px",
-                "&:hover": { bgcolor: "#ffea70" },
-              }}
-            >
-              Use Voicemeeter Insert
-            </Button>
-          )}
-        </Box>
-
-        <Collapse in={guideOpen}>
-          <Box
-            component="ol"
-            sx={{
-              m: 0,
-              mt: 1.5,
-              pl: 2.5,
-              display: "flex",
-              flexDirection: "column",
-              gap: 0.75,
-              color: "#cbd5e1",
-              fontSize: "0.84rem",
-            }}
-          >
-            <li>
-              Open Voicemeeter and go to <strong>Menu &rarr; System Settings / Options</strong>.
-            </li>
-            <li>
-              Under <strong>PATCH INSERT (PRE-FX)</strong> at the bottom, enable{" "}
-              <strong>in1 Left</strong> and <strong>in1 Right</strong> (blue).
-            </li>
-            <li>
-              Select <strong>Driver: ASIO</strong> and{" "}
-              <strong>Device: Voicemeeter ... Insert Virtual ASIO</strong> here in Ducks.
-            </li>
-            <li>
-              Keep Voicemeeter&apos;s built-in <strong>Denoiser at 0</strong> on Strip 1 for
-              full stereo L/R routing (it only processes the Left channel).
-            </li>
-          </Box>
-        </Collapse>
+        <WindowsAudioRoutingPanel
+          mode={isMixerManaged ? "mixer" : "standalone"}
+          devices={audioDevices}
+          mixerState={mixerState}
+          currentAudioDevice={currentAudioDevice}
+          virtualStatus={virtualStatus}
+          installerStatus={installerStatus}
+          systemDefaults={systemDefaults}
+          isEngineRunning={isEngineRunning}
+          onRefresh={onListDevices}
+          onSystemDefaultsChange={onSystemDefaultsChange}
+          onOpenSetupWizard={onOpenSetupWizard}
+        />
       </Paper>
     </Box>
   );

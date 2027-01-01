@@ -248,8 +248,8 @@ describe("Mixer container", () => {
         },
       });
 
-      // Expand Virtual Audio & App Routing panel
-      fireEvent.click(screen.getByText("Virtual Audio & App Routing"));
+      // Expand Virtual Audio & App Routing panel once async installer status resolves
+      fireEvent.click(await screen.findByText("Virtual Audio & App Routing"));
       const installBtn = await screen.findByTestId("virtual-driver-install");
       fireEvent.click(installBtn);
 
@@ -576,5 +576,105 @@ describe("Mixer container", () => {
     expect(
       store.getState().midi.hotkeys?.["strip:strip-mic:mute"]
     ).toBeUndefined();
+  });
+
+  it("hides Ducks VAC wording when not installed and exposes live per-app & Windows default controls", async () => {
+    const routeAppSpy = vi
+      .spyOn(services.audio, "RouteAppToDevice")
+      .mockResolvedValue({
+        applied: true,
+        message: "Routed app output to CABLE-A Input.",
+      });
+    const setDefaultSpy = vi
+      .spyOn(services.audio, "SetSystemDefaultAudioDevice")
+      .mockResolvedValue({
+        applied: true,
+        message: "Updated Windows default device.",
+        defaults: {
+          supported: true,
+          defaultPlayback: "CABLE-A Input",
+          defaultCommsPlayback: "Headphones",
+          defaultRecording: "USB Mic",
+          defaultCommsRecording: "USB Mic",
+        },
+      });
+    vi.spyOn(services.audio, "ListAudioDevices").mockResolvedValue({
+      devices: [
+        { type: "Windows Audio", name: "USB Mic", io: "INPUT", bufferSize: 480, sampleRate: 48000 },
+        { type: "Windows Audio", name: "Headphones", io: "OUTPUT", bufferSize: 480, sampleRate: 48000 },
+        { type: "Windows Audio", name: "CABLE-A Input", io: "OUTPUT", bufferSize: 480, sampleRate: 48000 },
+      ],
+    });
+    vi.spyOn(services.audio, "ListAudioApps").mockResolvedValue({
+      apps: [
+        {
+          pid: 9001,
+          processName: "Spotify.exe",
+          displayName: "Spotify",
+          currentOutputDevice: "Headphones",
+          persistedOutputDevice: "",
+        },
+      ],
+    });
+    vi.spyOn(services.audio, "GetVirtualDriverStatus").mockResolvedValue({
+      driverInstalled: false,
+      detectedVirtualDevices: [],
+      sharedMemoryPrefix: "Global\\DucksVac_",
+    });
+    vi.spyOn(services.audio, "GetSystemDefaultAudioDevices").mockResolvedValue({
+      supported: true,
+      defaultPlayback: "Headphones",
+      defaultCommsPlayback: "Headphones",
+      defaultRecording: "USB Mic",
+      defaultCommsRecording: "USB Mic",
+    });
+    vi.spyOn(services.audio, "StreamMixerMeters").mockImplementation(() => {});
+    vi.spyOn(services.audio, "StreamMixerMetersStop").mockImplementation(() => {});
+
+    renderMixer({
+      ducks: {
+        isStarted: true,
+        isRunning: true,
+        audioDevices: [],
+        currentAudioDevice: { type: "Windows Audio", name: "USB Mic", bufferSize: 480, sampleRate: 48000 },
+        debug: false,
+      },
+    });
+
+    // Header shows Windows Audio Routing (NOT Virtual Driver / Test Signing / Ducks VAC)
+    expect(await screen.findByText("Windows Audio Routing")).toBeInTheDocument();
+    expect(screen.queryByText(/No Virtual Driver Yet/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Test Signing Needed/i)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Windows Audio Routing"));
+    expect(await screen.findByTestId("per-app-routing-card")).toBeInTheDocument();
+    expect(screen.queryByTestId("ducks-vac-controls")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Ducks Microphone/i)).not.toBeInTheDocument();
+
+    // Change Spotify's output device via per-app routing dropdown
+    const appSelect = screen.getByTestId("per-app-route-select-9001");
+    fireEvent.mouseDown(appSelect.querySelector('[role="combobox"]') as Element);
+    fireEvent.click(await screen.findByRole("option", { name: "CABLE-A Input" }));
+    await waitFor(() => {
+      expect(routeAppSpy).toHaveBeenCalledWith({
+        pid: 9001,
+        deviceName: "CABLE-A Input",
+      });
+    });
+
+    // Change Windows Default Playback via inline dropdown
+    const pbSelect = screen.getByTestId(
+      "windows-default-select-SYSTEM_DEFAULT_PLAYBACK"
+    );
+    fireEvent.mouseDown(pbSelect.querySelector('[role="combobox"]') as Element);
+    fireEvent.click(await screen.findByRole("option", { name: "CABLE-A Input" }));
+    await waitFor(() => {
+      expect(setDefaultSpy).toHaveBeenCalledWith({
+        role: "SYSTEM_DEFAULT_PLAYBACK",
+        deviceName: "CABLE-A Input",
+      });
+    });
+
+    vi.restoreAllMocks();
   });
 });
