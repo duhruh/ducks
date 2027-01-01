@@ -88,7 +88,7 @@ describe("Root cloud feature gating", () => {
     }
   });
 
-  it("hides developer tab, network tab, and auth button and redirects /settings/network when disabled", async () => {
+  it("hides developer tab and network tab and redirects /settings/network when disabled", async () => {
     vi.stubEnv("VITE_ENABLE_CLOUD_ACCOUNTS", "false");
     const first = renderRoot(["/settings/general"]);
 
@@ -96,7 +96,6 @@ describe("Root cloud feature gating", () => {
     expect(screen.getByTestId("audio-settings")).toBeInTheDocument();
     expect(screen.queryByTestId("developer-settings")).not.toBeInTheDocument();
     expect(screen.queryByTestId("network-settings")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("logout-settings")).not.toBeInTheDocument();
     first.unmount();
 
     renderRoot(["/settings/network"]);
@@ -128,7 +127,7 @@ describe("Root cloud feature gating", () => {
     expect(screen.getByRole("link", { name: "account" })).toBeInTheDocument();
     expect(screen.queryByTestId("network-settings")).not.toBeInTheDocument();
     expect(screen.queryByTestId("developer-settings")).not.toBeInTheDocument();
-    expect(screen.getByTestId("logout-settings")).toHaveTextContent("Sign In");
+    expect(screen.queryByTestId("logout-settings")).not.toBeInTheDocument();
     offlineView.unmount();
 
     const futureJwtPayload = btoa(
@@ -174,7 +173,7 @@ describe("Root cloud feature gating", () => {
 
     expect(await screen.findByTestId("developer-settings")).toBeInTheDocument();
     expect(screen.getByTestId("backend-network-card")).toBeInTheDocument();
-    expect(screen.getByTestId("logout-settings")).toHaveTextContent("Logout");
+    expect(screen.queryByTestId("logout-settings")).not.toBeInTheDocument();
   });
 
   it("executes Toggle and Hold keyboard hotkeys, ignores single keys in inputs, and opens Controls from Settings", async () => {

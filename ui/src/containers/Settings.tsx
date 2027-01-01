@@ -1,8 +1,6 @@
 import CodeRoundedIcon from "@mui/icons-material/CodeRounded";
 import DeveloperModeRoundedIcon from "@mui/icons-material/DeveloperModeRounded";
 import FileDownloadRoundedIcon from "@mui/icons-material/FileDownloadRounded";
-import LoginIcon from "@mui/icons-material/Login";
-import LogoutIcon from "@mui/icons-material/Logout";
 import OpenInNewRoundedIcon from "@mui/icons-material/OpenInNewRounded";
 import SpeakerIcon from "@mui/icons-material/Speaker";
 import SystemUpdateAltIcon from "@mui/icons-material/SystemUpdateAlt";
@@ -26,7 +24,6 @@ import AudioSettings from "../components/AudioSettings";
 import DeveloperSettings from "../components/DeveloperSettings";
 import GeneralSettings from "../components/GeneralSettings";
 import { isCloudAccountsEnabled } from "../config/features";
-import { logoutUser } from "../reducers/auth";
 import {
   setAudioDevice,
   setAudioDevices,
@@ -455,13 +452,6 @@ const Settings = ({
     navigate(newValue);
   };
 
-  const onAuthAction = () => {
-    if (!auth.isOffline) {
-      dispatch(logoutUser());
-    }
-    navigate("/login");
-  };
-
   const onListDevices = useCallback(async () => {
     setIsLoadingDevices(true);
     setDeviceError(null);
@@ -637,33 +627,6 @@ const Settings = ({
             />
           )}
         </StudioTabs>
-
-        {cloudAccountsEnabled && (
-          <Button
-            onClick={onAuthAction}
-            data-testid="logout-settings"
-            startIcon={auth.isOffline ? <LoginIcon /> : <LogoutIcon />}
-            fullWidth
-            sx={{
-              justifyContent: "flex-start",
-              pl: 1.75,
-              py: 1,
-              mt: 1,
-              borderRadius: "8px",
-              textTransform: "none",
-              fontWeight: 600,
-              color: auth.isOffline ? "#93c5fd" : "#fb7185",
-              bgcolor: alpha(auth.isOffline ? "#2979ff" : "#f43f5e", 0.08),
-              border: `1px solid ${alpha(auth.isOffline ? "#60a5fa" : "#f43f5e", 0.22)}`,
-              "&:hover": {
-                bgcolor: alpha(auth.isOffline ? "#2979ff" : "#f43f5e", 0.16),
-                borderColor: alpha(auth.isOffline ? "#60a5fa" : "#f43f5e", 0.4),
-              },
-            }}
-          >
-            {auth.isOffline ? "Sign In" : "Logout"}
-          </Button>
-        )}
       </NavPanel>
 
       <Box sx={{ flexGrow: 1, minWidth: 0, height: "100%", maxWidth: 980 }}>
