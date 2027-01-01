@@ -15,6 +15,7 @@ go_library(
         "//backend/pkg/config:config",
         "//backend/pkg/email:email",
         "//backend/pkg/graph:graph",
+        "//backend/pkg/models:models",
         "//backend/pkg/prefs:prefs",
         "//backend/proto/v1:auth_gateway_grpc",
         "//backend/proto/v1:graph_gateway_grpc",

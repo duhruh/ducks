@@ -1,4 +1,5 @@
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
+import LinkRoundedIcon from "@mui/icons-material/LinkRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import SortRoundedIcon from "@mui/icons-material/SortRounded";
 import {
@@ -35,7 +36,10 @@ import {
 import { selectAuth, selectSearch, useAppDispatch } from "../store/hooks";
 import { DECK_COLORS } from "../theme";
 import type { OwnedGraph } from "../types/models";
-import { buildChainShareWebUrl } from "../utils/deepLinks";
+import {
+  buildChainShareWebUrl,
+  buildCreatorProfileWebUrl,
+} from "../utils/deepLinks";
 
 const FILTER_CHIPS = ["All", "Favorites", "My Published", "Vocal", "Synth", "Mastering"] as const;
 type FilterChip = (typeof FILTER_CHIPS)[number];
@@ -109,7 +113,9 @@ const Search = () => {
     const resolvedPhoto =
       selectedCreator.photoUrl ||
       matching.find((g) => g.ownerPhotoUrl)?.ownerPhotoUrl;
+    const resolvedOwnerUuid = matching.find((g) => g.owner)?.owner;
     return {
+      uuid: resolvedOwnerUuid,
       name: resolvedName,
       photoUrl: resolvedPhoto,
       count: matching.length,
@@ -282,6 +288,26 @@ const Search = () => {
     }
   };
 
+  const handleCopyCreatorLink = async () => {
+    if (!creatorSummary) return;
+    const profileUrl = buildCreatorProfileWebUrl({
+      uuid: creatorSummary.uuid,
+      username: creatorSummary.name,
+    });
+    try {
+      await navigator.clipboard.writeText(profileUrl);
+      setActionMessage({
+        severity: "success",
+        text: `Creator profile link copied for "${creatorSummary.name}".`,
+      });
+    } catch {
+      setActionMessage({
+        severity: "error",
+        text: `Could not copy link automatically. Profile URL: ${profileUrl}`,
+      });
+    }
+  };
+
   const handleLoadMore = () => {
     if (search.isLoadingMore || !search.hasMore) return;
     void dispatch(listSearchGraphs({ page: search.page + 1, append: true }));
@@ -443,15 +469,26 @@ const Search = () => {
               </Typography>
             </Box>
           </Box>
-          <Button
-            size="small"
-            variant="outlined"
-            startIcon={<CloseRoundedIcon sx={{ fontSize: 16 }} />}
-            onClick={handleClearCreator}
-            data-testid="discover-clear-creator"
-          >
-            Clear Filter
-          </Button>
+          <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
+            <Button
+              size="small"
+              variant="outlined"
+              startIcon={<LinkRoundedIcon sx={{ fontSize: 16 }} />}
+              onClick={() => void handleCopyCreatorLink()}
+              data-testid="discover-copy-creator-link"
+            >
+              Copy Profile Link
+            </Button>
+            <Button
+              size="small"
+              variant="outlined"
+              startIcon={<CloseRoundedIcon sx={{ fontSize: 16 }} />}
+              onClick={handleClearCreator}
+              data-testid="discover-clear-creator"
+            >
+              Clear Filter
+            </Button>
+          </Box>
         </Paper>
       )}
 

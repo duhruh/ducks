@@ -44,7 +44,10 @@ import PublishChainDialog, {
 import UserAvatar from "../components/UserAvatar";
 import { isFirebaseAuthEnabled } from "../config/firebase";
 import { getUserInitials } from "../data/avatarPresets";
-import { buildChainShareWebUrl } from "../utils/deepLinks";
+import {
+  buildChainShareWebUrl,
+  buildCreatorProfileWebUrl,
+} from "../utils/deepLinks";
 import {
   changeUserPassword,
   deleteCurrentAccount,
@@ -413,6 +416,25 @@ const Account = () => {
     }
   };
 
+  const handleCopyProfileLink = async () => {
+    const profileUrl = buildCreatorProfileWebUrl({
+      uuid: auth.user.uuid,
+      username: displayName,
+    });
+    try {
+      await navigator.clipboard.writeText(profileUrl);
+      setProfileMessage({
+        severity: "success",
+        text: "Public creator profile link copied to clipboard.",
+      });
+    } catch {
+      setProfileMessage({
+        severity: "error",
+        text: `Could not copy link automatically. Profile URL: ${profileUrl}`,
+      });
+    }
+  };
+
   const handleCopyShareLink = async (uuid: string) => {
     const shareUrl = buildChainShareWebUrl(uuid);
     try {
@@ -722,14 +744,24 @@ const Account = () => {
 
           <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
             {firebaseEnabled && (
-              <Button
-                variant="outlined"
-                startIcon={<PhotoCameraRoundedIcon />}
-                onClick={() => setAvatarDialogOpen(true)}
-                data-testid="account-change-avatar-button"
-              >
-                Change Avatar
-              </Button>
+              <>
+                <Button
+                  variant="outlined"
+                  startIcon={<LinkRoundedIcon />}
+                  onClick={() => void handleCopyProfileLink()}
+                  data-testid="account-copy-profile-link"
+                >
+                  Copy Profile Link
+                </Button>
+                <Button
+                  variant="outlined"
+                  startIcon={<PhotoCameraRoundedIcon />}
+                  onClick={() => setAvatarDialogOpen(true)}
+                  data-testid="account-change-avatar-button"
+                >
+                  Change Avatar
+                </Button>
+              </>
             )}
             {(auth.isDemo || auth.isOffline) && (
               <Button

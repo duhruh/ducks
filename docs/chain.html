@@ -335,6 +335,7 @@
     <nav class="nav-links">
       <a href="./">Overview</a>
       <a href="docs.html">Docs</a>
+      <a href="account.html">Account</a>
       <a href="https://github.com/duhruh/ducks/releases/latest">Releases</a>
     </nav>
   </header>
@@ -360,10 +361,10 @@
       <h1 id="chain-title">Untitled Chain</h1>
 
       <div class="meta-row">
-        <div id="creator-badge" class="creator hidden">
+        <a id="creator-badge" class="creator hidden" href="#">
           <span id="creator-avatar-slot"></span>
           <span id="creator-name"></span>
-        </div>
+        </a>
         <span id="fav-pill" class="pill pill-gold hidden"></span>
         <span id="stats-pill" class="pill"></span>
       </div>
@@ -451,6 +452,10 @@
             creatorAvatarSlot.appendChild(badge);
           }
           creatorName.textContent = "by " + author;
+          var creatorHref = owned.owner
+            ? "creator.html?id=" + encodeURIComponent(owned.owner)
+            : "creator.html?u=" + encodeURIComponent(author);
+          creatorBadge.setAttribute("href", creatorHref);
           creatorBadge.classList.remove("hidden");
         }
 

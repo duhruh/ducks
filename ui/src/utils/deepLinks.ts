@@ -1,4 +1,5 @@
 export const SHARE_WEB_BASE_URL = "https://duhruh.me/ducks/chain.html";
+export const CREATOR_WEB_BASE_URL = "https://duhruh.me/ducks/creator.html";
 
 const VALID_CHAIN_ID_RE = /^[a-zA-Z0-9_-]{3,64}$/;
 
@@ -12,6 +13,18 @@ export function isValidChainId(id: string): boolean {
 
 export function buildChainShareWebUrl(uuid: string): string {
   return `${SHARE_WEB_BASE_URL}?id=${encodeURIComponent(uuid.trim())}`;
+}
+
+export function buildCreatorProfileWebUrl(creator: {
+  uuid?: string;
+  username?: string;
+}): string {
+  const uuid = (creator.uuid ?? "").trim();
+  if (uuid && isValidChainId(uuid)) {
+    return `${CREATOR_WEB_BASE_URL}?id=${encodeURIComponent(uuid)}`;
+  }
+  const username = (creator.username ?? "").trim();
+  return `${CREATOR_WEB_BASE_URL}?u=${encodeURIComponent(username)}`;
 }
 
 export function buildChainDeepLinkUrl(uuid: string): string {
