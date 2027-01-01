@@ -158,6 +158,7 @@ export interface UserInfo {
   email?: string;
   username?: string;
   role?: string;
+  photoURL?: string;
 }
 
 export interface KeyBinding {

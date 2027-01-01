@@ -1,27 +1,32 @@
 import ExtensionRoundedIcon from "@mui/icons-material/ExtensionRounded";
 import LogoutRoundedIcon from "@mui/icons-material/LogoutRounded";
+import PhotoCameraRoundedIcon from "@mui/icons-material/PhotoCameraRounded";
 import PlaylistPlayRoundedIcon from "@mui/icons-material/PlaylistPlayRounded";
 import StarRoundedIcon from "@mui/icons-material/StarRounded";
 import SwitchAccountRoundedIcon from "@mui/icons-material/SwitchAccountRounded";
 import {
   Alert,
-  Avatar,
   Box,
   Button,
+  ButtonBase,
   Card,
   CardContent,
   Chip,
   LinearProgress,
   Paper,
   TextField,
+  Tooltip,
   Typography,
 } from "@mui/material";
 import { jwtDecode } from "jwt-decode";
 import QRCode from "qrcode";
 import { useEffect, useMemo, useState } from "react";
 import { shallowEqual, useSelector } from "react-redux";
+import AvatarPickerDialog from "../components/AvatarPickerDialog";
+import UserAvatar from "../components/UserAvatar";
 import { isFirebaseAuthEnabled } from "../config/firebase";
-import { signOutUser } from "../reducers/auth";
+import { getUserInitials } from "../data/avatarPresets";
+import { signOutUser, updateUserPhoto } from "../reducers/auth";
 import FirebaseAuthService, {
   type MfaHintSummary,
   type TotpEnrollmentStart,
@@ -42,6 +47,7 @@ interface AccountTokenClaims {
   email?: string;
   username?: string;
   name?: string;
+  picture?: string;
   exp?: number;
   iat?: number;
 }
@@ -78,15 +84,6 @@ const calculateTimeLeft = (expSeconds?: number, iatSeconds?: number): TimeLeft =
     progressPct,
   };
 };
-
-function getInitials(name?: string, email?: string): string {
-  const source = (name || email || "DU").trim();
-  const parts = source.split(/\s+/).filter(Boolean);
-  if (parts.length >= 2) {
-    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-  }
-  return source.slice(0, 2).toUpperCase();
-}
 
 const Account = () => {
   const auth = useSelector(selectAuth, shallowEqual);
@@ -128,6 +125,11 @@ const Account = () => {
     !auth.isDemo;
 
   const [securityMessage, setSecurityMessage] = useState<{
+    severity: "success" | "error";
+    text: string;
+  } | null>(null);
+  const [avatarDialogOpen, setAvatarDialogOpen] = useState(false);
+  const [avatarMessage, setAvatarMessage] = useState<{
     severity: "success" | "error";
     text: string;
   } | null>(null);
@@ -257,6 +259,16 @@ const Account = () => {
     }
   };
 
+  const handleSaveAvatar = async (nextUrl: string) => {
+    await dispatch(updateUserPhoto(nextUrl)).unwrap();
+    setAvatarMessage({
+      severity: "success",
+      text: nextUrl
+        ? "Profile picture updated."
+        : "Profile picture reset to initials.",
+    });
+  };
+
   const expiresFormatted = `${padDigit(timeLeft.hours)}h:${padDigit(
     timeLeft.minutes
   )}m:${padDigit(timeLeft.seconds)}s`;
@@ -268,7 +280,9 @@ const Account = () => {
     (auth.isOffline ? "Local User" : "Ducks User");
   const displayEmail =
     claims.email ?? auth.email ?? (auth.isOffline ? "Local session (offline)" : "");
-  const initials = getInitials(displayName, displayEmail);
+  const initials = getUserInitials(displayName, displayEmail);
+  const currentPhotoURL =
+    auth.user.photoURL !== undefined ? auth.user.photoURL : claims.picture ?? "";
   const roleLabel = auth.isDemo
     ? "PRO DEMO"
     : auth.isOffline
@@ -311,6 +325,15 @@ const Account = () => {
         Account
       </Typography>
 
+      {avatarMessage && (
+        <Alert
+          severity={avatarMessage.severity}
+          onClose={() => setAvatarMessage(null)}
+        >
+          {avatarMessage.text}
+        </Alert>
+      )}
+
       {/* Profile Hero Card */}
       <Card
         sx={{
@@ -330,25 +353,69 @@ const Account = () => {
           }}
         >
           <Box sx={{ display: "flex", alignItems: "center", gap: 2.5 }}>
-            <Avatar
-              sx={{
-                width: 68,
-                height: 68,
-                borderRadius: "18px",
-                fontSize: "1.5rem",
-                fontWeight: 800,
-                background: `linear-gradient(135deg, ${DECK_COLORS.blue} 0%, ${DECK_COLORS.blueDark} 100%)`,
-                color: "#ffffff",
-                border: `2px solid ${
+            {firebaseEnabled ? (
+              <Tooltip title="Change profile picture" arrow>
+                <ButtonBase
+                  onClick={() => setAvatarDialogOpen(true)}
+                  aria-label="Change profile picture"
+                  data-testid="account-avatar-button"
+                  sx={{
+                    position: "relative",
+                    borderRadius: "18px",
+                    "&:hover .avatar-edit-badge": {
+                      backgroundColor: DECK_COLORS.blue,
+                      color: "#ffffff",
+                    },
+                  }}
+                >
+                  <UserAvatar
+                    testId="account-user-avatar"
+                    photoURL={currentPhotoURL}
+                    initials={initials}
+                    size={68}
+                    borderRadius="18px"
+                    border="2px solid rgba(96, 165, 250, 0.5)"
+                    boxShadow="0 6px 18px rgba(41, 121, 255, 0.3)"
+                  />
+                  <Box
+                    className="avatar-edit-badge"
+                    sx={{
+                      position: "absolute",
+                      right: -4,
+                      bottom: -4,
+                      width: 24,
+                      height: 24,
+                      borderRadius: "50%",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      backgroundColor: DECK_COLORS.shell,
+                      color: "#cbd5e1",
+                      border: `2px solid ${DECK_COLORS.panel}`,
+                      transition: "background-color 0.15s ease, color 0.15s ease",
+                    }}
+                  >
+                    <PhotoCameraRoundedIcon sx={{ fontSize: 13 }} />
+                  </Box>
+                </ButtonBase>
+              </Tooltip>
+            ) : (
+              <UserAvatar
+                testId="account-user-avatar"
+                photoURL={currentPhotoURL}
+                initials={initials}
+                size={68}
+                borderRadius="18px"
+                border={`2px solid ${
                   auth.isDemo ? DECK_COLORS.yellow : "rgba(96, 165, 250, 0.5)"
-                }`,
-                boxShadow: auth.isDemo
-                  ? "0 0 20px rgba(255, 212, 59, 0.28)"
-                  : "0 6px 18px rgba(41, 121, 255, 0.3)",
-              }}
-            >
-              {initials}
-            </Avatar>
+                }`}
+                boxShadow={
+                  auth.isDemo
+                    ? "0 0 20px rgba(255, 212, 59, 0.28)"
+                    : "0 6px 18px rgba(41, 121, 255, 0.3)"
+                }
+              />
+            )}
             <Box>
               <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1 }}>
                 <Typography variant="h5" sx={{ color: "#f8fafc" }}>
@@ -389,6 +456,16 @@ const Account = () => {
           </Box>
 
           <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
+            {firebaseEnabled && (
+              <Button
+                variant="outlined"
+                startIcon={<PhotoCameraRoundedIcon />}
+                onClick={() => setAvatarDialogOpen(true)}
+                data-testid="account-change-avatar-button"
+              >
+                Change Avatar
+              </Button>
+            )}
             {(auth.isDemo || auth.isOffline) && (
               <Button
                 variant="outlined"
@@ -793,6 +870,16 @@ const Account = () => {
             </Box>
           </CardContent>
         </Card>
+      )}
+      {firebaseEnabled && (
+        <AvatarPickerDialog
+          open={avatarDialogOpen}
+          currentPhotoURL={currentPhotoURL}
+          initials={initials}
+          userEmail={claims.email ?? auth.email}
+          onClose={() => setAvatarDialogOpen(false)}
+          onSave={handleSaveAvatar}
+        />
       )}
     </Box>
   );

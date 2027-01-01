@@ -17,6 +17,7 @@ import {
   type User,
 } from "firebase/auth";
 import { getFirebaseAuth } from "../config/firebase";
+import { validateAvatarUrl } from "../data/avatarPresets";
 import { AuthApiError } from "./AuthService";
 
 function isBackendEmailUnavailable(err: unknown): boolean {
@@ -35,6 +36,7 @@ export interface FirebaseSessionResult {
   username: string;
   emailVerified: boolean;
   uid: string;
+  photoURL: string;
 }
 
 export interface TotpEnrollmentStart {
@@ -82,6 +84,7 @@ function toSessionResult(user: User, token: string): FirebaseSessionResult {
     username: user.displayName || fallbackName,
     emailVerified: Boolean(user.emailVerified),
     uid: user.uid,
+    photoURL: user.photoURL || "",
   };
 }
 
@@ -233,6 +236,24 @@ class FirebaseAuthService {
       }
     }
     await sendEmailVerification(auth.currentUser);
+  };
+
+  updateUserPhoto = async (photoURL: string): Promise<FirebaseSessionResult> => {
+    const validation = validateAvatarUrl(photoURL);
+    if (!validation.valid) {
+      throw new Error(validation.error ?? "Invalid avatar URL");
+    }
+    const auth = this.getAuth();
+    const user = auth.currentUser;
+    if (!user) {
+      throw new Error("No signed-in user");
+    }
+    await updateProfile(user, { photoURL: validation.normalized });
+    const token = await user.getIdToken(true);
+    return {
+      ...toSessionResult(user, token),
+      photoURL: validation.normalized,
+    };
   };
 
   startTotpEnrollment = async (): Promise<TotpEnrollmentStart> => {
