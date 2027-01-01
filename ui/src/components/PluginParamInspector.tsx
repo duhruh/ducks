@@ -176,6 +176,7 @@ const PluginParamInspector = ({
         sx={{
           flexGrow: 1,
           overflowY: "auto",
+          scrollbarGutter: "stable",
           p: 1.5,
           display: "flex",
           flexDirection: "column",

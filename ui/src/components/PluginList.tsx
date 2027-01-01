@@ -259,6 +259,7 @@ const PluginList = ({
       <Box
         sx={{
           overflowY: "auto",
+          scrollbarGutter: "stable",
           flexGrow: 1,
           p: 1.25,
           "&::-webkit-scrollbar": { width: 6 },

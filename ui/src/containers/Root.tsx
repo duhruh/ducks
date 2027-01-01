@@ -1800,10 +1800,12 @@ const Root = () => {
           }}
         >
           <Box
+            data-testid="app-scroll-viewport"
             sx={{
               flexGrow: 1,
               minHeight: 0,
               overflow: "auto",
+              scrollbarGutter: "stable",
             }}
           >
             <MidiPanel />

@@ -410,6 +410,7 @@ const BuiltinNodeInspector = ({
         sx={{
           flexGrow: 1,
           overflowY: "auto",
+          scrollbarGutter: "stable",
           p: 1.75,
           display: "flex",
           flexDirection: "column",

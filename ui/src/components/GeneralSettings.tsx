@@ -151,6 +151,7 @@ const GeneralSettings = ({
         gap: 2.25,
         height: "100%",
         overflowY: "auto",
+        scrollbarGutter: "stable",
         pr: 0.5,
         pb: 4,
       }}
@@ -722,6 +723,7 @@ const GeneralSettings = ({
                 maxHeight: 380,
                 minHeight: 160,
                 overflowY: "auto",
+                scrollbarGutter: "stable",
                 p: 1.5,
                 fontFamily:
                   "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",

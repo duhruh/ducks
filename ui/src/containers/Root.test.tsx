@@ -57,6 +57,7 @@ describe("Root cloud feature gating", () => {
     const { store } = renderRoot(["/"]);
 
     expect(await screen.findByText("Audio Decks")).toBeInTheDocument();
+    expect(screen.getByTestId("app-scroll-viewport")).toBeInTheDocument();
     expect(screen.queryByTestId("login-register")).not.toBeInTheDocument();
 
     await waitFor(() => {

@@ -7,8 +7,12 @@ import type {
   MixerStripConfig,
 } from "../types/models";
 
+export type MixerLayoutMode = "side-by-side" | "stacked";
+export type MixerBayViewMode = "full" | "strips" | "compact";
+
 export interface MixerSliceState extends MixerState {
   runningApps: AudioAppInfo[];
+  layoutMode: MixerLayoutMode;
   collapsedStrips: Record<string, boolean>;
   collapsedBuses: Record<string, boolean>;
   showInputFaders: boolean;
@@ -125,6 +129,7 @@ const initialState: MixerSliceState = {
   strips: DEFAULT_MIXER_STRIPS,
   buses: DEFAULT_MIXER_BUSES,
   runningApps: [],
+  layoutMode: "side-by-side",
   collapsedStrips: {},
   collapsedBuses: {},
   showInputFaders: true,
@@ -207,7 +212,43 @@ const mixerSlice = createSlice({
     setRunningApps: (state, action: PayloadAction<AudioAppInfo[]>) => {
       state.runningApps = action.payload;
     },
+    setMixerLayoutMode: (state, action: PayloadAction<MixerLayoutMode>) => {
+      state.layoutMode = action.payload;
+    },
+    setInputBayViewMode: (state, action: PayloadAction<MixerBayViewMode>) => {
+      if (action.payload === "full") {
+        state.showInputFaders = true;
+        state.collapsedStrips = {};
+      } else if (action.payload === "strips") {
+        state.showInputFaders = true;
+        const next: Record<string, boolean> = {};
+        for (const strip of state.strips) {
+          next[strip.id] = true;
+        }
+        state.collapsedStrips = next;
+      } else {
+        state.showInputFaders = false;
+        state.collapsedStrips = {};
+      }
+    },
+    setOutputBayViewMode: (state, action: PayloadAction<MixerBayViewMode>) => {
+      if (action.payload === "full") {
+        state.showOutputFaders = true;
+        state.collapsedBuses = {};
+      } else if (action.payload === "strips") {
+        state.showOutputFaders = true;
+        const next: Record<string, boolean> = {};
+        for (const bus of state.buses) {
+          next[bus.id] = true;
+        }
+        state.collapsedBuses = next;
+      } else {
+        state.showOutputFaders = false;
+        state.collapsedBuses = {};
+      }
+    },
     toggleStripCollapsed: (state, action: PayloadAction<string>) => {
+      if (state.showInputFaders === false) return;
       if (!state.collapsedStrips) {
         state.collapsedStrips = {};
       }
@@ -215,6 +256,9 @@ const mixerSlice = createSlice({
         !state.collapsedStrips[action.payload];
     },
     setAllStripsCollapsed: (state, action: PayloadAction<boolean>) => {
+      if (action.payload) {
+        state.showInputFaders = true;
+      }
       const next: Record<string, boolean> = {};
       for (const strip of state.strips) {
         next[strip.id] = action.payload;
@@ -222,6 +266,7 @@ const mixerSlice = createSlice({
       state.collapsedStrips = next;
     },
     toggleBusCollapsed: (state, action: PayloadAction<string>) => {
+      if (state.showOutputFaders === false) return;
       if (!state.collapsedBuses) {
         state.collapsedBuses = {};
       }
@@ -229,6 +274,9 @@ const mixerSlice = createSlice({
         !state.collapsedBuses[action.payload];
     },
     setAllBusesCollapsed: (state, action: PayloadAction<boolean>) => {
+      if (action.payload) {
+        state.showOutputFaders = true;
+      }
       const next: Record<string, boolean> = {};
       for (const bus of state.buses) {
         next[bus.id] = action.payload;
@@ -237,9 +285,15 @@ const mixerSlice = createSlice({
     },
     setShowInputFaders: (state, action: PayloadAction<boolean>) => {
       state.showInputFaders = action.payload;
+      if (!action.payload) {
+        state.collapsedStrips = {};
+      }
     },
     setShowOutputFaders: (state, action: PayloadAction<boolean>) => {
       state.showOutputFaders = action.payload;
+      if (!action.payload) {
+        state.collapsedBuses = {};
+      }
     },
     setMidiBinding: (
       state,
@@ -302,6 +356,9 @@ export const {
   toggleStripRoute,
   updateMixerBus,
   setRunningApps,
+  setMixerLayoutMode,
+  setInputBayViewMode,
+  setOutputBayViewMode,
   toggleStripCollapsed,
   setAllStripsCollapsed,
   toggleBusCollapsed,
