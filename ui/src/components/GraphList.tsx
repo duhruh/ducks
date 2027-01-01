@@ -1,3 +1,4 @@
+import ContentCopyRoundedIcon from "@mui/icons-material/ContentCopyRounded";
 import DeviceHubRoundedIcon from "@mui/icons-material/DeviceHubRounded";
 import OpenInNewRoundedIcon from "@mui/icons-material/OpenInNewRounded";
 import StarBorderRoundedIcon from "@mui/icons-material/StarBorderRounded";
@@ -23,6 +24,7 @@ export interface GraphListProps {
   favoriteUuids?: string[];
   onFavorite?: (graph: OwnedGraph) => void;
   onLoadInEditor?: (graph: OwnedGraph) => void;
+  onClone?: (graph: OwnedGraph) => void;
 }
 
 const GraphList = ({
@@ -30,6 +32,7 @@ const GraphList = ({
   favoriteUuids = [],
   onFavorite,
   onLoadInEditor,
+  onClone,
 }: GraphListProps) => {
   return (
     <Box
@@ -47,6 +50,10 @@ const GraphList = ({
         const isFav = uuid !== "" && favoriteUuids.includes(uuid);
         const meta = uuid ? DEMO_COMMUNITY_META[uuid] : undefined;
         const authorLabel = graph.ownerUsername || graph.owner || "";
+        const displayDescription = graph.description || meta?.description || "";
+        const displayTags =
+          graph.tags && graph.tags.length > 0 ? graph.tags : meta?.tags ?? [];
+        const favCount = graph.favoriteCount ?? 0;
         const pluginNames = (graph.graph?.nodes ?? [])
           .filter((n) => n.instance?.name)
           .map((n) => n.instance!.name)
@@ -107,30 +114,41 @@ const GraphList = ({
                   </Box>
                 )}
               </Box>
-              <Tooltip title={isFav ? "Remove Favorite" : "Favorite"}>
-                <IconButton
-                  aria-label="favorite"
-                  size="small"
-                  onClick={() => onFavorite?.(graph)}
-                  sx={{
-                    color: isFav ? DECK_COLORS.yellow : "#64748b",
-                    "&:hover": {
-                      color: DECK_COLORS.yellowLight,
-                      backgroundColor: "rgba(255, 212, 59, 0.12)",
-                    },
-                  }}
-                >
-                  {isFav ? <StarRoundedIcon /> : <StarBorderRoundedIcon />}
-                </IconButton>
-              </Tooltip>
+              <Box sx={{ display: "flex", alignItems: "center", gap: 0.4 }}>
+                {favCount > 0 && (
+                  <Typography
+                    variant="caption"
+                    data-testid={`favorite-count-${uuid || i}`}
+                    sx={{ color: isFav ? DECK_COLORS.yellowLight : "#94a3b8", fontWeight: 700 }}
+                  >
+                    {favCount}
+                  </Typography>
+                )}
+                <Tooltip title={isFav ? "Remove Favorite" : "Favorite"}>
+                  <IconButton
+                    aria-label="favorite"
+                    size="small"
+                    onClick={() => onFavorite?.(graph)}
+                    sx={{
+                      color: isFav ? DECK_COLORS.yellow : "#64748b",
+                      "&:hover": {
+                        color: DECK_COLORS.yellowLight,
+                        backgroundColor: "rgba(255, 212, 59, 0.12)",
+                      },
+                    }}
+                  >
+                    {isFav ? <StarRoundedIcon /> : <StarBorderRoundedIcon />}
+                  </IconButton>
+                </Tooltip>
+              </Box>
             </Box>
 
-            {meta?.description && (
+            {displayDescription && (
               <Typography
                 variant="body2"
                 sx={{ color: "#94a3b8", lineHeight: 1.5 }}
               >
-                {meta.description}
+                {displayDescription}
               </Typography>
             )}
 
@@ -157,7 +175,7 @@ const GraphList = ({
                   sx={{ height: "23px", fontSize: "0.68rem" }}
                 />
               </Tooltip>
-              {meta?.tags.map((tag) => (
+              {displayTags.map((tag) => (
                 <Chip
                   key={tag}
                   size="small"
@@ -199,8 +217,29 @@ const GraphList = ({
                 borderTop: `1px solid ${DECK_COLORS.border}`,
                 display: "flex",
                 justifyContent: "flex-end",
+                gap: 1,
               }}
             >
+              {onClone && (
+                <Button
+                  size="small"
+                  variant="outlined"
+                  startIcon={<ContentCopyRoundedIcon sx={{ fontSize: 14 }} />}
+                  onClick={() => onClone(graph)}
+                  data-testid={`clone-graph-${uuid || i}`}
+                  sx={{
+                    borderColor: DECK_COLORS.borderStrong,
+                    color: "#cbd5e1",
+                    "&:hover": {
+                      borderColor: DECK_COLORS.yellow,
+                      color: DECK_COLORS.yellowLight,
+                      backgroundColor: "rgba(255, 212, 59, 0.08)",
+                    },
+                  }}
+                >
+                  Clone
+                </Button>
+              )}
               <Button
                 size="small"
                 variant="outlined"

@@ -300,12 +300,25 @@ export interface GraphHistoryState {
   future: EditGraphState[];
 }
 
+export interface AbCompareState {
+  activeSlot: "A" | "B";
+  slotA: EditGraphState | null;
+  slotB: EditGraphState | null;
+}
+
 export interface GraphState {
   messages: GraphMessage[];
   editGraph: EditGraphState;
   ownedGraph: OwnedGraph;
   history: GraphHistoryState;
+  abCompare?: AbCompareState;
 }
+
+const createEmptyAbCompare = (): AbCompareState => ({
+  activeSlot: "A",
+  slotA: null,
+  slotB: null,
+});
 
 const createEmptyHistory = (): GraphHistoryState => ({
   past: [],
@@ -370,6 +383,7 @@ const initialState: GraphState = {
     },
   },
   history: createEmptyHistory(),
+  abCompare: createEmptyAbCompare(),
 };
 
 const emptyState: GraphState = deepCopy(initialState);
@@ -390,6 +404,7 @@ const graphSlice = createSlice({
     setEditGraph: (state, action: PayloadAction<EditGraphState>) => {
       state.editGraph = action.payload;
       state.history = createEmptyHistory();
+      state.abCompare = createEmptyAbCompare();
     },
     setOwnedGraphName: (state, action: PayloadAction<string>) => {
       state.ownedGraph.name = action.payload;
@@ -408,6 +423,7 @@ const graphSlice = createSlice({
     deleteEditGraph: (state) => {
       state.editGraph = deepCopy(emptyState.editGraph);
       state.history = createEmptyHistory();
+      state.abCompare = createEmptyAbCompare();
     },
     deleteOwnedGraph: (state) => {
       state.ownedGraph = deepCopy(emptyState.ownedGraph);
@@ -601,6 +617,38 @@ const graphSlice = createSlice({
         node.data.instance.parameters = params;
       }
     },
+    switchAbSlot: (state, action: PayloadAction<"A" | "B">) => {
+      const target = action.payload;
+      if (!state.abCompare) {
+        state.abCompare = createEmptyAbCompare();
+      }
+      if (state.abCompare.activeSlot === target) {
+        return;
+      }
+      const currentSnap = deepCopy(state.editGraph);
+      if (state.abCompare.activeSlot === "A") {
+        state.abCompare.slotA = currentSnap;
+        if (!state.abCompare.slotB) {
+          state.abCompare.slotB = deepCopy(currentSnap);
+        }
+        state.editGraph = deepCopy(state.abCompare.slotB);
+      } else {
+        state.abCompare.slotB = currentSnap;
+        if (!state.abCompare.slotA) {
+          state.abCompare.slotA = deepCopy(currentSnap);
+        }
+        state.editGraph = deepCopy(state.abCompare.slotA);
+      }
+      state.abCompare.activeSlot = target;
+    },
+    copyActiveAbSlot: (state) => {
+      if (!state.abCompare) {
+        state.abCompare = createEmptyAbCompare();
+      }
+      const snap = deepCopy(state.editGraph);
+      state.abCompare.slotA = deepCopy(snap);
+      state.abCompare.slotB = deepCopy(snap);
+    },
   },
   extraReducers: (builder) => {
     builder
@@ -634,6 +682,7 @@ const graphSlice = createSlice({
           state.ownedGraph = action.payload;
         }
         state.history = createEmptyHistory();
+        state.abCompare = createEmptyAbCompare();
       })
       .addCase(addGraphConnection.fulfilled, (state, action) => {
         const incoming = action.payload.connection;
@@ -669,6 +718,7 @@ const graphSlice = createSlice({
         state.ownedGraph = deepCopy(emptyState.ownedGraph);
         state.messages = [];
         state.history = createEmptyHistory();
+        state.abCompare = createEmptyAbCompare();
       })
       .addMatcher(
         (action) => action.type === "plugins/addPluginNode/pending",
@@ -705,6 +755,8 @@ export const {
   undoGraph,
   redoGraph,
   spliceGraphConnections,
+  switchAbSlot,
+  copyActiveAbSlot,
 } = graphSlice.actions;
 
 export default graphSlice.reducer;

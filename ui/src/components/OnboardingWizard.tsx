@@ -1,6 +1,8 @@
 import AutoAwesomeRoundedIcon from "@mui/icons-material/AutoAwesomeRounded";
+import CableRoundedIcon from "@mui/icons-material/CableRounded";
 import CheckCircleRoundedIcon from "@mui/icons-material/CheckCircleRounded";
 import GraphicEqRoundedIcon from "@mui/icons-material/GraphicEqRounded";
+import OpenInNewRoundedIcon from "@mui/icons-material/OpenInNewRounded";
 import PlayArrowRoundedIcon from "@mui/icons-material/PlayArrowRounded";
 import RocketLaunchRoundedIcon from "@mui/icons-material/RocketLaunchRounded";
 import SyncRoundedIcon from "@mui/icons-material/SyncRounded";
@@ -38,9 +40,19 @@ import {
   upsertSavedGraph,
 } from "../reducers/dashboard";
 import { setAudioDevice, setAudioDevices } from "../reducers/ducks";
+import { setMixerEnabled, updateMixerBus } from "../reducers/mixer";
 import { setAutoStartEngine, setOnboardingCompleted } from "../reducers/settings";
 import { services } from "../store";
-import { selectDucks, selectSettings, useAppDispatch } from "../store/hooks";
+import {
+  selectDucks,
+  selectMixer,
+  selectSettings,
+  useAppDispatch,
+} from "../store/hooks";
+import {
+  detectVbCableDevices,
+  VB_CABLE_DOWNLOAD_URL,
+} from "../data/virtualAudio";
 import { DECK_COLORS } from "../theme";
 import MicCheckCard from "./MicCheckCard";
 
@@ -70,6 +82,7 @@ export interface OnboardingWizardProps {
 
 const OnboardingWizard = ({ open, onClose }: OnboardingWizardProps) => {
   const ducks = useSelector(selectDucks, shallowEqual);
+  const mixer = useSelector(selectMixer, shallowEqual);
   const settings = useSelector(selectSettings, shallowEqual);
   const dispatch = useAppDispatch();
 
@@ -110,6 +123,28 @@ const OnboardingWizard = ({ open, onClose }: OnboardingWizardProps) => {
       currentDevice.type === voicemeeterInsertDevice.type &&
       activeInputName === voicemeeterInsertDevice.name
   );
+
+  const vbCable = detectVbCableDevices(audioDevices);
+  const b1Bus = mixer.buses.find((b) => b.id === "B1");
+  const isVbCableWiredToB1 = Boolean(
+    vbCable.cableInput &&
+      mixer.enabled &&
+      b1Bus?.deviceName === vbCable.cableInput.name
+  );
+
+  const handleAutoWireVbCable = () => {
+    if (!vbCable.cableInput) return;
+    dispatch(setMixerEnabled(true));
+    dispatch(
+      updateMixerBus({
+        id: "B1",
+        patch: {
+          deviceType: vbCable.cableInput.type || "Windows Audio",
+          deviceName: vbCable.cableInput.name,
+        },
+      })
+    );
+  };
 
   const handleListDevices = useCallback(async () => {
     setIsLoadingDevices(true);
@@ -544,6 +579,104 @@ const OnboardingWizard = ({ open, onClose }: OnboardingWizardProps) => {
                     ? "Voicemeeter Selected"
                     : "Use Voicemeeter Insert"}
                 </Button>
+              </Paper>
+            )}
+
+            {ducks.isRunning && (
+              <Paper
+                elevation={0}
+                data-testid="wizard-vbcable-card"
+                sx={{
+                  p: 1.75,
+                  borderRadius: "12px",
+                  bgcolor: isVbCableWiredToB1
+                    ? alpha(DECK_COLORS.ledGreen, 0.12)
+                    : vbCable.installed
+                    ? alpha(DECK_COLORS.blue, 0.12)
+                    : "rgba(16, 37, 68, 0.65)",
+                  border: `1px solid ${
+                    isVbCableWiredToB1
+                      ? alpha(DECK_COLORS.ledGreen, 0.4)
+                      : vbCable.installed
+                      ? alpha(DECK_COLORS.blueLight, 0.38)
+                      : "rgba(147, 197, 253, 0.18)"
+                  }`,
+                  display: "flex",
+                  flexWrap: "wrap",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 1.5,
+                  backgroundImage: "none",
+                }}
+              >
+                <Box sx={{ display: "flex", alignItems: "center", gap: 1.25 }}>
+                  <CableRoundedIcon
+                    sx={{
+                      color: isVbCableWiredToB1
+                        ? DECK_COLORS.ledGreen
+                        : DECK_COLORS.blueLight,
+                      fontSize: 20,
+                    }}
+                  />
+                  <Box>
+                    <Typography
+                      variant="subtitle2"
+                      sx={{ color: "#f8fafc", fontWeight: 700 }}
+                    >
+                      {vbCable.installed
+                        ? "VB-Cable Detected (Microsoft-Signed)"
+                        : "Need a Virtual Mic for Discord / OBS?"}
+                    </Typography>
+                    <Typography variant="caption" sx={{ color: "#cbd5e1" }}>
+                      {isVbCableWiredToB1
+                        ? "B1 wired to VB-Cable — select CABLE Output as your mic in Discord/OBS."
+                        : vbCable.installed
+                        ? "One click routes Ducks Bus B1 straight into VB-Cable — no Test Signing needed."
+                        : "Install free Microsoft-signed VB-Cable as a zero-friction fallback."}
+                    </Typography>
+                  </Box>
+                </Box>
+                {vbCable.installed && vbCable.cableInput ? (
+                  <Button
+                    size="small"
+                    variant="contained"
+                    data-testid="wizard-autowire-vbcable"
+                    disabled={isVbCableWiredToB1}
+                    onClick={handleAutoWireVbCable}
+                    startIcon={
+                      isVbCableWiredToB1 ? (
+                        <CheckCircleRoundedIcon sx={{ fontSize: 16 }} />
+                      ) : undefined
+                    }
+                    sx={{
+                      textTransform: "none",
+                      fontWeight: 800,
+                      borderRadius: "8px",
+                    }}
+                  >
+                    {isVbCableWiredToB1
+                      ? "B1 Wired to VB-Cable"
+                      : "Auto-Wire to B1 Bus"}
+                  </Button>
+                ) : (
+                  <Button
+                    component="a"
+                    href={VB_CABLE_DOWNLOAD_URL}
+                    target="_blank"
+                    rel="noreferrer"
+                    size="small"
+                    variant="outlined"
+                    endIcon={<OpenInNewRoundedIcon sx={{ fontSize: 14 }} />}
+                    data-testid="wizard-download-vbcable"
+                    sx={{
+                      textTransform: "none",
+                      fontWeight: 700,
+                      borderRadius: "8px",
+                    }}
+                  >
+                    Download Free VB-Cable
+                  </Button>
+                )}
               </Paper>
             )}
 

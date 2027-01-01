@@ -1,6 +1,9 @@
 import CloudDoneRoundedIcon from "@mui/icons-material/CloudDoneRounded";
+import CloudDownloadRoundedIcon from "@mui/icons-material/CloudDownloadRounded";
 import CloudSyncRoundedIcon from "@mui/icons-material/CloudSyncRounded";
+import CloudUploadRoundedIcon from "@mui/icons-material/CloudUploadRounded";
 import DeleteForeverRoundedIcon from "@mui/icons-material/DeleteForeverRounded";
+import EditRoundedIcon from "@mui/icons-material/EditRounded";
 import ExtensionRoundedIcon from "@mui/icons-material/ExtensionRounded";
 import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
 import LogoutRoundedIcon from "@mui/icons-material/LogoutRounded";
@@ -33,6 +36,9 @@ import QRCode from "qrcode";
 import { useEffect, useMemo, useState } from "react";
 import { shallowEqual, useSelector } from "react-redux";
 import AvatarPickerDialog from "../components/AvatarPickerDialog";
+import PublishChainDialog, {
+  type PublishChainPayload,
+} from "../components/PublishChainDialog";
 import UserAvatar from "../components/UserAvatar";
 import { isFirebaseAuthEnabled } from "../config/firebase";
 import { getUserInitials } from "../data/avatarPresets";
@@ -44,6 +50,8 @@ import {
   updateUserPhoto,
 } from "../reducers/auth";
 import {
+  pullCloudPreferences,
+  pushCloudPreferences,
   syncCloudChains,
   toggleCloudGraphPublished,
 } from "../reducers/dashboard";
@@ -55,11 +63,14 @@ import { services } from "../store";
 import {
   selectAuth,
   selectDashboard,
+  selectMidi,
+  selectMixer,
   selectPlugins,
   selectSearch,
   useAppDispatch,
 } from "../store/hooks";
 import { DECK_COLORS } from "../theme";
+import type { OwnedGraph } from "../types/models";
 
 const firebaseAuthService = new FirebaseAuthService();
 
@@ -108,6 +119,8 @@ const calculateTimeLeft = (expSeconds?: number, iatSeconds?: number): TimeLeft =
 const Account = () => {
   const auth = useSelector(selectAuth, shallowEqual);
   const dashboard = useSelector(selectDashboard, shallowEqual);
+  const mixer = useSelector(selectMixer, shallowEqual);
+  const midi = useSelector(selectMidi, shallowEqual);
   const search = useSelector(selectSearch, shallowEqual);
   const plugins = useSelector(selectPlugins, shallowEqual);
   const dispatch = useAppDispatch();
@@ -164,6 +177,7 @@ const Account = () => {
     text: string;
   } | null>(null);
   const [publishingUuid, setPublishingUuid] = useState<string | null>(null);
+  const [editingListing, setEditingListing] = useState<OwnedGraph | null>(null);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmNewPassword, setConfirmNewPassword] = useState("");
@@ -393,6 +407,63 @@ const Account = () => {
       });
     } finally {
       setPublishingUuid(null);
+    }
+  };
+
+  const handleSaveListing = async (payload: PublishChainPayload) => {
+    if (!editingListing?.uuid) return;
+    setPublishingUuid(editingListing.uuid);
+    setSyncMessage(null);
+    try {
+      await dispatch(
+        toggleCloudGraphPublished({
+          uuid: editingListing.uuid,
+          name: payload.name,
+          description: payload.description,
+          tags: payload.tags,
+          published: payload.published,
+        })
+      ).unwrap();
+      setSyncMessage({
+        severity: "success",
+        text: "Discover listing updated.",
+      });
+    } finally {
+      setPublishingUuid(null);
+    }
+  };
+
+  const handlePushPrefs = async () => {
+    setSyncMessage(null);
+    try {
+      await dispatch(pushCloudPreferences()).unwrap();
+      setSyncMessage({
+        severity: "success",
+        text: "Workspace layout, mixer, and bindings pushed to cloud.",
+      });
+    } catch (err) {
+      setSyncMessage({
+        severity: "error",
+        text: err instanceof Error ? err.message : "Failed to push workspace layout.",
+      });
+    }
+  };
+
+  const handlePullPrefs = async () => {
+    setSyncMessage(null);
+    try {
+      const res = await dispatch(pullCloudPreferences()).unwrap();
+      setSyncMessage({
+        severity: "success",
+        text: res.applied
+          ? "Workspace layout restored from cloud."
+          : "No saved cloud layout found yet.",
+      });
+    } catch (err) {
+      setSyncMessage({
+        severity: "error",
+        text: err instanceof Error ? err.message : "Failed to pull workspace layout.",
+      });
     }
   };
 
@@ -1013,30 +1084,41 @@ const Account = () => {
                         </Typography>
                       </Box>
                       {item.uuid && (
-                        <Button
-                          size="small"
-                          variant="outlined"
-                          disabled={publishingUuid === item.uuid}
-                          startIcon={
-                            isPub ? (
-                              <PublicRoundedIcon sx={{ fontSize: 15 }} />
-                            ) : (
-                              <LockOutlinedIcon sx={{ fontSize: 15 }} />
-                            )
-                          }
-                          onClick={() =>
-                            void handleTogglePublished(item.uuid!, !isPub)
-                          }
-                          data-testid={`cloud-graph-publish-toggle-${item.uuid}`}
-                          sx={{
-                            color: isPub ? "#4ade80" : "#cbd5e1",
-                            borderColor: isPub
-                              ? "rgba(34, 197, 94, 0.45)"
-                              : DECK_COLORS.borderStrong,
-                          }}
-                        >
-                          {isPub ? "Published" : "Private"}
-                        </Button>
+                        <Box sx={{ display: "flex", gap: 1 }}>
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            startIcon={<EditRoundedIcon sx={{ fontSize: 15 }} />}
+                            onClick={() => setEditingListing(item)}
+                            data-testid={`cloud-graph-edit-listing-${item.uuid}`}
+                          >
+                            Edit Listing
+                          </Button>
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            disabled={publishingUuid === item.uuid}
+                            startIcon={
+                              isPub ? (
+                                <PublicRoundedIcon sx={{ fontSize: 15 }} />
+                              ) : (
+                                <LockOutlinedIcon sx={{ fontSize: 15 }} />
+                              )
+                            }
+                            onClick={() =>
+                              void handleTogglePublished(item.uuid!, !isPub)
+                            }
+                            data-testid={`cloud-graph-publish-toggle-${item.uuid}`}
+                            sx={{
+                              color: isPub ? "#4ade80" : "#cbd5e1",
+                              borderColor: isPub
+                                ? "rgba(34, 197, 94, 0.45)"
+                                : DECK_COLORS.borderStrong,
+                            }}
+                          >
+                            {isPub ? "Published" : "Private"}
+                          </Button>
+                        </Box>
                       )}
                     </Box>
                   );
@@ -1047,6 +1129,57 @@ const Account = () => {
                 No custom chains synced yet. Save a custom chain in the Patchbay and click Sync Now to back it up to your cloud account.
               </Typography>
             )}
+
+            <Divider sx={{ borderColor: DECK_COLORS.border }} />
+
+            <Box
+              sx={{
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 1.5,
+              }}
+            >
+              <Box>
+                <Typography variant="subtitle2" sx={{ color: "#f8fafc" }}>
+                  Workspace Layout &amp; Controls Sync
+                </Typography>
+                <Typography variant="caption" color="text.secondary">
+                  Mixer: {mixer.strips.length} strips · Controls:{" "}
+                  {Object.keys(midi.mappings ?? {}).length +
+                    Object.keys(midi.hotkeys ?? {}).length}{" "}
+                  bindings
+                  {dashboard.lastPrefsSyncAt
+                    ? ` · Last layout sync ${new Date(
+                        dashboard.lastPrefsSyncAt
+                      ).toLocaleTimeString()}`
+                    : ""}
+                </Typography>
+              </Box>
+              <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  startIcon={<CloudUploadRoundedIcon />}
+                  disabled={dashboard.isSyncingPrefs}
+                  onClick={() => void handlePushPrefs()}
+                  data-testid="account-push-prefs-button"
+                >
+                  Push Layout
+                </Button>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  startIcon={<CloudDownloadRoundedIcon />}
+                  disabled={dashboard.isSyncingPrefs}
+                  onClick={() => void handlePullPrefs()}
+                  data-testid="account-pull-prefs-button"
+                >
+                  Pull Layout
+                </Button>
+              </Box>
+            </Box>
           </CardContent>
         </Card>
       )}
@@ -1316,6 +1449,18 @@ const Account = () => {
             </Button>
           </CardContent>
         </Card>
+      )}
+      {firebaseEnabled && editingListing && (
+        <PublishChainDialog
+          open={Boolean(editingListing)}
+          initialName={editingListing.name || editingListing.graph?.id || ""}
+          initialDescription={editingListing.description ?? ""}
+          initialTags={editingListing.tags ?? []}
+          initialPublished={Boolean(editingListing.published)}
+          busy={publishingUuid === editingListing.uuid}
+          onClose={() => setEditingListing(null)}
+          onSubmit={handleSaveListing}
+        />
       )}
       {firebaseEnabled && (
         <AvatarPickerDialog

@@ -246,4 +246,30 @@ describe("Account profile pictures", () => {
       expect(store.getState().auth.isLoggedIn).toBe(false);
     });
   });
+
+  it("pushes and pulls cloud workspace preferences", async () => {
+    const { services } = renderAccount("");
+    services.auth.saveUserPreferences = vi
+      .fn()
+      .mockResolvedValue({ status: "ok", updatedAt: "2027-01-01T00:00:00Z" });
+    services.auth.getUserPreferences = vi.fn().mockResolvedValue({
+      preferences: {
+        mixer: { enabled: true },
+        settings: { autoStartEngine: false },
+      },
+      updatedAt: "2027-01-01T00:01:00Z",
+    });
+
+    fireEvent.click(screen.getByTestId("account-push-prefs-button"));
+    expect(
+      await screen.findByText("Workspace layout, mixer, and bindings pushed to cloud.")
+    ).toBeInTheDocument();
+    expect(services.auth.saveUserPreferences).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByTestId("account-pull-prefs-button"));
+    expect(
+      await screen.findByText("Workspace layout restored from cloud.")
+    ).toBeInTheDocument();
+    expect(services.auth.getUserPreferences).toHaveBeenCalledTimes(1);
+  });
 });

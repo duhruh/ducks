@@ -195,6 +195,23 @@ const midiSlice = createSlice({
     clearAllMidiMappings: (state) => {
       state.mappings = {};
     },
+    hydrateMidiState: (
+      state,
+      action: PayloadAction<Partial<MidiSliceState>>
+    ) => {
+      if (typeof action.payload.enabled === "boolean") {
+        state.enabled = action.payload.enabled;
+      }
+      if (typeof action.payload.advancedMode === "boolean") {
+        state.advancedMode = action.payload.advancedMode;
+      }
+      if (action.payload.mappings && typeof action.payload.mappings === "object") {
+        state.mappings = action.payload.mappings;
+      }
+      if (action.payload.hotkeys && typeof action.payload.hotkeys === "object") {
+        state.hotkeys = action.payload.hotkeys;
+      }
+    },
     migrateLegacyMidiBindings: (
       state,
       action: PayloadAction<{
@@ -261,6 +278,7 @@ export const {
   removeMidiMappingsForStrip,
   removeMidiMappingsForSound,
   clearAllMidiMappings,
+  hydrateMidiState,
   migrateLegacyMidiBindings,
   upsertHotkeyMapping,
   updateHotkeyMapping,

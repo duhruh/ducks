@@ -14,6 +14,7 @@ import (
 	"github.com/duhruh/ducks/backend/pkg/db"
 	"github.com/duhruh/ducks/backend/pkg/email"
 	"github.com/duhruh/ducks/backend/pkg/graph"
+	"github.com/duhruh/ducks/backend/pkg/prefs"
 	"github.com/duhruh/ducks/backend/pkg/server"
 
 	log "github.com/sirupsen/logrus"
@@ -55,6 +56,7 @@ func main() {
 		userRepository     auth.UserRepository
 		graphRepository    graph.GraphRepository
 		favoriteRepository graph.FavoriteRepository
+		prefsStore         prefs.Store
 	)
 
 	switch appConfig.Database.Engine {
@@ -69,6 +71,7 @@ func main() {
 		userRepository = auth.NewFirestoreUserRepository(fsClient)
 		graphRepository = graph.NewFirestoreGraphRepository(fsClient)
 		favoriteRepository = graph.NewFirestoreFavoriteRepository(fsClient)
+		prefsStore = prefs.NewFirestoreStore(fsClient)
 	case "sqlite":
 		defaultLogger.Infof("Opening sqlite database: %s", appConfig.Database.DSN())
 		connection, err := db.OpenSQLite(appConfig.Database.DSN())
@@ -78,6 +81,7 @@ func main() {
 		userRepository = auth.NewGORMUserRepository(connection)
 		graphRepository = graph.NewGORMGraphRepository(connection)
 		favoriteRepository = graph.NewGORMFavoriteRepository(connection)
+		prefsStore = prefs.NewMemoryStore()
 	default:
 		driverName := appConfig.Database.Engine
 		if driverName == "postgres" {
@@ -96,6 +100,7 @@ func main() {
 		userRepository = auth.NewGORMUserRepository(connection)
 		graphRepository = graph.NewGORMGraphRepository(connection)
 		favoriteRepository = graph.NewGORMFavoriteRepository(connection)
+		prefsStore = prefs.NewMemoryStore()
 	}
 
 	var (
@@ -148,7 +153,7 @@ func main() {
 
 	servers := []server.WaitGroupServerGenerator{
 		server.GenerateGRPCWaitGroup(appConfig, defaultLogger.WithFields(log.Fields{"transport": "GRPC"}), grpcListener, authServer, graphServer, tokenVerifier),
-		server.GenerateHTTPWaitGroup(appConfig, defaultLogger.WithFields(log.Fields{"transport": "HTTP"}), httpListener, appConfig.Gateway.BackendAddress, tokenVerifier, emailService),
+		server.GenerateHTTPWaitGroup(appConfig, defaultLogger.WithFields(log.Fields{"transport": "HTTP"}), httpListener, appConfig.Gateway.BackendAddress, tokenVerifier, emailService, prefsStore),
 	}
 
 	for _, serverWg := range servers {

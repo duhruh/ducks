@@ -145,6 +145,9 @@ export interface OwnedGraph {
   ownerUsername?: string;
   ownerPhotoUrl?: string;
   published?: boolean;
+  description?: string;
+  tags?: string[];
+  favoriteCount?: number;
   graph: AudioGraphProto;
   createdAt?: string;
   updatedAt?: string;

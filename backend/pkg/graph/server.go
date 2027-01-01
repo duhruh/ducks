@@ -2,7 +2,9 @@ package graph
 
 import (
 	"context"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/duhruh/ducks/backend/pkg/auth"
 	"github.com/duhruh/ducks/backend/pkg/models"
@@ -46,6 +48,15 @@ func (s *graphServer) enrichOwner(graphProto *ps.OwnedGraph, ownerID uuid.UUID, 
 	}
 }
 
+func sanitizeDescription(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if utf8.RuneCountInString(trimmed) > 300 {
+		runes := []rune(trimmed)
+		return string(runes[:300])
+	}
+	return trimmed
+}
+
 func (s *graphServer) CreateGraph(c context.Context, in *ps.CreateGraphRequest) (*ps.CreateGraphResponse, error) {
 	id, err := auth.UserUUIDFromContext(c)
 	if err != nil {
@@ -53,6 +64,9 @@ func (s *graphServer) CreateGraph(c context.Context, in *ps.CreateGraphRequest) 
 	}
 
 	graph := models.NewGraph(in.GetGraph().GetName(), id, in.GetGraph().GetGraph())
+	graph.Published = in.GetGraph().GetPublished()
+	graph.Description = sanitizeDescription(in.GetGraph().GetDescription())
+	graph.SetTagList(in.GetGraph().GetTags())
 	err = s.graphRepository.Save(graph)
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "could not save graph: %v", err)
@@ -114,6 +128,8 @@ func (s *graphServer) UpdateGraph(c context.Context, in *ps.UpdateGraphRequest) 
 
 	graph.Name = in.GetGraph().GetName()
 	graph.Published = in.GetGraph().GetPublished()
+	graph.Description = sanitizeDescription(in.GetGraph().GetDescription())
+	graph.SetTagList(in.GetGraph().GetTags())
 	graph.Graph = &models.GORMAudioProcessorGraph{AudioProcessorGraph: in.GetGraph().GetGraph()}
 
 	err = s.graphRepository.Save(graph)
@@ -219,18 +235,22 @@ func (s *graphServer) FavoriteGraph(c context.Context, in *ps.FavoriteGraphReque
 		return nil, status.Errorf(codes.NotFound, "could not find graph: %v", err)
 	}
 
-	favorite := models.NewFavorite(userId, graph.UUID)
-
-	err = s.favoriteRepository.Save(favorite)
-
-	if err != nil {
-		return nil, status.Errorf(codes.Internal, "could not save favorite: %v", err)
+	existingFav, _ := s.favoriteRepository.FindByUserIdGraphId(userId, graph.UUID)
+	if existingFav == nil {
+		favorite := models.NewFavorite(userId, graph.UUID)
+		err = s.favoriteRepository.Save(favorite)
+		if err != nil {
+			return nil, status.Errorf(codes.Internal, "could not save favorite: %v", err)
+		}
+		graph.FavoriteCount += 1
+		_ = s.graphRepository.Save(graph)
 	}
 
 	graphProto, err := graph.Proto()
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "couldn't convert graph to proto: %v", err)
 	}
+	s.enrichOwner(graphProto, graph.Owner, nil)
 
 	return &ps.FavoriteGraphResponse{
 		Graph: graphProto,
@@ -256,6 +276,11 @@ func (s *graphServer) UnFavoriteGraph(c context.Context, in *ps.UnFavoriteGraphR
 	err = s.favoriteRepository.Delete(favorite)
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "cannot delete favorite: %v", err)
+	}
+
+	if graph, findErr := s.graphRepository.Find(graphUUID); findErr == nil && graph != nil && graph.FavoriteCount > 0 {
+		graph.FavoriteCount -= 1
+		_ = s.graphRepository.Save(graph)
 	}
 
 	return &ps.UnFavoriteGraphResponse{

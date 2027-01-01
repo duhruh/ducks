@@ -78,6 +78,9 @@ func TestFirestoreGraphRepository(t *testing.T) {
 	protoGraph := &audio.AudioProcessorGraph{Id: "voice-chain"}
 	g1 := models.NewGraph("Published A", ownerA, protoGraph)
 	g1.Published = true
+	g1.Description = "Warm broadcast vocal chain"
+	g1.SetTagList([]string{"Vocal", "Broadcast", "vocal"})
+	g1.FavoriteCount = 3
 	if err := repo.Save(g1); err != nil {
 		t.Fatalf("Save(g1) error = %v", err)
 	}
@@ -100,6 +103,9 @@ func TestFirestoreGraphRepository(t *testing.T) {
 	}
 	if found.Name != "Published A" || found.Graph.GetId() != "voice-chain" {
 		t.Errorf("unexpected found graph: %+v", found)
+	}
+	if found.Description != "Warm broadcast vocal chain" || found.FavoriteCount != 3 || len(found.TagList()) != 2 {
+		t.Errorf("unexpected metadata on found graph: desc=%q tags=%v fav=%d", found.Description, found.TagList(), found.FavoriteCount)
 	}
 
 	pubAll, err := repo.List(0, nil, false)

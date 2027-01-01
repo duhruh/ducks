@@ -1,5 +1,6 @@
 import CodeRoundedIcon from "@mui/icons-material/CodeRounded";
 import DeveloperModeRoundedIcon from "@mui/icons-material/DeveloperModeRounded";
+import FileDownloadRoundedIcon from "@mui/icons-material/FileDownloadRounded";
 import LoginIcon from "@mui/icons-material/Login";
 import LogoutIcon from "@mui/icons-material/Logout";
 import OpenInNewRoundedIcon from "@mui/icons-material/OpenInNewRounded";
@@ -7,6 +8,7 @@ import SpeakerIcon from "@mui/icons-material/Speaker";
 import SystemUpdateAltIcon from "@mui/icons-material/SystemUpdateAlt";
 import TuneRoundedIcon from "@mui/icons-material/TuneRounded";
 import {
+  Alert,
   Box,
   Button,
   Chip,
@@ -48,11 +50,19 @@ import {
 import { services } from "../store";
 import {
   selectAuth,
+  selectDashboard,
   selectDucks,
+  selectMidi,
   selectMixer,
+  selectPlugins,
+  selectSearch,
   selectSettings,
   useAppDispatch,
 } from "../store/hooks";
+import {
+  buildDiagnosticsBundle,
+  downloadDiagnosticsBundle,
+} from "../utils/diagnostics";
 import type { EngineDefaults, UpdateStatus } from "../types/ducksApi";
 
 const SettingsShell = styled(Box)({
@@ -319,10 +329,15 @@ const Settings = ({
   onOpenSetupWizard,
 }: SettingsProps = {}) => {
   const auth = useSelector(selectAuth, shallowEqual);
+  const dashboard = useSelector(selectDashboard, shallowEqual);
   const settings = useSelector(selectSettings, shallowEqual);
   const ducks = useSelector(selectDucks, shallowEqual);
+  const midi = useSelector(selectMidi, shallowEqual);
   const mixer = useSelector(selectMixer, shallowEqual);
+  const plugins = useSelector(selectPlugins, shallowEqual);
+  const search = useSelector(selectSearch, shallowEqual);
   const dispatch = useAppDispatch();
+  const [diagnosticsNotice, setDiagnosticsNotice] = useState<string | null>(null);
   const location = useLocation();
   const navigate = useNavigate();
   const [engineDefaults] = useState<EngineDefaults | null>(
@@ -1085,6 +1100,78 @@ const Settings = ({
                       ASIO is a registered trademark of Steinberg Media Technologies GmbH.
                     </Typography>
                   </Box>
+                </Paper>
+
+                <Paper
+                  elevation={0}
+                  data-testid="diagnostics-card"
+                  sx={{
+                    p: 2.5,
+                    borderRadius: "12px",
+                    bgcolor: "#1d3f73",
+                    border: "1px solid rgba(147, 197, 253, 0.18)",
+                    backgroundImage: "none",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 1.5,
+                  }}
+                >
+                  <Box
+                    sx={{
+                      display: "flex",
+                      flexWrap: "wrap",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 1.5,
+                    }}
+                  >
+                    <Box>
+                      <Typography variant="subtitle1" sx={{ fontWeight: 800, color: "#f8fafc", mb: 0.3 }}>
+                        Troubleshooting &amp; Diagnostics
+                      </Typography>
+                      <Typography variant="caption" sx={{ color: "#b6cbe6" }}>
+                        Export a sanitized JSON snapshot of device status, mixer counts, MIDI bindings, plugins, and recent engine logs (no tokens, emails, or local paths).
+                      </Typography>
+                    </Box>
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      startIcon={<FileDownloadRoundedIcon />}
+                      data-testid="export-diagnostics-button"
+                      onClick={() => {
+                        const bundle = buildDiagnosticsBundle({
+                          appVersion,
+                          isEngineRunning: ducks.isRunning,
+                          audioDevices: ducks.audioDevices,
+                          currentAudioDevice: ducks.currentAudioDevice,
+                          mixerEnabled: mixer.enabled,
+                          strips: mixer.strips,
+                          buses: mixer.buses,
+                          midiMappingCount: Object.keys(midi.mappings ?? {}).length,
+                          hotkeyCount: Object.keys(midi.hotkeys ?? {}).length,
+                          pluginNames: plugins.plugins.map((p) => p.name),
+                          cloudAccountsEnabled,
+                          isCloudSignedIn:
+                            auth.isLoggedIn && !auth.isOffline && !auth.isDemo,
+                          cloudChainCount: dashboard.cloudGraphs.length,
+                          favoriteCount: search.favoriteUuids.length,
+                          logs: settings.ducks.logs,
+                        });
+                        const fileName = downloadDiagnosticsBundle(bundle);
+                        setDiagnosticsNotice(`Exported ${fileName}.`);
+                      }}
+                    >
+                      Export Diagnostics (.json)
+                    </Button>
+                  </Box>
+                  {diagnosticsNotice && (
+                    <Alert
+                      severity="success"
+                      onClose={() => setDiagnosticsNotice(null)}
+                    >
+                      {diagnosticsNotice}
+                    </Alert>
+                  )}
                 </Paper>
               </Box>
             }
