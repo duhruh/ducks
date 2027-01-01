@@ -72,6 +72,13 @@ def main() -> int:
     project_id = os.environ.get("PROJECT_ID", "").strip()
     templates_dir = os.environ.get("TEMPLATES_DIR", "").strip()
     sender_display_name = os.environ.get("SENDER_DISPLAY_NAME", "Ducks").strip() or "Ducks"
+    sender_local_part = os.environ.get("SENDER_LOCAL_PART", "noreply").strip() or "noreply"
+    smtp_host = os.environ.get("SMTP_HOST", "").strip()
+    smtp_port_raw = os.environ.get("SMTP_PORT", "465").strip() or "465"
+    smtp_security_mode = os.environ.get("SMTP_SECURITY_MODE", "SSL").strip() or "SSL"
+    smtp_username = os.environ.get("SMTP_USERNAME", "resend").strip() or "resend"
+    smtp_password = os.environ.get("SMTP_PASSWORD", "").strip()
+    smtp_sender_email = os.environ.get("SMTP_SENDER_EMAIL", "").strip()
 
     if not token or not project_id or not templates_dir:
         print(
@@ -80,10 +87,39 @@ def main() -> int:
         )
         return 2
 
-    cfg_url = f"https://identitytoolkit.googleapis.com/admin/v2/projects/{project_id}/config"
-    cfg = _request_json(cfg_url, token, project_id, method="GET")
-    email_method = cfg.get("notification", {}).get("sendEmail", {}).get("method", "DEFAULT")
-    print(f"Identity Platform sendEmail.method = {email_method}")
+    if smtp_host and smtp_password and smtp_sender_email:
+        smtp_port = int(smtp_port_raw)
+        _patch_config(
+            project_id,
+            token,
+            "notification.sendEmail.method,notification.sendEmail.smtp",
+            {
+                "notification": {
+                    "sendEmail": {
+                        "method": "CUSTOM_SMTP",
+                        "smtp": {
+                            "senderEmail": smtp_sender_email,
+                            "host": smtp_host,
+                            "port": smtp_port,
+                            "username": smtp_username,
+                            "password": smtp_password,
+                            "securityMode": smtp_security_mode,
+                        },
+                    }
+                }
+            },
+        )
+        print(
+            "Configured Identity Platform CUSTOM_SMTP: "
+            f"host={smtp_host} port={smtp_port} securityMode={smtp_security_mode} "
+            f"senderEmail={smtp_sender_email}"
+        )
+        email_method = "CUSTOM_SMTP"
+    else:
+        cfg_url = f"https://identitytoolkit.googleapis.com/admin/v2/projects/{project_id}/config"
+        cfg = _request_json(cfg_url, token, project_id, method="GET")
+        email_method = cfg.get("notification", {}).get("sendEmail", {}).get("method", "DEFAULT")
+        print(f"Identity Platform sendEmail.method = {email_method}")
 
     applied_full: list[str] = []
     applied_partial: list[str] = []
@@ -96,7 +132,7 @@ def main() -> int:
                 "notification": {
                     "sendEmail": {
                         key: {
-                            "senderLocalPart": "noreply",
+                            "senderLocalPart": sender_local_part,
                             "senderDisplayName": sender_display_name,
                             "subject": subject,
                             "body": html_body,
