@@ -40,21 +40,46 @@ jobs:
 
       - name: Configure short Bazel root (avoid Windows MAX_PATH)
         shell: bash
+        env:
+          BAZEL_CACHE_READ_TOKEN: ${{ secrets.BAZEL_CACHE_READ_TOKEN }}
+          BAZEL_CACHE_WRITE_TOKEN: ${{ secrets.BAZEL_CACHE_WRITE_TOKEN }}
         run: |
           if [ -d "/d" ]; then
             BAZEL_ROOT="D:/b"
           else
             BAZEL_ROOT="C:/b"
           fi
-          mkdir -p "$BAZEL_ROOT/rc" "$BAZEL_ROOT/dc"
+          mkdir -p "$BAZEL_ROOT/rc"
           cat > "$HOME/.bazelrc" <<EOF
           startup --output_user_root=$BAZEL_ROOT
           startup --output_base=$BAZEL_ROOT/o
           common --repository_cache=$BAZEL_ROOT/rc
-          common --disk_cache=$BAZEL_ROOT/dc
+          common --disk_cache=
           build --remote_download_outputs=all
           EOF
+          if [[ "${GITHUB_EVENT_NAME}" == "pull_request" ]]; then
+            CACHE_TOKEN="${BAZEL_CACHE_READ_TOKEN}"
+            READ_ONLY="true"
+          else
+            CACHE_TOKEN="${BAZEL_CACHE_WRITE_TOKEN}"
+            READ_ONLY="false"
+          fi
+          if [[ -n "${CACHE_TOKEN}" ]]; then
+            cat >> "$HOME/.bazelrc" <<EOF
+          build --remote_cache=https://cache.ducks.duhruh.dev
+          build "--remote_header=Authorization=Bearer ${CACHE_TOKEN}"
+          build --remote_timeout=60
+          build --remote_max_connections=64
+          EOF
+            if [[ "${READ_ONLY}" == "true" ]]; then
+              echo "build --noremote_upload_local_results" >> "$HOME/.bazelrc"
+            fi
+          fi
           echo "BAZEL_ROOT=$BAZEL_ROOT" >> "$GITHUB_ENV"
+
+      - name: Exclude Bazel root from Windows Defender
+        shell: pwsh
+        run: Add-MpPreference -ExclusionPath "$env:BAZEL_ROOT" -ErrorAction SilentlyContinue
 
       - name: Restore Bazel repository cache
         id: restore-rc
@@ -66,15 +91,6 @@ jobs:
           key: bazel-rc-v3-driver-${{ runner.os }}-${{ hashFiles('MODULE.bazel', 'MODULE.bazel.lock', 'bazel/extensions.bzl', 'third_party/windows_wdk/**', '.bazelversion', '.bazelrc') }}
           restore-keys: |
             bazel-rc-v3-driver-${{ runner.os }}-
-
-      - name: Restore Bazel disk cache
-        id: restore-dc
-        uses: actions/cache/restore@v4
-        with:
-          path: ${{ env.BAZEL_ROOT }}/dc
-          key: bazel-dc-v3-driver-${{ runner.os }}-${{ github.sha }}
-          restore-keys: |
-            bazel-dc-v3-driver-${{ runner.os }}-
 
       - name: Test INF validation & build unsigned driver package + Partner Center CAB
         shell: bash
@@ -128,10 +144,3 @@ jobs:
             ${{ env.BAZEL_ROOT }}/rc
             ~/.cache/bazelisk
           key: ${{ steps.restore-rc.outputs.cache-primary-key }}
-
-      - name: Save Bazel disk cache
-        if: always() && steps.restore-dc.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: ${{ env.BAZEL_ROOT }}/dc
-          key: ${{ steps.restore-dc.outputs.cache-primary-key }}
