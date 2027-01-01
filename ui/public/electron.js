@@ -10,7 +10,8 @@ const {
 initVelopackApp();
 
 if (process.platform === "win32") {
-  app.setAppUserModelId("dev.ducksapp");
+  // Must match Velopack's Start Menu shortcut AUMID (`velopack.<packId>`, from `--packId Ducks`).
+  app.setAppUserModelId("velopack.Ducks");
 }
 
 const { enableWindowEvents, attachWindowListeners } = require("../electron/window");
