@@ -20,14 +20,17 @@ import (
 const graphsCollection = "graphs"
 
 type firestoreGraphDoc struct {
-	UUID       string     `firestore:"uuid"`
-	Name       string     `firestore:"name"`
-	Owner      string     `firestore:"owner"`
-	Published  bool       `firestore:"published"`
-	GraphProto []byte     `firestore:"graph_proto"`
-	CreatedAt  time.Time  `firestore:"created_at"`
-	UpdatedAt  time.Time  `firestore:"updated_at"`
-	DeletedAt  *time.Time `firestore:"deleted_at"`
+	UUID          string     `firestore:"uuid"`
+	Name          string     `firestore:"name"`
+	Owner         string     `firestore:"owner"`
+	Published     bool       `firestore:"published"`
+	Description   string     `firestore:"description"`
+	Tags          []string   `firestore:"tags"`
+	FavoriteCount int32      `firestore:"favorite_count"`
+	GraphProto    []byte     `firestore:"graph_proto"`
+	CreatedAt     time.Time  `firestore:"created_at"`
+	UpdatedAt     time.Time  `firestore:"updated_at"`
+	DeletedAt     *time.Time `firestore:"deleted_at"`
 }
 
 func graphToFirestoreDoc(g *models.Graph, now time.Time) (firestoreGraphDoc, error) {
@@ -55,14 +58,17 @@ func graphToFirestoreDoc(g *models.Graph, now time.Time) (firestoreGraphDoc, err
 	}
 
 	return firestoreGraphDoc{
-		UUID:       g.UUID.String(),
-		Name:       g.Name,
-		Owner:      g.Owner.String(),
-		Published:  g.Published,
-		GraphProto: raw,
-		CreatedAt:  g.CreatedAt,
-		UpdatedAt:  g.UpdatedAt,
-		DeletedAt:  deletedAt,
+		UUID:          g.UUID.String(),
+		Name:          g.Name,
+		Owner:         g.Owner.String(),
+		Published:     g.Published,
+		Description:   g.Description,
+		Tags:          g.TagList(),
+		FavoriteCount: g.FavoriteCount,
+		GraphProto:    raw,
+		CreatedAt:     g.CreatedAt,
+		UpdatedAt:     g.UpdatedAt,
+		DeletedAt:     deletedAt,
 	}, nil
 }
 
@@ -89,16 +95,20 @@ func firestoreDocToGraph(doc firestoreGraphDoc) (*models.Graph, error) {
 		deletedAt = gorm.DeletedAt{Time: *doc.DeletedAt, Valid: true}
 	}
 
-	return &models.Graph{
-		UUID:      id,
-		Name:      doc.Name,
-		Owner:     ownerID,
-		Published: doc.Published,
-		Graph:     &models.GORMAudioProcessorGraph{AudioProcessorGraph: audioGraph},
-		CreatedAt: doc.CreatedAt,
-		UpdatedAt: doc.UpdatedAt,
-		DeletedAt: deletedAt,
-	}, nil
+	g := &models.Graph{
+		UUID:          id,
+		Name:          doc.Name,
+		Owner:         ownerID,
+		Published:     doc.Published,
+		Description:   doc.Description,
+		FavoriteCount: doc.FavoriteCount,
+		Graph:         &models.GORMAudioProcessorGraph{AudioProcessorGraph: audioGraph},
+		CreatedAt:     doc.CreatedAt,
+		UpdatedAt:     doc.UpdatedAt,
+		DeletedAt:     deletedAt,
+	}
+	g.SetTagList(doc.Tags)
+	return g, nil
 }
 
 type graphDocStore interface {

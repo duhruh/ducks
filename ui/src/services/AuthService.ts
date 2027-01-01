@@ -1,4 +1,35 @@
-import type { UserInfo } from "../types/models";
+import type {
+  HotkeyMapping,
+  MidiMapping,
+  MixerBusConfig,
+  MixerStripConfig,
+  UserInfo,
+} from "../types/models";
+
+export interface CloudWorkspacePreferences {
+  mixer?: {
+    enabled?: boolean;
+    strips?: MixerStripConfig[];
+    buses?: MixerBusConfig[];
+    spectrumTapSource?: string;
+  };
+  midi?: {
+    enabled?: boolean;
+    advancedMode?: boolean;
+    mappings?: Record<string, MidiMapping>;
+    hotkeys?: Record<string, HotkeyMapping>;
+  };
+  settings?: {
+    autoStartEngine?: boolean;
+    launchAtStartup?: boolean;
+    startMinimized?: boolean;
+  };
+}
+
+export interface UserPreferencesResponse {
+  preferences: CloudWorkspacePreferences | null;
+  updatedAt: string;
+}
 
 export interface AuthUserPayload {
   user: {
@@ -128,6 +159,24 @@ class AuthService {
         body: JSON.stringify({ email: email.trim() }),
       },
       false
+    );
+  };
+
+  getUserPreferences = async (): Promise<UserPreferencesResponse> => {
+    return this.request<UserPreferencesResponse>("/v1/user/preferences", {
+      method: "GET",
+    });
+  };
+
+  saveUserPreferences = async (
+    preferences: CloudWorkspacePreferences
+  ): Promise<{ status: string; updatedAt: string }> => {
+    return this.request<{ status: string; updatedAt: string }>(
+      "/v1/user/preferences",
+      {
+        method: "PUT",
+        body: JSON.stringify({ preferences }),
+      }
     );
   };
 }

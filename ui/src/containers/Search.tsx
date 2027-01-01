@@ -17,6 +17,7 @@ import { protoToGraph } from "../components/graph/types";
 import GraphList from "../components/GraphList";
 import { DEMO_COMMUNITY_META } from "../data/demoData";
 import { logoutUser } from "../reducers/auth";
+import { upsertSavedGraph } from "../reducers/dashboard";
 import { setEditGraph, setOwnedGraph } from "../reducers/graph";
 import {
   fetchFavoriteGraphs,
@@ -28,7 +29,7 @@ import { selectAuth, selectSearch, useAppDispatch } from "../store/hooks";
 import { DECK_COLORS } from "../theme";
 import type { OwnedGraph } from "../types/models";
 
-const FILTER_CHIPS = ["All", "Favorites", "Vocal", "Synth", "Mastering"] as const;
+const FILTER_CHIPS = ["All", "Favorites", "My Published", "Vocal", "Synth", "Mastering"] as const;
 type FilterChip = (typeof FILTER_CHIPS)[number];
 
 const Search = () => {
@@ -39,6 +40,7 @@ const Search = () => {
 
   const [query, setQuery] = useState("");
   const [activeFilter, setActiveFilter] = useState<FilterChip>("All");
+  const [cloneMessage, setCloneMessage] = useState<string | null>(null);
 
   useEffect(() => {
     if (auth.isOffline) {
@@ -57,14 +59,29 @@ const Search = () => {
       if (activeFilter === "Favorites" && !search.favoriteUuids.includes(uuid)) {
         return false;
       }
+      if (activeFilter === "My Published") {
+        const matchesUuid = Boolean(
+          auth.user.uuid && graph.owner === auth.user.uuid
+        );
+        const matchesName = Boolean(
+          auth.user.username && graph.ownerUsername === auth.user.username
+        );
+        if (!matchesUuid && !matchesName) {
+          return false;
+        }
+      }
       if (
         activeFilter !== "All" &&
-        activeFilter !== "Favorites"
+        activeFilter !== "Favorites" &&
+        activeFilter !== "My Published"
       ) {
         const needle = activeFilter.toLowerCase();
+        const matchesGraphTags = (graph.tags ?? []).some((t) =>
+          t.toLowerCase().includes(needle)
+        );
         const matchesMeta = meta?.tags.some((t) => t.toLowerCase().includes(needle));
         const matchesName = (graph.name ?? "").toLowerCase().includes(needle);
-        if (!matchesMeta && !matchesName) {
+        if (!matchesGraphTags && !matchesMeta && !matchesName) {
           return false;
         }
       }
@@ -74,6 +91,8 @@ const Search = () => {
         (graph.name ?? "").toLowerCase().includes(q) ||
         (graph.ownerUsername ?? "").toLowerCase().includes(q) ||
         (graph.owner ?? "").toLowerCase().includes(q) ||
+        (graph.description ?? "").toLowerCase().includes(q) ||
+        (graph.tags ?? []).some((t) => t.toLowerCase().includes(q)) ||
         (meta?.description ?? "").toLowerCase().includes(q) ||
         (meta?.tags ?? []).some((t) => t.toLowerCase().includes(q)) ||
         (graph.graph?.nodes ?? []).some((n) =>
@@ -81,7 +100,7 @@ const Search = () => {
         )
       );
     });
-  }, [search.graphs, search.favoriteUuids, query, activeFilter]);
+  }, [search.graphs, search.favoriteUuids, query, activeFilter, auth.user.uuid, auth.user.username]);
 
   const handleFavorite = (graph: OwnedGraph) => {
     if (!graph.uuid) return;
@@ -96,6 +115,17 @@ const Search = () => {
     dispatch(setEditGraph(protoToGraph(graph.graph)));
     dispatch(setOwnedGraph(graph));
     navigate("/graph");
+  };
+
+  const handleCloneGraph = (graph: OwnedGraph) => {
+    const baseName = (graph.name || graph.graph?.id || "chain").trim();
+    const copyName = `${baseName} (Copy)`;
+    const clonedProto = {
+      ...graph.graph,
+      id: copyName,
+    };
+    dispatch(upsertSavedGraph(clonedProto));
+    setCloneMessage(`Cloned "${baseName}" to your saved chains as "${copyName}".`);
   };
 
   if (auth.isOffline && !auth.isDemo) {
@@ -193,7 +223,7 @@ const Search = () => {
       </Box>
 
       <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
-        {FILTER_CHIPS.map((chip) => {
+        {FILTER_CHIPS.filter((chip) => chip !== "My Published" || !auth.isOffline).map((chip) => {
           const active = activeFilter === chip;
           return (
             <Chip
@@ -224,6 +254,24 @@ const Search = () => {
           );
         })}
       </Box>
+
+      {cloneMessage && (
+        <Alert
+          severity="success"
+          onClose={() => setCloneMessage(null)}
+          action={
+            <Button
+              color="inherit"
+              size="small"
+              onClick={() => navigate("/dashboard")}
+            >
+              Open Decks
+            </Button>
+          }
+        >
+          {cloneMessage}
+        </Alert>
+      )}
 
       {search.isLoading ? (
         <Box
@@ -259,6 +307,7 @@ const Search = () => {
             favoriteUuids={search.favoriteUuids}
             onFavorite={handleFavorite}
             onLoadInEditor={handleLoadInEditor}
+            onClone={handleCloneGraph}
           />
         </Box>
       )}

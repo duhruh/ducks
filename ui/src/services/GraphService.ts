@@ -54,7 +54,13 @@ class GraphService {
   }
 
   createGraph = async (body: {
-    graph: { graph: AudioGraphProto; name?: string; published?: boolean };
+    graph: {
+      graph: AudioGraphProto;
+      name?: string;
+      published?: boolean;
+      description?: string;
+      tags?: string[];
+    };
   }): Promise<OwnedGraphResponse> => {
     return this.request<OwnedGraphResponse>("/v1/graph", {
       method: "POST",

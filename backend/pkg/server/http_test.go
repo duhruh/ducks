@@ -10,6 +10,8 @@ import (
 
 	"github.com/duhruh/ducks/backend/pkg/auth"
 	"github.com/duhruh/ducks/backend/pkg/email"
+	"github.com/duhruh/ducks/backend/pkg/prefs"
+	"github.com/google/uuid"
 	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
 )
 
@@ -195,4 +197,58 @@ func TestServeAuthEmail(t *testing.T) {
 			t.Fatalf("6th attempt status = %d, want 429", lastCode)
 		}
 	})
+}
+
+func TestServeUserPreferences(t *testing.T) {
+	uid := uuid.New()
+	store := prefs.NewMemoryStore()
+	verifier := &fakeTokenVerifier{claims: &auth.UserClaims{UUID: uid, Email: "u@ducks.audio"}}
+
+	mux := runtime.NewServeMux()
+	if err := serveUserPreferences(mux, verifier, store, nil); err != nil {
+		t.Fatalf("serveUserPreferences() error = %v", err)
+	}
+
+	// Unauthenticated rejected
+	unauthReq := httptest.NewRequest(http.MethodGet, "/v1/user/preferences", nil)
+	unauthRec := httptest.NewRecorder()
+	mux.ServeHTTP(unauthRec, unauthReq)
+	if unauthRec.Code != http.StatusUnauthorized {
+		t.Fatalf("GET unauth status = %d, want 401", unauthRec.Code)
+	}
+
+	// Empty GET returns null preferences
+	getReq := httptest.NewRequest(http.MethodGet, "/v1/user/preferences", nil)
+	getReq.Header.Set("Authorization", "Bearer ok")
+	getRec := httptest.NewRecorder()
+	mux.ServeHTTP(getRec, getReq)
+	if getRec.Code != http.StatusOK || !strings.Contains(getRec.Body.String(), `"preferences":null`) {
+		t.Fatalf("initial GET = %d %s", getRec.Code, getRec.Body.String())
+	}
+
+	// PUT validates JSON object
+	badPut := httptest.NewRequest(http.MethodPut, "/v1/user/preferences", strings.NewReader(`{"preferences":[1,2]}`))
+	badPut.Header.Set("Authorization", "Bearer ok")
+	badPutRec := httptest.NewRecorder()
+	mux.ServeHTTP(badPutRec, badPut)
+	if badPutRec.Code != http.StatusBadRequest {
+		t.Fatalf("bad PUT status = %d, want 400", badPutRec.Code)
+	}
+
+	// PUT saves and GET returns saved preferences
+	putReq := httptest.NewRequest(http.MethodPut, "/v1/user/preferences", strings.NewReader(`{"preferences":{"mixer":{"enabled":true}}}`))
+	putReq.Header.Set("Authorization", "Bearer ok")
+	putRec := httptest.NewRecorder()
+	mux.ServeHTTP(putRec, putReq)
+	if putRec.Code != http.StatusOK {
+		t.Fatalf("PUT status = %d, want 200 (body=%s)", putRec.Code, putRec.Body.String())
+	}
+
+	getReq2 := httptest.NewRequest(http.MethodGet, "/v1/user/preferences", nil)
+	getReq2.Header.Set("Authorization", "Bearer ok")
+	getRec2 := httptest.NewRecorder()
+	mux.ServeHTTP(getRec2, getReq2)
+	if getRec2.Code != http.StatusOK || !strings.Contains(getRec2.Body.String(), `"mixer":{"enabled":true}`) {
+		t.Fatalf("GET after PUT = %d %s", getRec2.Code, getRec2.Body.String())
+	}
 }

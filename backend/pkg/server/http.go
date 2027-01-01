@@ -14,6 +14,7 @@ import (
 	"github.com/duhruh/ducks/backend/pkg/auth"
 	"github.com/duhruh/ducks/backend/pkg/config"
 	"github.com/duhruh/ducks/backend/pkg/email"
+	"github.com/duhruh/ducks/backend/pkg/prefs"
 	as "github.com/duhruh/ducks/backend/proto/v1/auth"
 	ps "github.com/duhruh/ducks/backend/proto/v1/graph"
 	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
@@ -32,10 +33,11 @@ func GenerateHTTPWaitGroup(
 	grpcEndpoint string,
 	tokenVerifier auth.TokenVerifier,
 	emailService *email.Service,
+	prefsStore prefs.Store,
 ) WaitGroupServerGenerator {
 	return func(wg *sync.WaitGroup) {
 		defer wg.Done()
-		err := RunHTTP(appConfig, logger, listener, grpcEndpoint, tokenVerifier, emailService)
+		err := RunHTTP(appConfig, logger, listener, grpcEndpoint, tokenVerifier, emailService, prefsStore)
 		if err != nil {
 			logger.Panicf("could not start HTTP server: %v\n", err)
 		}
@@ -49,6 +51,7 @@ func RunHTTP(
 	grpcEndpoint string,
 	tokenVerifier auth.TokenVerifier,
 	emailService *email.Service,
+	prefsStore prefs.Store,
 ) error {
 	mux := runtime.NewServeMux()
 
@@ -58,6 +61,11 @@ func RunHTTP(
 	}
 
 	err = serveAuthEmail(mux, tokenVerifier, emailService, logger)
+	if err != nil {
+		return err
+	}
+
+	err = serveUserPreferences(mux, tokenVerifier, prefsStore, logger)
 	if err != nil {
 		return err
 	}
@@ -204,6 +212,87 @@ func serveAuthEmail(
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	})
+}
+
+func serveUserPreferences(
+	mux *runtime.ServeMux,
+	tokenVerifier auth.TokenVerifier,
+	prefsStore prefs.Store,
+	logger log.FieldLogger,
+) error {
+	authorize := func(w http.ResponseWriter, r *http.Request) (*auth.UserClaims, bool) {
+		if prefsStore == nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "preferences store not configured"})
+			return nil, false
+		}
+		token := extractBearerToken(r)
+		if token == "" || tokenVerifier == nil {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authorization token required"})
+			return nil, false
+		}
+		claims, err := tokenVerifier.Verify(token)
+		if err != nil {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid authorization token"})
+			return nil, false
+		}
+		return claims, true
+	}
+
+	if err := mux.HandlePath("GET", "/v1/user/preferences", func(w http.ResponseWriter, r *http.Request, _ map[string]string) {
+		claims, ok := authorize(w, r)
+		if !ok {
+			return
+		}
+		doc, err := prefsStore.Get(r.Context(), claims.UUID)
+		if err != nil {
+			if logger != nil {
+				logger.WithError(err).Error("Failed to read user preferences")
+			}
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to load preferences"})
+			return
+		}
+		if doc == nil {
+			writeJSON(w, http.StatusOK, map[string]any{"preferences": nil, "updatedAt": ""})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"preferences": doc.Preferences,
+			"updatedAt":   doc.UpdatedAt.UTC().Format("2006-01-02T15:04:05Z07:00"),
+		})
+	}); err != nil {
+		return err
+	}
+
+	return mux.HandlePath("PUT", "/v1/user/preferences", func(w http.ResponseWriter, r *http.Request, _ map[string]string) {
+		claims, ok := authorize(w, r)
+		if !ok {
+			return
+		}
+		var req struct {
+			Preferences json.RawMessage `json:"preferences"`
+		}
+		if err := json.NewDecoder(io.LimitReader(r.Body, 128*1024)).Decode(&req); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON body"})
+			return
+		}
+		trimmed := strings.TrimSpace(string(req.Preferences))
+		if trimmed == "" || !strings.HasPrefix(trimmed, "{") || !json.Valid(req.Preferences) {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "preferences must be a JSON object"})
+			return
+		}
+		doc, err := prefsStore.Save(r.Context(), claims.UUID, req.Preferences)
+		if err != nil {
+			if logger != nil {
+				logger.WithError(err).Error("Failed to save user preferences")
+			}
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to save preferences"})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"status":    "ok",
+			"updatedAt": doc.UpdatedAt.UTC().Format("2006-01-02T15:04:05Z07:00"),
+		})
 	})
 }
 

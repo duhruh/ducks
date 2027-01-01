@@ -14,6 +14,7 @@ go_library(
         "//backend/pkg/auth:auth",
         "//backend/pkg/config:config",
         "//backend/pkg/email:email",
+        "//backend/pkg/prefs:prefs",
         "//backend/proto/v1:auth_gateway_grpc",
         "//backend/proto/v1:graph_gateway_grpc",
         "@com_github_grpc_ecosystem_grpc_gateway//runtime",
@@ -38,6 +39,8 @@ go_test(
         "//backend/pkg/auth:auth",
         "//backend/pkg/config:config",
         "//backend/pkg/email:email",
+        "//backend/pkg/prefs:prefs",
+        "@com_github_google_uuid//:go_default_library",
         "@com_github_grpc_ecosystem_grpc_gateway//runtime",
     ],
 )

@@ -1,16 +1,18 @@
 import { ThemeProvider } from "@mui/material/styles";
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import { AVATAR_PRESETS } from "../data/avatarPresets";
 import configureTheme from "../theme";
 import GraphList from "./GraphList";
 
 describe("GraphList", () => {
-  it("renders author username and avatar preset for shared graphs", () => {
+  it("renders author avatar, description, tags, favorite count, and clone action", () => {
     const neonPreset = AVATAR_PRESETS.find((p) => p.id === "neon-duck")!;
+    const onClone = vi.fn();
     render(
       <ThemeProvider theme={configureTheme()}>
         <GraphList
+          onClone={onClone}
           graphs={[
             {
               uuid: "g-1",
@@ -19,6 +21,9 @@ describe("GraphList", () => {
               ownerUsername: "duhruh",
               ownerPhotoUrl: neonPreset.url,
               published: true,
+              description: "Warm broadcast voice chain",
+              tags: ["vocal", "podcast"],
+              favoriteCount: 12,
               graph: {
                 id: "broadcast-voice",
                 nodes: [],
@@ -35,5 +40,12 @@ describe("GraphList", () => {
     expect(
       author.querySelector('[data-avatar-preset="neon-duck"]')
     ).not.toBeNull();
+    expect(screen.getByText("Warm broadcast voice chain")).toBeInTheDocument();
+    expect(screen.getByText("vocal")).toBeInTheDocument();
+    expect(screen.getByText("podcast")).toBeInTheDocument();
+    expect(screen.getByTestId("favorite-count-g-1")).toHaveTextContent("12");
+
+    fireEvent.click(screen.getByTestId("clone-graph-g-1"));
+    expect(onClone).toHaveBeenCalledTimes(1);
   });
 });

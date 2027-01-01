@@ -88,12 +88,15 @@ func TestGORMGraphRepository_Save(t *testing.T) {
 			generator: func(t *testing.T, args args) *GORMGraphRepository {
 				connection, mock := test.ConnectionMock(t)
 				mock.ExpectBegin()
-				mock.ExpectExec("INSERT INTO \"graphs\" (\"uuid\",\"name\",\"owner\",\"published\",\"graph\",\"created_at\",\"updated_at\",\"deleted_at\") VALUES ($1,$2,$3,$4,$5,$6,$7,$8)").
+				mock.ExpectExec("INSERT INTO \"graphs\" (\"uuid\",\"name\",\"owner\",\"published\",\"description\",\"tags\",\"favorite_count\",\"graph\",\"created_at\",\"updated_at\",\"deleted_at\") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)").
 					WithArgs(
 						test.ValidArgument(),
 						args.graph.Name,
 						args.graph.Owner,
 						args.graph.Published,
+						args.graph.Description,
+						args.graph.Tags,
+						args.graph.FavoriteCount,
 						args.graph.Graph,
 						test.ValidArgument(),
 						test.ValidArgument(),
@@ -113,12 +116,15 @@ func TestGORMGraphRepository_Save(t *testing.T) {
 			generator: func(t *testing.T, args args) *GORMGraphRepository {
 				connection, mock := test.ConnectionMock(t)
 				mock.ExpectBegin()
-				mock.ExpectExec("INSERT INTO \"graphs\" (\"uuid\",\"name\",\"owner\",\"published\",\"graph\",\"created_at\",\"updated_at\",\"deleted_at\") VALUES ($1,$2,$3,$4,$5,$6,$7,$8)").
+				mock.ExpectExec("INSERT INTO \"graphs\" (\"uuid\",\"name\",\"owner\",\"published\",\"description\",\"tags\",\"favorite_count\",\"graph\",\"created_at\",\"updated_at\",\"deleted_at\") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)").
 					WithArgs(
 						test.ValidArgument(),
 						args.graph.Name,
 						args.graph.Owner,
 						args.graph.Published,
+						args.graph.Description,
+						args.graph.Tags,
+						args.graph.FavoriteCount,
 						args.graph.Graph,
 						test.ValidArgument(),
 						test.ValidArgument(),

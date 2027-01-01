@@ -4,6 +4,7 @@ import (
 	"database/sql/driver"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/duhruh/ducks/audio/proto/v1/audio"
@@ -45,15 +46,55 @@ func (g *GORMAudioProcessorGraph) Value() (driver.Value, error) {
 }
 
 type Graph struct {
-	UUID      uuid.UUID `gorm:"type:uuid;primaryKey"`
-	Name      string
-	Owner     uuid.UUID `gorm:"type:uuid"`
-	Published bool
-	Graph     *GORMAudioProcessorGraph
+	UUID          uuid.UUID `gorm:"type:uuid;primaryKey"`
+	Name          string
+	Owner         uuid.UUID `gorm:"type:uuid"`
+	Published     bool
+	Description   string
+	Tags          string
+	FavoriteCount int32
+	Graph         *GORMAudioProcessorGraph
 	// Favorites []Graph `gorm:"many2many:favorites;joinForeignKey:GraphUUID;foreignKey:UUID"`
 	CreatedAt time.Time
 	UpdatedAt time.Time
 	DeletedAt gorm.DeletedAt `gorm:"index"`
+}
+
+func (g *Graph) TagList() []string {
+	if strings.TrimSpace(g.Tags) == "" {
+		return nil
+	}
+	parts := strings.Split(g.Tags, ",")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if t := strings.TrimSpace(p); t != "" {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+func (g *Graph) SetTagList(tags []string) {
+	seen := make(map[string]struct{}, len(tags))
+	clean := make([]string, 0, len(tags))
+	for _, raw := range tags {
+		t := strings.ToLower(strings.TrimSpace(raw))
+		if t == "" {
+			continue
+		}
+		if len(t) > 24 {
+			t = t[:24]
+		}
+		if _, exists := seen[t]; exists {
+			continue
+		}
+		seen[t] = struct{}{}
+		clean = append(clean, t)
+		if len(clean) >= 6 {
+			break
+		}
+	}
+	g.Tags = strings.Join(clean, ",")
 }
 
 func NewGraph(name string, owner uuid.UUID, graph *audio.AudioProcessorGraph) *Graph {
@@ -82,13 +123,16 @@ func (g *Graph) Proto() (*ps.OwnedGraph, error) {
 	}
 
 	return &ps.OwnedGraph{
-		Uuid:      g.UUID.String(),
-		Name:      g.Name,
-		Owner:     g.Owner.String(),
-		Published: g.Published,
-		Graph:     audioGraph,
-		CreatedAt: created,
-		UpdatedAt: updated,
-		DeletedAt: deleted,
+		Uuid:          g.UUID.String(),
+		Name:          g.Name,
+		Owner:         g.Owner.String(),
+		Published:     g.Published,
+		Description:   g.Description,
+		Tags:          g.TagList(),
+		FavoriteCount: g.FavoriteCount,
+		Graph:         audioGraph,
+		CreatedAt:     created,
+		UpdatedAt:     updated,
+		DeletedAt:     deleted,
 	}, nil
 }
