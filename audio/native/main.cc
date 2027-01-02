@@ -130,7 +130,7 @@ int main(int argc, char **argv)
         return 0;
     }
 
-    spdlog::info("ducks-native v0.10.8");
+    spdlog::info("ducks-native v0.10.9");
     spdlog::info("Initialising...");
 
     const std::string configFile = getSingleOption(argc, argv, "--config");
