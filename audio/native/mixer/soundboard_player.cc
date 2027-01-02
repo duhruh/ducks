@@ -759,24 +759,22 @@ namespace ducks::native
         }
 
         DecodedPlanarStereo decoded;
+        bool decodedOk = decodeByExtensionOrMagic(lowercaseExtension(fsPath), rawBytes, decoded);
+#ifdef _WIN32
+        if (!decodedOk)
         {
             std::lock_guard<std::mutex> decodeLock(decodeMutex_);
-            bool decodedOk = decodeByExtensionOrMagic(lowercaseExtension(fsPath), rawBytes, decoded);
-#ifdef _WIN32
-            if (!decodedOk)
-            {
-                decodedOk = tryDecodeWithMediaFoundation(fsPath, decoded);
-            }
+            decodedOk = tryDecodeWithMediaFoundation(fsPath, decoded);
+        }
 #endif
-            if (!decodedOk)
+        if (!decodedOk)
+        {
+            if (errorOut != nullptr)
             {
-                if (errorOut != nullptr)
-                {
-                    *errorOut = "Unsupported audio format: " + normalizedPath;
-                }
-                spdlog::warn("SoundboardPlayer: unsupported audio format: {}", normalizedPath);
-                return nullptr;
+                *errorOut = "Unsupported audio format: " + normalizedPath;
             }
+            spdlog::warn("SoundboardPlayer: unsupported audio format: {}", normalizedPath);
+            return nullptr;
         }
 
         const int srcFrames = static_cast<int>(decoded.left.size());

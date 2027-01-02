@@ -42,7 +42,10 @@ import {
   SOUND_STOP_ALL,
 } from "../components/soundboard/utils";
 import { generateId } from "../core/utils";
-import { DEFAULT_SOUNDBOARD_SOUNDS } from "../data/defaultSounds";
+import {
+  DEFAULT_SOUNDBOARD_SOUNDS,
+  isBuiltinSoundPath,
+} from "../data/defaultSounds";
 import { removeMidiMappingsForSound } from "../reducers/midi";
 import {
   addSoundboardSound,
@@ -150,8 +153,12 @@ const Soundboard = () => {
       onData: (data) => {
         soundboardEngine.syncNativePlayingClips(data.activeClips ?? []);
       },
-      onError: () => {},
-      onEnd: () => {},
+      onError: () => {
+        soundboardEngine.setNativeSyncActive(false);
+      },
+      onEnd: () => {
+        soundboardEngine.setNativeSyncActive(false);
+      },
     });
     services.audio.StreamMixerMeters();
     return () => {
@@ -280,16 +287,42 @@ const Soundboard = () => {
     }
   };
 
+  const orderedSounds = useMemo(() => {
+    const builtins: SoundItem[] = [];
+    const custom: SoundItem[] = [];
+    for (const sound of soundboard.sounds) {
+      if (isBuiltinSoundPath(sound.path)) {
+        builtins.push(sound);
+      } else {
+        custom.push(sound);
+      }
+    }
+    return [...builtins, ...custom];
+  }, [soundboard.sounds]);
+
   const filteredSounds = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     if (!query) {
-      return soundboard.sounds;
+      return orderedSounds;
     }
-    return soundboard.sounds.filter((s) => {
+    return orderedSounds.filter((s) => {
       const name = s.name || s.path.split(/[\\/]/).pop() || s.path;
-      return name.toLowerCase().includes(query) || s.path.toLowerCase().includes(query);
+      const matchesMeta =
+        name.toLowerCase().includes(query) ||
+        s.path.toLowerCase().includes(query);
+      if (matchesMeta) {
+        return true;
+      }
+      if (isBuiltinSoundPath(s.path)) {
+        return (
+          "built-in".includes(query) ||
+          "builtin".includes(query) ||
+          "default".includes(query)
+        );
+      }
+      return false;
     });
-  }, [soundboard.sounds, searchQuery]);
+  }, [orderedSounds, searchQuery]);
 
   const hasMissingDefaults = useMemo(
     () =>

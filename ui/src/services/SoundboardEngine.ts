@@ -7,6 +7,7 @@ import {
 import type { KeyBinding, SoundItem } from "../types/models";
 
 type AudioWithSinkId = HTMLAudioElement & {
+  sinkId?: string;
   setSinkId?: (sinkId: string) => Promise<void>;
 };
 
@@ -108,6 +109,9 @@ export class SoundboardEngine {
   private audioElements = new Map<string, AudioWithSinkId>();
   private audioSrcById = new Map<string, string>();
   private audioCleanups = new Map<string, () => void>();
+  private appliedSinkById = new Map<string, string>();
+  private playGenerationById = new Map<string, number>();
+  private htmlPlaybackMonitor: ReturnType<typeof setInterval> | null = null;
   private demoPlaybacks = new Map<string, ActiveDemoPlayback>();
   private nativePlayingTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private nativePlayingIds = new Set<string>();
@@ -138,18 +142,105 @@ export class SoundboardEngine {
     this.listeners.forEach((listener) => listener());
   }
 
-  private applySinkId(el: AudioWithSinkId, deviceId: string): void {
+  private nextPlayGeneration(uuid: string): number {
+    const next = (this.playGenerationById.get(uuid) ?? 0) + 1;
+    this.playGenerationById.set(uuid, next);
+    return next;
+  }
+
+  private isAudioElementBroken(el: AudioWithSinkId): boolean {
+    return Boolean(el.error) || el.networkState === 3;
+  }
+
+  private applySinkId(uuid: string, el: AudioWithSinkId, deviceId: string): void {
     if (!deviceId || typeof el.setSinkId !== "function") {
       return;
     }
+    if (this.appliedSinkById.get(uuid) === deviceId || el.sinkId === deviceId) {
+      this.appliedSinkById.set(uuid, deviceId);
+      return;
+    }
+    this.appliedSinkById.set(uuid, deviceId);
     try {
       const result = el.setSinkId(deviceId);
       if (result && typeof result.catch === "function") {
-        void result.catch(() => {});
+        void result.catch(() => {
+          if (this.appliedSinkById.get(uuid) === deviceId) {
+            this.appliedSinkById.delete(uuid);
+          }
+        });
       }
     } catch {
-      // Ignore sink errors in unsupported environments.
+      if (this.appliedSinkById.get(uuid) === deviceId) {
+        this.appliedSinkById.delete(uuid);
+      }
     }
+  }
+
+  private hasActiveHtmlPlayback(): boolean {
+    for (const uuid of this.playingIds) {
+      if (
+        this.audioElements.has(uuid) &&
+        !this.nativePlayingIds.has(uuid) &&
+        !this.demoPlaybacks.has(uuid)
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private stopHtmlPlaybackMonitor(): void {
+    if (this.htmlPlaybackMonitor !== null) {
+      clearInterval(this.htmlPlaybackMonitor);
+      this.htmlPlaybackMonitor = null;
+    }
+  }
+
+  private updateHtmlPlaybackMonitor(): void {
+    if (!this.hasActiveHtmlPlayback()) {
+      this.stopHtmlPlaybackMonitor();
+      return;
+    }
+    if (this.htmlPlaybackMonitor !== null) {
+      return;
+    }
+    this.htmlPlaybackMonitor = setInterval(() => {
+      let changed = false;
+      for (const uuid of Array.from(this.playingIds)) {
+        if (this.nativePlayingIds.has(uuid) || this.demoPlaybacks.has(uuid)) {
+          continue;
+        }
+        const el = this.audioElements.get(uuid);
+        if (!el) {
+          const hadPlaying = this.playingIds.delete(uuid);
+          const hadProgress = this.progressById.delete(uuid);
+          if (hadPlaying || hadProgress) {
+            changed = true;
+          }
+          continue;
+        }
+        if (this.isAudioElementBroken(el)) {
+          if (this.disposeAudio(uuid)) {
+            changed = true;
+          }
+          continue;
+        }
+        if (el.ended || el.paused) {
+          const hadPlaying = this.playingIds.delete(uuid);
+          const hadProgress = el.ended ? this.progressById.delete(uuid) : false;
+          if (hadPlaying || hadProgress) {
+            changed = true;
+          }
+        }
+      }
+      if (!this.hasActiveHtmlPlayback()) {
+        this.stopHtmlPlaybackMonitor();
+      }
+      if (changed) {
+        this.emit();
+      }
+    }, 250);
   }
 
   private ensureAudioContext(): AudioContext | null {
@@ -440,6 +531,7 @@ export class SoundboardEngine {
   }
 
   private disposeAudio(uuid: string): boolean {
+    this.nextPlayGeneration(uuid);
     const demoChanged = this.stopDemoPlayback(uuid);
     const nativeChanged = this.clearNativeTimer(uuid);
     const cleanup = this.audioCleanups.get(uuid);
@@ -449,13 +541,23 @@ export class SoundboardEngine {
     }
     const el = this.audioElements.get(uuid);
     if (el) {
-      el.pause();
-      el.currentTime = 0;
+      try {
+        el.pause();
+      } catch {
+        // Ignore pause errors on broken media elements.
+      }
+      try {
+        el.currentTime = 0;
+      } catch {
+        // Ignore seek errors on broken media elements.
+      }
       this.audioElements.delete(uuid);
     }
     this.audioSrcById.delete(uuid);
+    this.appliedSinkById.delete(uuid);
     const removedPlaying = this.playingIds.delete(uuid);
     const removedProgress = this.progressById.delete(uuid);
+    this.updateHtmlPlaybackMonitor();
     return demoChanged || nativeChanged || removedPlaying || removedProgress;
   }
 
@@ -464,7 +566,11 @@ export class SoundboardEngine {
     const existing = this.audioElements.get(sound.uuid);
     const existingSrc = this.audioSrcById.get(sound.uuid);
 
-    if (existing && existingSrc === src) {
+    if (
+      existing &&
+      existingSrc === src &&
+      !this.isAudioElementBroken(existing)
+    ) {
       existing.volume = clampVolume(sound.volume);
       return existing;
     }
@@ -476,18 +582,20 @@ export class SoundboardEngine {
     const el = this.audioFactory(src);
     el.volume = clampVolume(sound.volume);
     if (this.outputDeviceId) {
-      this.applySinkId(el, this.outputDeviceId);
+      this.applySinkId(sound.uuid, el, this.outputDeviceId);
     }
 
     const onPlay = () => {
       if (!this.playingIds.has(sound.uuid)) {
         this.playingIds.add(sound.uuid);
+        this.updateHtmlPlaybackMonitor();
         this.emit();
       }
     };
 
     const onPause = () => {
       const changed = this.playingIds.delete(sound.uuid);
+      this.updateHtmlPlaybackMonitor();
       if (changed) {
         this.emit();
       }
@@ -496,12 +604,26 @@ export class SoundboardEngine {
     const onEnded = () => {
       const hadPlaying = this.playingIds.delete(sound.uuid);
       const hadProgress = this.progressById.delete(sound.uuid);
+      this.updateHtmlPlaybackMonitor();
       if (hadPlaying || hadProgress) {
         this.emit();
       }
     };
 
+    const onError = () => {
+      if (this.audioElements.get(sound.uuid) !== el) {
+        return;
+      }
+      if (this.disposeAudio(sound.uuid)) {
+        this.emit();
+      }
+    };
+
     const onTimeUpdate = () => {
+      if (el.ended) {
+        onEnded();
+        return;
+      }
       if (!el.duration || !Number.isFinite(el.duration) || el.duration <= 0) {
         return;
       }
@@ -516,6 +638,7 @@ export class SoundboardEngine {
     el.addEventListener("play", onPlay);
     el.addEventListener("pause", onPause);
     el.addEventListener("ended", onEnded);
+    el.addEventListener("error", onError);
     el.addEventListener("timeupdate", onTimeUpdate);
 
     this.audioElements.set(sound.uuid, el);
@@ -524,6 +647,7 @@ export class SoundboardEngine {
       el.removeEventListener("play", onPlay);
       el.removeEventListener("pause", onPause);
       el.removeEventListener("ended", onEnded);
+      el.removeEventListener("error", onError);
       el.removeEventListener("timeupdate", onTimeUpdate);
     });
 
@@ -586,45 +710,132 @@ export class SoundboardEngine {
       return;
     }
 
-    const el = this.ensureAudio(sound);
-    el.currentTime = 0;
-    el.volume = clampVolume(sound.volume);
-    if (this.outputDeviceId) {
-      this.applySinkId(el, this.outputDeviceId);
+    let el = this.ensureAudio(sound);
+    if (el.seeking || this.isAudioElementBroken(el)) {
+      this.disposeAudio(sound.uuid);
+      el = this.ensureAudio(sound);
     }
-    this.playingIds.add(sound.uuid);
-    this.progressById.set(sound.uuid, 0);
-    this.emit();
 
+    const wasEnded = Boolean(el.ended);
+    let needsRecreate = false;
     try {
-      const result = el.play();
-      if (result && typeof result.catch === "function") {
-        void result.catch(() => {
-          const hadPlaying = this.playingIds.delete(sound.uuid);
-          const hadProgress = this.progressById.delete(sound.uuid);
-          if (hadPlaying || hadProgress) {
-            this.emit();
-          }
-        });
+      el.currentTime = 0;
+      if (
+        wasEnded &&
+        el.duration > 0 &&
+        Number.isFinite(el.duration) &&
+        el.currentTime >= el.duration - 0.01
+      ) {
+        needsRecreate = true;
       }
     } catch {
-      this.playingIds.delete(sound.uuid);
-      this.progressById.delete(sound.uuid);
+      needsRecreate = true;
+    }
+
+    if (needsRecreate) {
+      this.disposeAudio(sound.uuid);
+      el = this.ensureAudio(sound);
+      try {
+        el.currentTime = 0;
+      } catch {
+        // Ignore seek errors on a freshly created element.
+      }
+    }
+
+    el.volume = clampVolume(sound.volume);
+    if (this.outputDeviceId) {
+      this.applySinkId(sound.uuid, el, this.outputDeviceId);
+    }
+    const gen = this.nextPlayGeneration(sound.uuid);
+    this.playingIds.add(sound.uuid);
+    this.progressById.set(sound.uuid, 0);
+    this.updateHtmlPlaybackMonitor();
+    this.emit();
+
+    const activeEl = el;
+    try {
+      const result = activeEl.play();
+      if (result && typeof result.then === "function") {
+        void result.then(
+          () => {
+            if (this.playGenerationById.get(sound.uuid) !== gen) {
+              return;
+            }
+            if (
+              this.isAudioElementBroken(activeEl) ||
+              activeEl.ended ||
+              activeEl.paused
+            ) {
+              if (this.isAudioElementBroken(activeEl)) {
+                this.disposeAudio(sound.uuid);
+                this.emit();
+                return;
+              }
+              const hadPlaying = this.playingIds.delete(sound.uuid);
+              const hadProgress = this.progressById.delete(sound.uuid);
+              this.updateHtmlPlaybackMonitor();
+              if (hadPlaying || hadProgress) {
+                this.emit();
+              }
+            }
+          },
+          () => {
+            if (this.playGenerationById.get(sound.uuid) !== gen) {
+              return;
+            }
+            if (this.isAudioElementBroken(activeEl)) {
+              this.disposeAudio(sound.uuid);
+              this.emit();
+              return;
+            }
+            const hadPlaying = this.playingIds.delete(sound.uuid);
+            const hadProgress = this.progressById.delete(sound.uuid);
+            this.updateHtmlPlaybackMonitor();
+            if (hadPlaying || hadProgress) {
+              this.emit();
+            }
+          }
+        );
+      }
+    } catch {
+      if (this.isAudioElementBroken(activeEl)) {
+        this.disposeAudio(sound.uuid);
+      } else {
+        this.playingIds.delete(sound.uuid);
+        this.progressById.delete(sound.uuid);
+        this.updateHtmlPlaybackMonitor();
+      }
       this.emit();
     }
   };
 
   stop = (uuid: string): void => {
+    this.nextPlayGeneration(uuid);
     const demoChanged = this.stopDemoPlayback(uuid);
     const nativeChanged = this.clearNativeTimer(uuid);
+    const hadNativeState =
+      this.nativePlayingIds.delete(uuid) ||
+      this.nativeOptimisticUntil.delete(uuid);
     const el = this.audioElements.get(uuid);
     if (el) {
-      el.pause();
-      el.currentTime = 0;
+      try {
+        el.pause();
+      } catch {
+        // Ignore pause errors on broken media elements.
+      }
+      try {
+        el.currentTime = 0;
+      } catch {
+        // Ignore seek errors on broken media elements.
+      }
+      if (el.seeking || this.isAudioElementBroken(el)) {
+        this.disposeAudio(uuid);
+      }
     }
     const hadPlaying = this.playingIds.delete(uuid);
     const hadProgress = this.progressById.delete(uuid);
-    if (demoChanged || nativeChanged || hadPlaying || hadProgress) {
+    this.updateHtmlPlaybackMonitor();
+    if (demoChanged || nativeChanged || hadNativeState || hadPlaying || hadProgress) {
       this.emit();
     }
   };
@@ -647,18 +858,27 @@ export class SoundboardEngine {
       this.nativeOptimisticUntil.clear();
       nativeChanged = true;
     }
-    this.audioElements.forEach((el) => {
-      el.pause();
-      el.currentTime = 0;
-    });
-    if (
-      demoChanged ||
-      nativeChanged ||
-      this.playingIds.size > 0 ||
-      this.progressById.size > 0
-    ) {
-      this.playingIds.clear();
-      this.progressById.clear();
+    for (const [uuid, el] of Array.from(this.audioElements.entries())) {
+      this.nextPlayGeneration(uuid);
+      try {
+        el.pause();
+      } catch {
+        // Ignore pause errors on broken media elements.
+      }
+      try {
+        el.currentTime = 0;
+      } catch {
+        // Ignore seek errors on broken media elements.
+      }
+      if (el.seeking || this.isAudioElementBroken(el)) {
+        this.disposeAudio(uuid);
+      }
+    }
+    const hadPlaying = this.playingIds.size > 0 || this.progressById.size > 0;
+    this.playingIds.clear();
+    this.progressById.clear();
+    this.updateHtmlPlaybackMonitor();
+    if (demoChanged || nativeChanged || hadPlaying) {
       this.emit();
     }
   };
@@ -669,6 +889,29 @@ export class SoundboardEngine {
       for (const activeUuid of Array.from(this.nativePlayingTimers.keys())) {
         this.clearNativeTimer(activeUuid);
       }
+      return;
+    }
+
+    let changed = false;
+    const allNative = new Set([
+      ...this.nativePlayingTimers.keys(),
+      ...this.nativePlayingIds.values(),
+      ...this.nativeOptimisticUntil.keys(),
+    ]);
+    for (const activeUuid of allNative) {
+      this.clearNativeTimer(activeUuid);
+      this.nativeOptimisticUntil.delete(activeUuid);
+      this.nativePlayingIds.delete(activeUuid);
+      if (this.playingIds.delete(activeUuid)) {
+        changed = true;
+      }
+      if (this.progressById.delete(activeUuid)) {
+        changed = true;
+      }
+    }
+    this.updateHtmlPlaybackMonitor();
+    if (changed) {
+      this.emit();
     }
   };
 
@@ -733,12 +976,8 @@ export class SoundboardEngine {
     this.nativePlayingIds.add(uuid);
     this.nativeOptimisticUntil.set(uuid, Date.now() + 900);
 
-    const prevProgress = this.progressById.get(uuid);
     this.playingIds.add(uuid);
-    this.progressById.set(
-      uuid,
-      prevProgress ?? (this.nativeSyncActive ? 0 : 1)
-    );
+    this.progressById.set(uuid, this.nativeSyncActive ? 0 : 1);
     this.emit();
 
     // When a live StreamMixerMeters sync is active and no explicit test duration was given,
@@ -821,8 +1060,8 @@ export class SoundboardEngine {
     if (!deviceId) {
       return;
     }
-    this.audioElements.forEach((el) => {
-      this.applySinkId(el, deviceId);
+    this.audioElements.forEach((el, uuid) => {
+      this.applySinkId(uuid, el, deviceId);
     });
   };
 
@@ -904,6 +1143,9 @@ export class SoundboardEngine {
       void this.audioCtx.close().catch(() => {});
       this.audioCtx = null;
     }
+    this.stopHtmlPlaybackMonitor();
+    this.appliedSinkById.clear();
+    this.playGenerationById.clear();
     this.playingIds.clear();
     this.progressById.clear();
     this.emit();

@@ -19,6 +19,7 @@ import { alpha } from "@mui/material/styles";
 import { useEffect, useState } from "react";
 import { shallowEqual, useSelector } from "react-redux";
 import { useMidiLearn } from "../../contexts/MidiContext";
+import { isBuiltinSoundPath } from "../../data/defaultSounds";
 import { removeMidiMapping } from "../../reducers/midi";
 import {
   formatMidiControlCode,
@@ -70,6 +71,7 @@ const AudioWrap = ({
     setLocalVolume(sound.volume);
   }, [sound.volume]);
 
+  const isBuiltin = isBuiltinSoundPath(sound.path);
   const soundKey = generateSoundKey(sound.uuid);
   const fullName = sound.name || sound.path.split(/[\\/]/).pop() || sound.path;
   const nameExtMatch = fullName.match(/\.([a-zA-Z0-9]+)$/);
@@ -103,6 +105,8 @@ const AudioWrap = ({
         borderRadius: "12px",
         background: isPlaying
           ? "linear-gradient(160deg, #244c88 0%, #193765 100%)"
+          : isBuiltin
+          ? "linear-gradient(160deg, #1f457d 0%, #1b3b6b 100%)"
           : "#1d3f73",
         border: `1px solid ${
           isMidiLearning
@@ -111,6 +115,8 @@ const AudioWrap = ({
             ? "rgba(34, 211, 238, 0.5)"
             : isPlaying
             ? "rgba(255, 212, 59, 0.85)"
+            : isBuiltin
+            ? "rgba(56, 189, 248, 0.3)"
             : "rgba(147, 197, 253, 0.18)"
         }`,
         boxShadow: isPlaying
@@ -163,7 +169,11 @@ const AudioWrap = ({
             justifyContent: "center",
             bgcolor: isPlaying ? alpha("#ffd43b", 0.18) : "#102544",
             border: `1px solid ${
-              isPlaying ? alpha("#ffd43b", 0.55) : "rgba(147, 197, 253, 0.2)"
+              isPlaying
+                ? alpha("#ffd43b", 0.55)
+                : isBuiltin
+                ? "rgba(56, 189, 248, 0.32)"
+                : "rgba(147, 197, 253, 0.2)"
             }`,
             transition: "all 140ms ease",
           }}
@@ -206,6 +216,25 @@ const AudioWrap = ({
             >
               {ext}
             </Box>
+            {isBuiltin && (
+              <Box
+                component="span"
+                data-testid="builtin-sound-badge"
+                sx={{
+                  fontSize: "0.58rem",
+                  fontWeight: 700,
+                  letterSpacing: "0.06em",
+                  px: 0.65,
+                  py: 0.15,
+                  borderRadius: "4px",
+                  color: "#7dd3fc",
+                  bgcolor: "rgba(56, 189, 248, 0.12)",
+                  border: "1px solid rgba(56, 189, 248, 0.32)",
+                }}
+              >
+                BUILT-IN
+              </Box>
+            )}
             {isPlaying && (
               <Typography
                 variant="caption"
