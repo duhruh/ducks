@@ -112,14 +112,20 @@ export function createProxyServer({
   readOnly = false,
   maxSockets = 64,
 }) {
-  if (!endpoint) {
+  const cleanEndpoint = String(endpoint || "").trim();
+  const cleanBucket = String(bucket || "ducks-bazel-cache").trim();
+  const cleanRegion = String(region || "auto").trim();
+  const cleanAccessKeyId = String(accessKeyId || "").trim();
+  const cleanSecretAccessKey = String(secretAccessKey || "").trim();
+
+  if (!cleanEndpoint) {
     throw new Error("R2_ENDPOINT is required");
   }
-  if (!accessKeyId || !secretAccessKey) {
+  if (!cleanAccessKeyId || !cleanSecretAccessKey) {
     throw new Error("R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY are required");
   }
 
-  const endpointUrl = new URL(endpoint);
+  const endpointUrl = new URL(cleanEndpoint);
   const isHttps = endpointUrl.protocol === "https:";
   const transport = isHttps ? https : http;
   const agent = new transport.Agent({ keepAlive: true, maxSockets });
@@ -180,14 +186,14 @@ export function createProxyServer({
       return;
     }
 
-    const canonicalUri = `${basePath}/${bucket}/${match[1]}/${match[2]}`;
+    const canonicalUri = `${basePath}/${cleanBucket}/${match[1]}/${match[2]}`;
     const authHeaders = signS3Request({
       method,
       host: endpointUrl.host,
       canonicalUri,
-      region,
-      accessKeyId,
-      secretAccessKey,
+      region: cleanRegion,
+      accessKeyId: cleanAccessKeyId,
+      secretAccessKey: cleanSecretAccessKey,
     });
 
     const upstreamHeaders = {
@@ -214,65 +220,73 @@ export function createProxyServer({
       }
     }
 
-    const upstreamReq = transport.request(
-      {
-        protocol: endpointUrl.protocol,
-        hostname: endpointUrl.hostname,
-        port: endpointUrl.port || (isHttps ? 443 : 80),
-        path: canonicalUri,
-        method,
-        headers: upstreamHeaders,
-        agent,
-      },
-      (upstreamRes) => {
-        const status = upstreamRes.statusCode || 502;
-        if (method === "HEAD") {
-          const headers = {};
-          if (status === 200) {
-            stats.headHits++;
-            headers["Content-Type"] = "application/octet-stream";
-            if (upstreamRes.headers["content-length"] !== undefined) {
-              headers["Content-Length"] = String(upstreamRes.headers["content-length"]);
+    let upstreamReq;
+    try {
+      upstreamReq = transport.request(
+        {
+          protocol: endpointUrl.protocol,
+          hostname: endpointUrl.hostname,
+          port: endpointUrl.port || (isHttps ? 443 : 80),
+          path: canonicalUri,
+          method,
+          headers: upstreamHeaders,
+          agent,
+        },
+        (upstreamRes) => {
+          const status = upstreamRes.statusCode || 502;
+          if (method === "HEAD") {
+            const headers = {};
+            if (status === 200) {
+              stats.headHits++;
+              headers["Content-Type"] = "application/octet-stream";
+              if (upstreamRes.headers["content-length"] !== undefined) {
+                headers["Content-Length"] = String(upstreamRes.headers["content-length"]);
+              }
+            } else {
+              stats.headMisses++;
             }
-          } else {
-            stats.headMisses++;
-          }
-          res.writeHead(status, headers);
-          res.end();
-          upstreamRes.resume();
-          return;
-        }
-
-        if (method === "GET") {
-          if (status === 200) {
-            stats.getHits++;
-            const headers = { "Content-Type": "application/octet-stream" };
-            if (upstreamRes.headers["content-length"] !== undefined) {
-              headers["Content-Length"] = String(upstreamRes.headers["content-length"]);
-            }
-            res.writeHead(200, headers);
-            upstreamRes.pipe(res);
-          } else {
-            stats.getMisses++;
+            res.writeHead(status, headers);
+            res.end();
             upstreamRes.resume();
-            respondText(res, status, status === 404 ? "Not Found\n" : `Upstream returned ${status}\n`);
+            return;
           }
-          return;
-        }
 
-        // PUT
-        if (status >= 200 && status < 300) {
-          stats.putOk++;
-          upstreamRes.resume();
-          res.writeHead(200, { "Content-Length": "0" });
-          res.end();
-        } else {
-          stats.putErr++;
-          upstreamRes.resume();
-          respondText(res, status, `Upstream PUT returned ${status}\n`);
-        }
-      },
-    );
+          if (method === "GET") {
+            if (status === 200) {
+              stats.getHits++;
+              const headers = { "Content-Type": "application/octet-stream" };
+              if (upstreamRes.headers["content-length"] !== undefined) {
+                headers["Content-Length"] = String(upstreamRes.headers["content-length"]);
+              }
+              res.writeHead(200, headers);
+              upstreamRes.pipe(res);
+            } else {
+              stats.getMisses++;
+              upstreamRes.resume();
+              respondText(res, status, status === 404 ? "Not Found\n" : `Upstream returned ${status}\n`);
+            }
+            return;
+          }
+
+          // PUT
+          if (status >= 200 && status < 300) {
+            stats.putOk++;
+            upstreamRes.resume();
+            res.writeHead(200, { "Content-Length": "0" });
+            res.end();
+          } else {
+            stats.putErr++;
+            upstreamRes.resume();
+            respondText(res, status, `Upstream PUT returned ${status}\n`);
+          }
+        },
+      );
+    } catch (err) {
+      stats.upstreamErr++;
+      console.error(`[r2-cache-proxy] request setup error ${method} ${pathname}: ${err.message}`);
+      respondText(res, 502, "Bad Gateway\n");
+      return;
+    }
 
     upstreamReq.on("error", (err) => {
       stats.upstreamErr++;
@@ -353,8 +367,8 @@ if (isMainModule()) {
   const cmd = hasWrapperCmd ? rawArgs[sep + 1] : null;
   const cmdArgs = hasWrapperCmd ? rawArgs.slice(sep + 2) : [];
 
-  const accessKeyId = process.env.R2_ACCESS_KEY_ID;
-  const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY;
+  const accessKeyId = (process.env.R2_ACCESS_KEY_ID || "").trim();
+  const secretAccessKey = (process.env.R2_SECRET_ACCESS_KEY || "").trim();
 
   if (cmd && (!accessKeyId || !secretAccessKey)) {
     console.log("[r2-cache-proxy] R2 credentials not set; running command without remote cache.");
