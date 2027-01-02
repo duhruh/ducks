@@ -149,13 +149,34 @@ jobs:
 
       - name: Configure Bazel cache
         shell: bash
+        env:
+          BAZEL_CACHE_READ_TOKEN: ${{ secrets.BAZEL_CACHE_READ_TOKEN }}
+          BAZEL_CACHE_WRITE_TOKEN: ${{ secrets.BAZEL_CACHE_WRITE_TOKEN }}
         run: |
-          mkdir -p "$HOME/.cache/bazel-rc" "$HOME/.cache/bazel-dc"
+          mkdir -p "$HOME/.cache/bazel-rc"
           cat > "$HOME/.bazelrc" <<EOF
           common --repository_cache=$HOME/.cache/bazel-rc
-          common --disk_cache=$HOME/.cache/bazel-dc
+          common --disk_cache=
           build --remote_download_outputs=all
           EOF
+          if [[ "${GITHUB_EVENT_NAME}" == "pull_request" ]]; then
+            CACHE_TOKEN="${BAZEL_CACHE_READ_TOKEN}"
+            READ_ONLY="true"
+          else
+            CACHE_TOKEN="${BAZEL_CACHE_WRITE_TOKEN}"
+            READ_ONLY="false"
+          fi
+          if [[ -n "${CACHE_TOKEN}" ]]; then
+            cat >> "$HOME/.bazelrc" <<EOF
+          build --remote_cache=https://cache.ducks.duhruh.dev
+          build "--remote_header=Authorization=Bearer ${CACHE_TOKEN}"
+          build --remote_timeout=60
+          build --remote_max_connections=64
+          EOF
+            if [[ "${READ_ONLY}" == "true" ]]; then
+              echo "build --noremote_upload_local_results" >> "$HOME/.bazelrc"
+            fi
+          fi
 
       - name: Restore Bazel repository cache
         id: restore-rc
@@ -167,15 +188,6 @@ jobs:
           key: bazel-rc-v3-ui-Linux-${{ hashFiles('MODULE.bazel', 'MODULE.bazel.lock', 'pnpm-lock.yaml', 'ui/package.json', '.bazelversion', '.bazelrc') }}
           restore-keys: |
             bazel-rc-v3-ui-Linux-
-
-      - name: Restore Bazel disk cache
-        id: restore-dc
-        uses: actions/cache/restore@v4
-        with:
-          path: ~/.cache/bazel-dc
-          key: bazel-dc-v3-ui-Linux-${{ github.sha }}
-          restore-keys: |
-            bazel-dc-v3-ui-Linux-
 
       - name: Run UI lint, typecheck, and tests
         shell: bash
@@ -194,13 +206,6 @@ jobs:
             ~/.cache/bazelisk
           key: ${{ steps.restore-rc.outputs.cache-primary-key }}
 
-      - name: Save Bazel disk cache
-        if: always() && steps.restore-dc.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: ~/.cache/bazel-dc
-          key: ${{ steps.restore-dc.outputs.cache-primary-key }}
-
   backend:
     name: Test & Build Backend (Linux)
     needs: changes
@@ -215,13 +220,34 @@ jobs:
 
       - name: Configure Bazel cache
         shell: bash
+        env:
+          BAZEL_CACHE_READ_TOKEN: ${{ secrets.BAZEL_CACHE_READ_TOKEN }}
+          BAZEL_CACHE_WRITE_TOKEN: ${{ secrets.BAZEL_CACHE_WRITE_TOKEN }}
         run: |
-          mkdir -p "$HOME/.cache/bazel-rc" "$HOME/.cache/bazel-dc"
+          mkdir -p "$HOME/.cache/bazel-rc"
           cat > "$HOME/.bazelrc" <<EOF
           common --repository_cache=$HOME/.cache/bazel-rc
-          common --disk_cache=$HOME/.cache/bazel-dc
+          common --disk_cache=
           build --remote_download_outputs=all
           EOF
+          if [[ "${GITHUB_EVENT_NAME}" == "pull_request" ]]; then
+            CACHE_TOKEN="${BAZEL_CACHE_READ_TOKEN}"
+            READ_ONLY="true"
+          else
+            CACHE_TOKEN="${BAZEL_CACHE_WRITE_TOKEN}"
+            READ_ONLY="false"
+          fi
+          if [[ -n "${CACHE_TOKEN}" ]]; then
+            cat >> "$HOME/.bazelrc" <<EOF
+          build --remote_cache=https://cache.ducks.duhruh.dev
+          build "--remote_header=Authorization=Bearer ${CACHE_TOKEN}"
+          build --remote_timeout=60
+          build --remote_max_connections=64
+          EOF
+            if [[ "${READ_ONLY}" == "true" ]]; then
+              echo "build --noremote_upload_local_results" >> "$HOME/.bazelrc"
+            fi
+          fi
 
       - name: Restore Bazel repository cache
         id: restore-rc
@@ -233,15 +259,6 @@ jobs:
           key: bazel-rc-v3-backend-Linux-${{ hashFiles('MODULE.bazel', 'MODULE.bazel.lock', 'go.mod', 'go.sum', '.bazelversion', '.bazelrc') }}
           restore-keys: |
             bazel-rc-v3-backend-Linux-
-
-      - name: Restore Bazel disk cache
-        id: restore-dc
-        uses: actions/cache/restore@v4
-        with:
-          path: ~/.cache/bazel-dc
-          key: bazel-dc-v3-backend-Linux-${{ github.sha }}
-          restore-keys: |
-            bazel-dc-v3-backend-Linux-
 
       - name: Test backend
         shell: bash
@@ -260,13 +277,6 @@ jobs:
             ~/.cache/bazelisk
           key: ${{ steps.restore-rc.outputs.cache-primary-key }}
 
-      - name: Save Bazel disk cache
-        if: always() && steps.restore-dc.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: ~/.cache/bazel-dc
-          key: ${{ steps.restore-dc.outputs.cache-primary-key }}
-
   desktop:
     name: Test, Build & Package Desktop (win)
     needs: changes
@@ -281,22 +291,46 @@ jobs:
 
       - name: Configure short Bazel root (avoid Windows MAX_PATH)
         shell: bash
+        env:
+          BAZEL_CACHE_READ_TOKEN: ${{ secrets.BAZEL_CACHE_READ_TOKEN }}
+          BAZEL_CACHE_WRITE_TOKEN: ${{ secrets.BAZEL_CACHE_WRITE_TOKEN }}
         run: |
           if [ -d "/d" ]; then
             BAZEL_ROOT="D:/b"
           else
             BAZEL_ROOT="C:/b"
           fi
-          mkdir -p "$BAZEL_ROOT/rc" "$BAZEL_ROOT/dc"
+          mkdir -p "$BAZEL_ROOT/rc"
           cat > "$HOME/.bazelrc" <<EOF
           startup --output_user_root=$BAZEL_ROOT
           startup --output_base=$BAZEL_ROOT/o
           common --repository_cache=$BAZEL_ROOT/rc
-          common --disk_cache=$BAZEL_ROOT/dc
+          common --disk_cache=
           build --remote_download_outputs=all
           EOF
+          if [[ "${GITHUB_EVENT_NAME}" == "pull_request" ]]; then
+            CACHE_TOKEN="${BAZEL_CACHE_READ_TOKEN}"
+            READ_ONLY="true"
+          else
+            CACHE_TOKEN="${BAZEL_CACHE_WRITE_TOKEN}"
+            READ_ONLY="false"
+          fi
+          if [[ -n "${CACHE_TOKEN}" ]]; then
+            cat >> "$HOME/.bazelrc" <<EOF
+          build --remote_cache=https://cache.ducks.duhruh.dev
+          build "--remote_header=Authorization=Bearer ${CACHE_TOKEN}"
+          build --remote_timeout=60
+          build --remote_max_connections=64
+          EOF
+            if [[ "${READ_ONLY}" == "true" ]]; then
+              echo "build --noremote_upload_local_results" >> "$HOME/.bazelrc"
+            fi
+          fi
           echo "BAZEL_ROOT=$BAZEL_ROOT" >> "$GITHUB_ENV"
-          cat "$HOME/.bazelrc"
+
+      - name: Exclude Bazel root from Windows Defender
+        shell: pwsh
+        run: Add-MpPreference -ExclusionPath "$env:BAZEL_ROOT" -ErrorAction SilentlyContinue
 
       - name: Restore Bazel repository cache
         id: restore-rc
@@ -308,15 +342,6 @@ jobs:
           key: bazel-rc-v3-desktop-${{ runner.os }}-${{ hashFiles('MODULE.bazel', 'MODULE.bazel.lock', 'bazel/extensions.bzl', 'pnpm-lock.yaml', 'ui/package.json', '.bazelversion', '.bazelrc') }}
           restore-keys: |
             bazel-rc-v3-desktop-${{ runner.os }}-
-
-      - name: Restore Bazel disk cache
-        id: restore-dc
-        uses: actions/cache/restore@v4
-        with:
-          path: ${{ env.BAZEL_ROOT }}/dc
-          key: bazel-dc-v3-desktop-${{ runner.os }}-${{ github.sha }}
-          restore-keys: |
-            bazel-dc-v3-desktop-${{ runner.os }}-
 
       - name: Set up .NET 8 SDK (for Velopack CLI)
         if: github.event_name != 'pull_request'
@@ -474,13 +499,6 @@ jobs:
             ~/.cache/bazelisk
           key: ${{ steps.restore-rc.outputs.cache-primary-key }}
 
-      - name: Save Bazel disk cache
-        if: always() && steps.restore-dc.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: ${{ env.BAZEL_ROOT }}/dc
-          key: ${{ steps.restore-dc.outputs.cache-primary-key }}
-
   deploy-backend:
     name: Deploy Backend to Cloud Run
     needs: [backend]
@@ -520,13 +538,23 @@ jobs:
       - name: Configure Bazel cache
         if: steps.gcp-check.outputs.configured == 'true'
         shell: bash
+        env:
+          BAZEL_CACHE_WRITE_TOKEN: ${{ secrets.BAZEL_CACHE_WRITE_TOKEN }}
         run: |
-          mkdir -p "$HOME/.cache/bazel-rc" "$HOME/.cache/bazel-dc"
+          mkdir -p "$HOME/.cache/bazel-rc"
           cat > "$HOME/.bazelrc" <<EOF
           common --repository_cache=$HOME/.cache/bazel-rc
-          common --disk_cache=$HOME/.cache/bazel-dc
+          common --disk_cache=
           build --remote_download_outputs=all
           EOF
+          if [[ -n "${BAZEL_CACHE_WRITE_TOKEN}" ]]; then
+            cat >> "$HOME/.bazelrc" <<EOF
+          build --remote_cache=https://cache.ducks.duhruh.dev
+          build "--remote_header=Authorization=Bearer ${BAZEL_CACHE_WRITE_TOKEN}"
+          build --remote_timeout=60
+          build --remote_max_connections=64
+          EOF
+          fi
 
       - name: Restore Bazel repository cache
         if: steps.gcp-check.outputs.configured == 'true'
@@ -539,16 +567,6 @@ jobs:
           key: bazel-rc-v3-backend-Linux-${{ hashFiles('MODULE.bazel', 'MODULE.bazel.lock', 'go.mod', 'go.sum', '.bazelversion', '.bazelrc') }}
           restore-keys: |
             bazel-rc-v3-backend-Linux-
-
-      - name: Restore Bazel disk cache
-        if: steps.gcp-check.outputs.configured == 'true'
-        id: restore-dc
-        uses: actions/cache/restore@v4
-        with:
-          path: ~/.cache/bazel-dc
-          key: bazel-dc-v3-backend-Linux-${{ github.sha }}
-          restore-keys: |
-            bazel-dc-v3-backend-Linux-
 
       - name: Authenticate to Google Cloud (OIDC)
         if: steps.gcp-check.outputs.configured == 'true'
