@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import http from "node:http";
 import { after, before, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
 import { createProxyServer, signS3Request } from "./r2_cache_proxy.mjs";
 
 const HELLO_SHA256 = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
 const EMPTY_SHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+const PROXY_SCRIPT = fileURLToPath(new URL("./r2_cache_proxy.mjs", import.meta.url));
 
 function listen(server) {
   return new Promise((resolve) => {
@@ -148,18 +151,24 @@ describe("r2_cache_proxy server", () => {
     assert.equal(badMethod.headers.get("allow"), "GET, HEAD, PUT");
   });
 
-  it("returns 404 on cache miss and signs upstream requests with SigV4", async () => {
+  it("returns 404 on cache miss, signs upstream requests with SigV4, and updates stats", async () => {
     seenRequests.length = 0;
+    const beforeMisses = rwProxy.stats.getMisses;
     const miss = await fetch(`http://127.0.0.1:${rwPort}/cas/${HELLO_SHA256}`);
     assert.equal(miss.status, 404);
+    assert.equal(rwProxy.stats.getMisses, beforeMisses + 1);
     assert.equal(seenRequests.length, 1);
     assert.equal(seenRequests[0].url, `/ducks-bazel-cache/cas/${HELLO_SHA256}`);
     assert.equal(seenRequests[0].headers["x-amz-content-sha256"], "UNSIGNED-PAYLOAD");
     assert.match(seenRequests[0].headers.authorization, /^AWS4-HMAC-SHA256 /);
   });
 
-  it("round-trips binary payloads on /ac and /cas", async () => {
+  it("round-trips binary payloads on /ac and /cas and updates hit/put stats", async () => {
     const payload = new Uint8Array([0x00, 0x01, 0x7f, 0x80, 0xfe, 0xff]);
+    const beforePut = rwProxy.stats.putOk;
+    const beforeHead = rwProxy.stats.headHits;
+    const beforeGet = rwProxy.stats.getHits;
+
     for (const kind of ["ac", "cas"]) {
       const putRes = await fetch(`http://127.0.0.1:${rwPort}/${kind}/${HELLO_SHA256}`, {
         method: "PUT",
@@ -179,6 +188,10 @@ describe("r2_cache_proxy server", () => {
       const got = new Uint8Array(await getRes.arrayBuffer());
       assert.deepEqual(got, payload);
     }
+
+    assert.equal(rwProxy.stats.putOk, beforePut + 2);
+    assert.equal(rwProxy.stats.headHits, beforeHead + 2);
+    assert.equal(rwProxy.stats.getHits, beforeGet + 2);
   });
 
   it("handles empty PUT cleanly", async () => {
@@ -196,11 +209,56 @@ describe("r2_cache_proxy server", () => {
 
   it("rejects PUT with 403 locally in read-only mode without hitting upstream", async () => {
     seenRequests.length = 0;
+    const beforeErr = roProxy.stats.putErr;
     const res = await fetch(`http://127.0.0.1:${roPort}/cas/${HELLO_SHA256}`, {
       method: "PUT",
       body: "should-be-blocked",
     });
     assert.equal(res.status, 403);
+    assert.equal(roProxy.stats.putErr, beforeErr + 1);
     assert.equal(seenRequests.length, 0);
+  });
+
+  it("serves requests in wrapper mode and prints stats before exiting with child status", () => {
+    const wrapperPort = 19193;
+    const childCode = `
+      fetch("http://127.0.0.1:${wrapperPort}/healthz")
+        .then(r => process.exit(r.status === 200 ? 0 : 2))
+        .catch(() => process.exit(3));
+    `;
+    const result = spawnSync(
+      process.execPath,
+      [PROXY_SCRIPT, "--", process.execPath, "-e", childCode],
+      {
+        env: {
+          ...process.env,
+          R2_ENDPOINT: `http://127.0.0.1:${mockPort}`,
+          R2_BUCKET: "ducks-bazel-cache",
+          R2_ACCESS_KEY_ID: "test-ak",
+          R2_SECRET_ACCESS_KEY: "test-sk",
+          R2_PROXY_PORT: String(wrapperPort),
+        },
+        encoding: "utf8",
+      },
+    );
+    assert.equal(result.status, 0, `stderr=${result.stderr} stdout=${result.stdout}`);
+    assert.match(result.stdout, /\[r2-cache-proxy\] stats: GET /);
+  });
+
+  it("propagates non-zero child exit code in wrapper mode without credentials", () => {
+    const result = spawnSync(
+      process.execPath,
+      [PROXY_SCRIPT, "--", process.execPath, "-e", "process.exit(7)"],
+      {
+        env: {
+          ...process.env,
+          R2_ACCESS_KEY_ID: "",
+          R2_SECRET_ACCESS_KEY: "",
+        },
+        encoding: "utf8",
+      },
+    );
+    assert.equal(result.status, 7);
+    assert.match(result.stdout, /R2 credentials not set/);
   });
 });

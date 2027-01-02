@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import crypto from "node:crypto";
 import http from "node:http";
 import https from "node:https";
@@ -93,6 +94,15 @@ function respondText(res, statusCode, body, extraHeaders = {}) {
   res.end(buf);
 }
 
+export function formatStats(stats) {
+  return (
+    `GET ${stats.getHits} hit / ${stats.getMisses} miss, ` +
+    `HEAD ${stats.headHits} hit / ${stats.headMisses} miss, ` +
+    `PUT ${stats.putOk} ok / ${stats.putErr} err, ` +
+    `upstream_err=${stats.upstreamErr}`
+  );
+}
+
 export function createProxyServer({
   endpoint,
   bucket = "ducks-bazel-cache",
@@ -114,6 +124,16 @@ export function createProxyServer({
   const transport = isHttps ? https : http;
   const agent = new transport.Agent({ keepAlive: true, maxSockets });
   const basePath = endpointUrl.pathname.replace(/\/+$/, "");
+
+  const stats = {
+    getHits: 0,
+    getMisses: 0,
+    headHits: 0,
+    headMisses: 0,
+    putOk: 0,
+    putErr: 0,
+    upstreamErr: 0,
+  };
 
   const server = http.createServer(async (req, res) => {
     const method = (req.method || "GET").toUpperCase();
@@ -155,6 +175,7 @@ export function createProxyServer({
 
     if (method === "PUT" && readOnly) {
       req.resume();
+      stats.putErr++;
       respondText(res, 403, "Forbidden (read-only cache proxy)\n");
       return;
     }
@@ -185,6 +206,7 @@ export function createProxyServer({
           bufferedBody = await readAllChunks(req);
           upstreamHeaders["Content-Length"] = String(bufferedBody.byteLength);
         } catch (err) {
+          stats.putErr++;
           console.error(`[r2-cache-proxy] failed reading PUT body for ${pathname}: ${err.message}`);
           respondText(res, 400, "Bad Request\n");
           return;
@@ -207,10 +229,13 @@ export function createProxyServer({
         if (method === "HEAD") {
           const headers = {};
           if (status === 200) {
+            stats.headHits++;
             headers["Content-Type"] = "application/octet-stream";
             if (upstreamRes.headers["content-length"] !== undefined) {
               headers["Content-Length"] = String(upstreamRes.headers["content-length"]);
             }
+          } else {
+            stats.headMisses++;
           }
           res.writeHead(status, headers);
           res.end();
@@ -220,6 +245,7 @@ export function createProxyServer({
 
         if (method === "GET") {
           if (status === 200) {
+            stats.getHits++;
             const headers = { "Content-Type": "application/octet-stream" };
             if (upstreamRes.headers["content-length"] !== undefined) {
               headers["Content-Length"] = String(upstreamRes.headers["content-length"]);
@@ -227,6 +253,7 @@ export function createProxyServer({
             res.writeHead(200, headers);
             upstreamRes.pipe(res);
           } else {
+            stats.getMisses++;
             upstreamRes.resume();
             respondText(res, status, status === 404 ? "Not Found\n" : `Upstream returned ${status}\n`);
           }
@@ -235,10 +262,12 @@ export function createProxyServer({
 
         // PUT
         if (status >= 200 && status < 300) {
+          stats.putOk++;
           upstreamRes.resume();
           res.writeHead(200, { "Content-Length": "0" });
           res.end();
         } else {
+          stats.putErr++;
           upstreamRes.resume();
           respondText(res, status, `Upstream PUT returned ${status}\n`);
         }
@@ -246,6 +275,7 @@ export function createProxyServer({
     );
 
     upstreamReq.on("error", (err) => {
+      stats.upstreamErr++;
       console.error(`[r2-cache-proxy] upstream error ${method} ${pathname}: ${err.message}`);
       respondText(res, 502, "Bad Gateway\n");
     });
@@ -265,11 +295,50 @@ export function createProxyServer({
     }
   });
 
+  server.stats = stats;
   server.on("close", () => {
     agent.destroy();
   });
 
   return server;
+}
+
+function runWrappedCommand(cmd, cmdArgs, server) {
+  const child = spawn(cmd, cmdArgs, { stdio: "inherit" });
+  const forwardSignal = (sig) => {
+    if (!child.killed) {
+      child.kill(sig);
+    }
+  };
+  const onSigint = () => forwardSignal("SIGINT");
+  const onSigterm = () => forwardSignal("SIGTERM");
+  process.on("SIGINT", onSigint);
+  process.on("SIGTERM", onSigterm);
+
+  const finish = (code) => {
+    process.off("SIGINT", onSigint);
+    process.off("SIGTERM", onSigterm);
+    if (server) {
+      console.log(`[r2-cache-proxy] stats: ${formatStats(server.stats)}`);
+      server.close(() => process.exit(code));
+    } else {
+      process.exit(code);
+    }
+  };
+
+  child.on("error", (err) => {
+    console.error(`[r2-cache-proxy] failed to spawn ${cmd}: ${err.message}`);
+    finish(1);
+  });
+
+  child.on("exit", (code, signal) => {
+    if (typeof code === "number") {
+      finish(code);
+    } else {
+      console.error(`[r2-cache-proxy] child exited via signal ${signal}`);
+      finish(1);
+    }
+  });
 }
 
 function isMainModule() {
@@ -278,28 +347,48 @@ function isMainModule() {
 }
 
 if (isMainModule()) {
-  const host = process.env.R2_PROXY_HOST || "127.0.0.1";
-  const port = Number(process.env.R2_PROXY_PORT || "9092");
-  const readOnly = /^(1|true|yes)$/i.test(process.env.R2_READ_ONLY || "");
+  const rawArgs = process.argv.slice(2);
+  const sep = rawArgs.indexOf("--");
+  const hasWrapperCmd = sep !== -1 && rawArgs.length > sep + 1;
+  const cmd = hasWrapperCmd ? rawArgs[sep + 1] : null;
+  const cmdArgs = hasWrapperCmd ? rawArgs.slice(sep + 2) : [];
 
-  const server = createProxyServer({
-    endpoint: process.env.R2_ENDPOINT,
-    bucket: process.env.R2_BUCKET || "ducks-bazel-cache",
-    region: process.env.R2_REGION || "auto",
-    accessKeyId: process.env.R2_ACCESS_KEY_ID,
-    secretAccessKey: process.env.R2_SECRET_ACCESS_KEY,
-    readOnly,
-  });
+  const accessKeyId = process.env.R2_ACCESS_KEY_ID;
+  const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY;
 
-  server.listen(port, host, () => {
-    console.log(
-      `[r2-cache-proxy] listening on http://${host}:${port} (bucket=${process.env.R2_BUCKET || "ducks-bazel-cache"}, readOnly=${readOnly})`,
-    );
-  });
+  if (cmd && (!accessKeyId || !secretAccessKey)) {
+    console.log("[r2-cache-proxy] R2 credentials not set; running command without remote cache.");
+    runWrappedCommand(cmd, cmdArgs, null);
+  } else {
+    const host = process.env.R2_PROXY_HOST || "127.0.0.1";
+    const port = Number(process.env.R2_PROXY_PORT || "9092");
+    const readOnly = /^(1|true|yes)$/i.test(process.env.R2_READ_ONLY || "");
 
-  for (const sig of ["SIGINT", "SIGTERM"]) {
-    process.on(sig, () => {
-      server.close(() => process.exit(0));
+    const server = createProxyServer({
+      endpoint: process.env.R2_ENDPOINT,
+      bucket: process.env.R2_BUCKET || "ducks-bazel-cache",
+      region: process.env.R2_REGION || "auto",
+      accessKeyId,
+      secretAccessKey,
+      readOnly,
     });
+
+    server.listen(port, host, () => {
+      console.log(
+        `[r2-cache-proxy] listening on http://${host}:${port} (bucket=${process.env.R2_BUCKET || "ducks-bazel-cache"}, readOnly=${readOnly})`,
+      );
+      if (cmd) {
+        runWrappedCommand(cmd, cmdArgs, server);
+      }
+    });
+
+    if (!cmd) {
+      for (const sig of ["SIGINT", "SIGTERM"]) {
+        process.on(sig, () => {
+          console.log(`[r2-cache-proxy] stats: ${formatStats(server.stats)}`);
+          server.close(() => process.exit(0));
+        });
+      }
+    }
   }
 }
