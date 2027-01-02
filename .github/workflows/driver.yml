@@ -58,13 +58,17 @@ jobs:
           startup --output_base=$BAZEL_ROOT/o
           common --repository_cache=$BAZEL_ROOT/rc
           common --disk_cache=
-          build --remote_download_outputs=all
+          build --remote_download_outputs=toplevel
           EOF
           if [[ -n "${R2_ACCESS_KEY_ID}" && -n "${R2_SECRET_ACCESS_KEY}" ]]; then
-            cat >> "$HOME/.bazelrc" <<EOF
+            cat >> "$HOME/.bazelrc" <<'EOF'
           build --remote_cache=http://127.0.0.1:9092
           build --remote_timeout=60
           build --remote_max_connections=64
+          build --experimental_remote_cache_eviction_retries=3
+          build --modify_execution_info=^CopyFile$=+no-remote-cache
+          build --modify_execution_info=^CopyDirectory$=+no-remote-cache
+          build --modify_execution_info=^CopyToDirectory$=+no-remote-cache
           EOF
             if [[ "${R2_READ_ONLY}" == "1" ]]; then
               echo "build --noremote_upload_local_results" >> "$HOME/.bazelrc"
@@ -78,7 +82,7 @@ jobs:
 
       - name: Exclude Bazel root from Windows Defender
         shell: pwsh
-        run: Add-MpPreference -ExclusionPath "$env:BAZEL_ROOT" -ErrorAction SilentlyContinue
+        run: Add-MpPreference -ExclusionPath "$env:BAZEL_ROOT","$env:GITHUB_WORKSPACE","$env:TEMP" -ErrorAction SilentlyContinue
 
       - name: Restore Bazel repository cache
         id: restore-rc
@@ -94,7 +98,7 @@ jobs:
       - name: Test INF validation & build unsigned driver package + Partner Center CAB
         shell: bash
         run: |
-          node tools/r2_cache_proxy/r2_cache_proxy.mjs -- bazel test --test_output=errors //driver/ducks_vac/...
+          node tools/r2_cache_proxy/r2_cache_proxy.mjs -- bazel test --remote_download_outputs=minimal --test_output=errors //driver/ducks_vac/...
           node tools/r2_cache_proxy/r2_cache_proxy.mjs -- bazel build //driver/ducks_vac:package
 
       - name: Create test-signed driver package (local/VM testing)
