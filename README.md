@@ -160,4 +160,4 @@ Each job runs tests, builds artifacts on `windows-latest`, and uploads the `back
 
 ## License
 
-See [LICENSE](LICENSE) for details.
+Ducks is **source-available for personal, non-commercial use only**. You are welcome to read the code, learn from it, compile it yourself, and modify it locally for personal use, but **you may not redistribute, sell, or commercially use** the software or any modified versions. See [LICENSE](LICENSE) for full terms.
