@@ -161,11 +161,7 @@ jobs:
           build --remote_timeout=60
           build --remote_max_connections=64
           build --experimental_remote_cache_eviction_retries=3
-          build --modify_execution_info=^NpmPackageExtract$=+no-remote-cache
-          build --modify_execution_info=^CopyFile$=+no-remote-cache
-          build --modify_execution_info=^CopyDirectory$=+no-remote-cache
-          build --modify_execution_info=^CopyToDirectory$=+no-remote-cache
-          build --modify_execution_info=^ElectronBuilder$=+no-remote-cache
+          build --modify_execution_info=^NpmPackageExtract$=+no-remote-cache,^CopyFile$=+no-remote-cache,^CopyDirectory$=+no-remote-cache,^CopyToDirectory$=+no-remote-cache,^ElectronBuilder$=+no-remote-cache
           EOF
             if [[ "${R2_READ_ONLY}" == "1" ]]; then
               echo "build --noremote_upload_local_results" >> "$HOME/.bazelrc"
@@ -233,11 +229,7 @@ jobs:
           build --remote_timeout=60
           build --remote_max_connections=64
           build --experimental_remote_cache_eviction_retries=3
-          build --modify_execution_info=^NpmPackageExtract$=+no-remote-cache
-          build --modify_execution_info=^CopyFile$=+no-remote-cache
-          build --modify_execution_info=^CopyDirectory$=+no-remote-cache
-          build --modify_execution_info=^CopyToDirectory$=+no-remote-cache
-          build --modify_execution_info=^ElectronBuilder$=+no-remote-cache
+          build --modify_execution_info=^NpmPackageExtract$=+no-remote-cache,^CopyFile$=+no-remote-cache,^CopyDirectory$=+no-remote-cache,^CopyToDirectory$=+no-remote-cache,^ElectronBuilder$=+no-remote-cache
           EOF
             if [[ "${R2_READ_ONLY}" == "1" ]]; then
               echo "build --noremote_upload_local_results" >> "$HOME/.bazelrc"
@@ -312,11 +304,7 @@ jobs:
           build --remote_timeout=60
           build --remote_max_connections=64
           build --experimental_remote_cache_eviction_retries=3
-          build --modify_execution_info=^NpmPackageExtract$=+no-remote-cache
-          build --modify_execution_info=^CopyFile$=+no-remote-cache
-          build --modify_execution_info=^CopyDirectory$=+no-remote-cache
-          build --modify_execution_info=^CopyToDirectory$=+no-remote-cache
-          build --modify_execution_info=^ElectronBuilder$=+no-remote-cache
+          build --modify_execution_info=^NpmPackageExtract$=+no-remote-cache,^CopyFile$=+no-remote-cache,^CopyDirectory$=+no-remote-cache,^CopyToDirectory$=+no-remote-cache,^ElectronBuilder$=+no-remote-cache
           EOF
             if [[ "${R2_READ_ONLY}" == "1" ]]; then
               echo "build --noremote_upload_local_results" >> "$HOME/.bazelrc"
@@ -528,7 +516,7 @@ jobs:
           cat > "$HOME/.bazelrc" <<EOF
           common --repository_cache=$HOME/.cache/bazel-rc
           common --disk_cache=
-          build --remote_download_outputs=toplevel
+          build --remote_download_outputs=all
           EOF
           if [[ -n "${R2_ACCESS_KEY_ID}" && -n "${R2_SECRET_ACCESS_KEY}" ]]; then
             cat >> "$HOME/.bazelrc" <<'EOF'
@@ -536,11 +524,6 @@ jobs:
           build --remote_timeout=60
           build --remote_max_connections=64
           build --experimental_remote_cache_eviction_retries=3
-          build --modify_execution_info=^NpmPackageExtract$=+no-remote-cache
-          build --modify_execution_info=^CopyFile$=+no-remote-cache
-          build --modify_execution_info=^CopyDirectory$=+no-remote-cache
-          build --modify_execution_info=^CopyToDirectory$=+no-remote-cache
-          build --modify_execution_info=^ElectronBuilder$=+no-remote-cache
           EOF
           fi
 
@@ -582,7 +565,7 @@ jobs:
             VERSION="$(node -p "require('./ui/package.json').version")"
           fi
           IMAGE_REPO="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT_ID}/${ARTIFACT_REGISTRY_REPO}/backend"
-          node tools/r2_cache_proxy/r2_cache_proxy.mjs -- bazel run --remote_download_outputs=all //backend:push -- \
+          node tools/r2_cache_proxy/r2_cache_proxy.mjs -- bazel run //backend:push -- \
             --repository="${IMAGE_REPO}" \
             --tag="v${VERSION}" \
             --tag="${GITHUB_SHA}"
