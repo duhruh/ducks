@@ -1,4 +1,5 @@
 load("@aspect_rules_js//js:defs.bzl", "js_binary")
+load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_import")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolchain")
@@ -266,3 +267,25 @@ def native_js_binary(
         }),
         visibility = visibility,
     )
+
+def _vite_env_file_impl(ctx):
+    entries = []
+    for target, env_name in ctx.attr.vars.items():
+        value = target[BuildSettingInfo].value
+        if value:
+            entries.append((env_name, value))
+    lines = ["{}={}".format(k, v) for k, v in sorted(entries)]
+    content = ("\n".join(lines) + "\n") if lines else ""
+    ctx.actions.write(output = ctx.outputs.out, content = content)
+    return [DefaultInfo(files = depset([ctx.outputs.out]))]
+
+vite_env_file = rule(
+    implementation = _vite_env_file_impl,
+    attrs = {
+        "out": attr.output(mandatory = True),
+        "vars": attr.label_keyed_string_dict(
+            mandatory = True,
+            providers = [BuildSettingInfo],
+        ),
+    },
+)

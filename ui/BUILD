@@ -1,5 +1,6 @@
 load("@aspect_rules_js//js:defs.bzl", "js_library")
-load("//bazel:rules.bzl", "native_js_binary")
+load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
+load("//bazel:rules.bzl", "native_js_binary", "vite_env_file")
 load("@npm//:defs.bzl", "npm_link_all_packages")
 load("@npm//ui:electron-builder/package_json.bzl", electron_builder_bin = "bin")
 load("@npm//ui:eslint/package_json.bzl", eslint_bin = "bin")
@@ -92,9 +93,58 @@ PACKAGE_RESOURCES = [
     "//ui/electron:uiohook_packaged",
 ]
 
+string_flag(
+    name = "vite_enable_cloud_accounts",
+    build_setting_default = "",
+    visibility = ["//visibility:public"],
+)
+
+string_flag(
+    name = "vite_auth_url",
+    build_setting_default = "",
+    visibility = ["//visibility:public"],
+)
+
+string_flag(
+    name = "vite_graph_url",
+    build_setting_default = "",
+    visibility = ["//visibility:public"],
+)
+
+string_flag(
+    name = "vite_firebase_api_key",
+    build_setting_default = "",
+    visibility = ["//visibility:public"],
+)
+
+string_flag(
+    name = "vite_firebase_auth_domain",
+    build_setting_default = "",
+    visibility = ["//visibility:public"],
+)
+
+string_flag(
+    name = "vite_firebase_project_id",
+    build_setting_default = "",
+    visibility = ["//visibility:public"],
+)
+
+vite_env_file(
+    name = "vite_env",
+    out = ".env.production.local",
+    vars = {
+        ":vite_auth_url": "VITE_AUTH_URL",
+        ":vite_enable_cloud_accounts": "VITE_ENABLE_CLOUD_ACCOUNTS",
+        ":vite_firebase_api_key": "VITE_FIREBASE_API_KEY",
+        ":vite_firebase_auth_domain": "VITE_FIREBASE_AUTH_DOMAIN",
+        ":vite_firebase_project_id": "VITE_FIREBASE_PROJECT_ID",
+        ":vite_graph_url": "VITE_GRAPH_URL",
+    },
+)
+
 vite_bin.vite(
     name = "build",
-    srcs = UI_DEPS,
+    srcs = UI_DEPS + [":vite_env"],
     args = ["build"],
     chdir = package_name(),
     out_dirs = ["build"],

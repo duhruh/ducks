@@ -11,6 +11,9 @@ build --enable_runfiles
 build --remote_download_outputs=all
 build --define=protobuf_allow_msvc=true
 build --define=grpc_no_xds=true
+# Use prebuilt protoc binaries instead of compiling protoc from C++ source
+build --incompatible_enable_proto_toolchain_resolution
+build --@com_google_protobuf//bazel/toolchains:prefer_prebuilt_protoc
 
 build:windows --cxxopt=/utf-8
 build:windows --host_cxxopt=/utf-8

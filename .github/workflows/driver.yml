@@ -40,9 +40,6 @@ jobs:
 
       - name: Configure short Bazel root (avoid Windows MAX_PATH)
         shell: bash
-        env:
-          BAZEL_CACHE_READ_TOKEN: ${{ secrets.BAZEL_CACHE_READ_TOKEN }}
-          BAZEL_CACHE_WRITE_TOKEN: ${{ secrets.BAZEL_CACHE_WRITE_TOKEN }}
         run: |
           if [ -d "/d" ]; then
             BAZEL_ROOT="D:/b"
@@ -57,25 +54,58 @@ jobs:
           common --disk_cache=
           build --remote_download_outputs=all
           EOF
-          if [[ "${GITHUB_EVENT_NAME}" == "pull_request" ]]; then
-            CACHE_TOKEN="${BAZEL_CACHE_READ_TOKEN}"
-            READ_ONLY="true"
-          else
-            CACHE_TOKEN="${BAZEL_CACHE_WRITE_TOKEN}"
-            READ_ONLY="false"
-          fi
-          if [[ -n "${CACHE_TOKEN}" ]]; then
-            cat >> "$HOME/.bazelrc" <<EOF
-          build --remote_cache=https://cache.ducks.duhruh.dev
-          build "--remote_header=Authorization=Bearer ${CACHE_TOKEN}"
-          build --remote_timeout=60
-          build --remote_max_connections=64
-          EOF
-            if [[ "${READ_ONLY}" == "true" ]]; then
-              echo "build --noremote_upload_local_results" >> "$HOME/.bazelrc"
-            fi
-          fi
           echo "BAZEL_ROOT=$BAZEL_ROOT" >> "$GITHUB_ENV"
+
+      - name: Start R2 cache proxy
+        shell: pwsh
+        env:
+          R2_CACHE_READ_ACCESS_KEY_ID: ${{ secrets.R2_CACHE_READ_ACCESS_KEY_ID }}
+          R2_CACHE_READ_SECRET_ACCESS_KEY: ${{ secrets.R2_CACHE_READ_SECRET_ACCESS_KEY }}
+          R2_CACHE_WRITE_ACCESS_KEY_ID: ${{ secrets.R2_CACHE_WRITE_ACCESS_KEY_ID }}
+          R2_CACHE_WRITE_SECRET_ACCESS_KEY: ${{ secrets.R2_CACHE_WRITE_SECRET_ACCESS_KEY }}
+        run: |
+          if ($env:GITHUB_EVENT_NAME -eq "pull_request") {
+            $env:R2_ACCESS_KEY_ID = $env:R2_CACHE_READ_ACCESS_KEY_ID
+            $env:R2_SECRET_ACCESS_KEY = $env:R2_CACHE_READ_SECRET_ACCESS_KEY
+            $env:R2_READ_ONLY = "1"
+          } else {
+            $env:R2_ACCESS_KEY_ID = $env:R2_CACHE_WRITE_ACCESS_KEY_ID
+            $env:R2_SECRET_ACCESS_KEY = $env:R2_CACHE_WRITE_SECRET_ACCESS_KEY
+            $env:R2_READ_ONLY = "0"
+          }
+          if (-not $env:R2_ACCESS_KEY_ID -or -not $env:R2_SECRET_ACCESS_KEY) {
+            Write-Host "R2 cache secrets not available — skipping remote cache."
+            exit 0
+          }
+          $env:R2_ENDPOINT = "https://185a948a062d3a75d96a73606e029d4b.r2.cloudflarestorage.com"
+          $env:R2_BUCKET = "ducks-bazel-cache"
+          $p = Start-Process -FilePath "node" `
+            -ArgumentList "tools/r2_cache_proxy/r2_cache_proxy.mjs" `
+            -RedirectStandardOutput "$env:TEMP\r2-proxy.out.log" `
+            -RedirectStandardError "$env:TEMP\r2-proxy.err.log" `
+            -NoNewWindow -PassThru
+          "R2_PROXY_PID=$($p.Id)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          $ready = $false
+          for ($i = 0; $i -lt 20; $i++) {
+            try {
+              $r = Invoke-WebRequest -Uri "http://127.0.0.1:9092/healthz" -UseBasicParsing -TimeoutSec 2
+              if ($r.StatusCode -eq 200) { $ready = $true; break }
+            } catch {}
+            Start-Sleep -Milliseconds 500
+          }
+          if (-not $ready) {
+            Get-Content "$env:TEMP\r2-proxy.err.log" -ErrorAction SilentlyContinue
+            throw "R2 cache proxy failed to become healthy"
+          }
+          $lines = @(
+            "build --remote_cache=http://127.0.0.1:9092",
+            "build --remote_timeout=60",
+            "build --remote_max_connections=64"
+          )
+          if ($env:R2_READ_ONLY -eq "1") {
+            $lines += "build --noremote_upload_local_results"
+          }
+          Add-Content -Path (Join-Path $env:USERPROFILE ".bazelrc") -Value ($lines -join "`n")
 
       - name: Exclude Bazel root from Windows Defender
         shell: pwsh
@@ -135,6 +165,11 @@ jobs:
             bazel-bin/driver/ducks_vac/ducks_vac_submission.cab
             bazel-bin/driver/ducks_vac/ducks_vac.pdb
           if-no-files-found: error
+
+      - name: Stop R2 cache proxy
+        if: always() && env.R2_PROXY_PID != ''
+        shell: pwsh
+        run: Stop-Process -Id ([int]$env:R2_PROXY_PID) -Force -ErrorAction SilentlyContinue
 
       - name: Save Bazel repository cache
         if: always() && steps.restore-rc.outputs.cache-hit != 'true'

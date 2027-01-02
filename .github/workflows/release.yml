@@ -150,8 +150,10 @@ jobs:
       - name: Configure Bazel cache
         shell: bash
         env:
-          BAZEL_CACHE_READ_TOKEN: ${{ secrets.BAZEL_CACHE_READ_TOKEN }}
-          BAZEL_CACHE_WRITE_TOKEN: ${{ secrets.BAZEL_CACHE_WRITE_TOKEN }}
+          R2_CACHE_READ_ACCESS_KEY_ID: ${{ secrets.R2_CACHE_READ_ACCESS_KEY_ID }}
+          R2_CACHE_READ_SECRET_ACCESS_KEY: ${{ secrets.R2_CACHE_READ_SECRET_ACCESS_KEY }}
+          R2_CACHE_WRITE_ACCESS_KEY_ID: ${{ secrets.R2_CACHE_WRITE_ACCESS_KEY_ID }}
+          R2_CACHE_WRITE_SECRET_ACCESS_KEY: ${{ secrets.R2_CACHE_WRITE_SECRET_ACCESS_KEY }}
         run: |
           mkdir -p "$HOME/.cache/bazel-rc"
           cat > "$HOME/.bazelrc" <<EOF
@@ -160,20 +162,33 @@ jobs:
           build --remote_download_outputs=all
           EOF
           if [[ "${GITHUB_EVENT_NAME}" == "pull_request" ]]; then
-            CACHE_TOKEN="${BAZEL_CACHE_READ_TOKEN}"
-            READ_ONLY="true"
+            export R2_ACCESS_KEY_ID="${R2_CACHE_READ_ACCESS_KEY_ID}"
+            export R2_SECRET_ACCESS_KEY="${R2_CACHE_READ_SECRET_ACCESS_KEY}"
+            export R2_READ_ONLY="1"
           else
-            CACHE_TOKEN="${BAZEL_CACHE_WRITE_TOKEN}"
-            READ_ONLY="false"
+            export R2_ACCESS_KEY_ID="${R2_CACHE_WRITE_ACCESS_KEY_ID}"
+            export R2_SECRET_ACCESS_KEY="${R2_CACHE_WRITE_SECRET_ACCESS_KEY}"
+            export R2_READ_ONLY="0"
           fi
-          if [[ -n "${CACHE_TOKEN}" ]]; then
+          if [[ -n "${R2_ACCESS_KEY_ID}" && -n "${R2_SECRET_ACCESS_KEY}" ]]; then
+            export R2_ENDPOINT="https://185a948a062d3a75d96a73606e029d4b.r2.cloudflarestorage.com"
+            export R2_BUCKET="ducks-bazel-cache"
+            nohup node tools/r2_cache_proxy/r2_cache_proxy.mjs </dev/null >/tmp/r2-proxy.log 2>&1 &
+            R2_PROXY_PID=$!
+            echo "R2_PROXY_PID=${R2_PROXY_PID}" >> "$GITHUB_ENV"
+            for i in $(seq 1 20); do
+              if curl -fsS http://127.0.0.1:9092/healthz >/dev/null 2>&1; then
+                break
+              fi
+              sleep 0.5
+            done
+            curl -fsS http://127.0.0.1:9092/healthz >/dev/null
             cat >> "$HOME/.bazelrc" <<EOF
-          build --remote_cache=https://cache.ducks.duhruh.dev
-          build "--remote_header=Authorization=Bearer ${CACHE_TOKEN}"
+          build --remote_cache=http://127.0.0.1:9092
           build --remote_timeout=60
           build --remote_max_connections=64
           EOF
-            if [[ "${READ_ONLY}" == "true" ]]; then
+            if [[ "${R2_READ_ONLY}" == "1" ]]; then
               echo "build --noremote_upload_local_results" >> "$HOME/.bazelrc"
             fi
           fi
@@ -196,6 +211,11 @@ jobs:
       - name: Build UI web bundle
         shell: bash
         run: bazel build //ui:build
+
+      - name: Stop R2 cache proxy
+        if: always() && env.R2_PROXY_PID != ''
+        shell: bash
+        run: kill "$R2_PROXY_PID" 2>/dev/null || true
 
       - name: Save Bazel repository cache
         if: always() && steps.restore-rc.outputs.cache-hit != 'true'
@@ -221,8 +241,10 @@ jobs:
       - name: Configure Bazel cache
         shell: bash
         env:
-          BAZEL_CACHE_READ_TOKEN: ${{ secrets.BAZEL_CACHE_READ_TOKEN }}
-          BAZEL_CACHE_WRITE_TOKEN: ${{ secrets.BAZEL_CACHE_WRITE_TOKEN }}
+          R2_CACHE_READ_ACCESS_KEY_ID: ${{ secrets.R2_CACHE_READ_ACCESS_KEY_ID }}
+          R2_CACHE_READ_SECRET_ACCESS_KEY: ${{ secrets.R2_CACHE_READ_SECRET_ACCESS_KEY }}
+          R2_CACHE_WRITE_ACCESS_KEY_ID: ${{ secrets.R2_CACHE_WRITE_ACCESS_KEY_ID }}
+          R2_CACHE_WRITE_SECRET_ACCESS_KEY: ${{ secrets.R2_CACHE_WRITE_SECRET_ACCESS_KEY }}
         run: |
           mkdir -p "$HOME/.cache/bazel-rc"
           cat > "$HOME/.bazelrc" <<EOF
@@ -231,20 +253,33 @@ jobs:
           build --remote_download_outputs=all
           EOF
           if [[ "${GITHUB_EVENT_NAME}" == "pull_request" ]]; then
-            CACHE_TOKEN="${BAZEL_CACHE_READ_TOKEN}"
-            READ_ONLY="true"
+            export R2_ACCESS_KEY_ID="${R2_CACHE_READ_ACCESS_KEY_ID}"
+            export R2_SECRET_ACCESS_KEY="${R2_CACHE_READ_SECRET_ACCESS_KEY}"
+            export R2_READ_ONLY="1"
           else
-            CACHE_TOKEN="${BAZEL_CACHE_WRITE_TOKEN}"
-            READ_ONLY="false"
+            export R2_ACCESS_KEY_ID="${R2_CACHE_WRITE_ACCESS_KEY_ID}"
+            export R2_SECRET_ACCESS_KEY="${R2_CACHE_WRITE_SECRET_ACCESS_KEY}"
+            export R2_READ_ONLY="0"
           fi
-          if [[ -n "${CACHE_TOKEN}" ]]; then
+          if [[ -n "${R2_ACCESS_KEY_ID}" && -n "${R2_SECRET_ACCESS_KEY}" ]]; then
+            export R2_ENDPOINT="https://185a948a062d3a75d96a73606e029d4b.r2.cloudflarestorage.com"
+            export R2_BUCKET="ducks-bazel-cache"
+            nohup node tools/r2_cache_proxy/r2_cache_proxy.mjs </dev/null >/tmp/r2-proxy.log 2>&1 &
+            R2_PROXY_PID=$!
+            echo "R2_PROXY_PID=${R2_PROXY_PID}" >> "$GITHUB_ENV"
+            for i in $(seq 1 20); do
+              if curl -fsS http://127.0.0.1:9092/healthz >/dev/null 2>&1; then
+                break
+              fi
+              sleep 0.5
+            done
+            curl -fsS http://127.0.0.1:9092/healthz >/dev/null
             cat >> "$HOME/.bazelrc" <<EOF
-          build --remote_cache=https://cache.ducks.duhruh.dev
-          build "--remote_header=Authorization=Bearer ${CACHE_TOKEN}"
+          build --remote_cache=http://127.0.0.1:9092
           build --remote_timeout=60
           build --remote_max_connections=64
           EOF
-            if [[ "${READ_ONLY}" == "true" ]]; then
+            if [[ "${R2_READ_ONLY}" == "1" ]]; then
               echo "build --noremote_upload_local_results" >> "$HOME/.bazelrc"
             fi
           fi
@@ -267,6 +302,11 @@ jobs:
       - name: Build backend binary and OCI image
         shell: bash
         run: bazel build //backend/cmd:main //backend/cmd:main_linux //backend:image
+
+      - name: Stop R2 cache proxy
+        if: always() && env.R2_PROXY_PID != ''
+        shell: bash
+        run: kill "$R2_PROXY_PID" 2>/dev/null || true
 
       - name: Save Bazel repository cache
         if: always() && steps.restore-rc.outputs.cache-hit != 'true'
@@ -291,9 +331,6 @@ jobs:
 
       - name: Configure short Bazel root (avoid Windows MAX_PATH)
         shell: bash
-        env:
-          BAZEL_CACHE_READ_TOKEN: ${{ secrets.BAZEL_CACHE_READ_TOKEN }}
-          BAZEL_CACHE_WRITE_TOKEN: ${{ secrets.BAZEL_CACHE_WRITE_TOKEN }}
         run: |
           if [ -d "/d" ]; then
             BAZEL_ROOT="D:/b"
@@ -308,25 +345,58 @@ jobs:
           common --disk_cache=
           build --remote_download_outputs=all
           EOF
-          if [[ "${GITHUB_EVENT_NAME}" == "pull_request" ]]; then
-            CACHE_TOKEN="${BAZEL_CACHE_READ_TOKEN}"
-            READ_ONLY="true"
-          else
-            CACHE_TOKEN="${BAZEL_CACHE_WRITE_TOKEN}"
-            READ_ONLY="false"
-          fi
-          if [[ -n "${CACHE_TOKEN}" ]]; then
-            cat >> "$HOME/.bazelrc" <<EOF
-          build --remote_cache=https://cache.ducks.duhruh.dev
-          build "--remote_header=Authorization=Bearer ${CACHE_TOKEN}"
-          build --remote_timeout=60
-          build --remote_max_connections=64
-          EOF
-            if [[ "${READ_ONLY}" == "true" ]]; then
-              echo "build --noremote_upload_local_results" >> "$HOME/.bazelrc"
-            fi
-          fi
           echo "BAZEL_ROOT=$BAZEL_ROOT" >> "$GITHUB_ENV"
+
+      - name: Start R2 cache proxy
+        shell: pwsh
+        env:
+          R2_CACHE_READ_ACCESS_KEY_ID: ${{ secrets.R2_CACHE_READ_ACCESS_KEY_ID }}
+          R2_CACHE_READ_SECRET_ACCESS_KEY: ${{ secrets.R2_CACHE_READ_SECRET_ACCESS_KEY }}
+          R2_CACHE_WRITE_ACCESS_KEY_ID: ${{ secrets.R2_CACHE_WRITE_ACCESS_KEY_ID }}
+          R2_CACHE_WRITE_SECRET_ACCESS_KEY: ${{ secrets.R2_CACHE_WRITE_SECRET_ACCESS_KEY }}
+        run: |
+          if ($env:GITHUB_EVENT_NAME -eq "pull_request") {
+            $env:R2_ACCESS_KEY_ID = $env:R2_CACHE_READ_ACCESS_KEY_ID
+            $env:R2_SECRET_ACCESS_KEY = $env:R2_CACHE_READ_SECRET_ACCESS_KEY
+            $env:R2_READ_ONLY = "1"
+          } else {
+            $env:R2_ACCESS_KEY_ID = $env:R2_CACHE_WRITE_ACCESS_KEY_ID
+            $env:R2_SECRET_ACCESS_KEY = $env:R2_CACHE_WRITE_SECRET_ACCESS_KEY
+            $env:R2_READ_ONLY = "0"
+          }
+          if (-not $env:R2_ACCESS_KEY_ID -or -not $env:R2_SECRET_ACCESS_KEY) {
+            Write-Host "R2 cache secrets not available — skipping remote cache."
+            exit 0
+          }
+          $env:R2_ENDPOINT = "https://185a948a062d3a75d96a73606e029d4b.r2.cloudflarestorage.com"
+          $env:R2_BUCKET = "ducks-bazel-cache"
+          $p = Start-Process -FilePath "node" `
+            -ArgumentList "tools/r2_cache_proxy/r2_cache_proxy.mjs" `
+            -RedirectStandardOutput "$env:TEMP\r2-proxy.out.log" `
+            -RedirectStandardError "$env:TEMP\r2-proxy.err.log" `
+            -NoNewWindow -PassThru
+          "R2_PROXY_PID=$($p.Id)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          $ready = $false
+          for ($i = 0; $i -lt 20; $i++) {
+            try {
+              $r = Invoke-WebRequest -Uri "http://127.0.0.1:9092/healthz" -UseBasicParsing -TimeoutSec 2
+              if ($r.StatusCode -eq 200) { $ready = $true; break }
+            } catch {}
+            Start-Sleep -Milliseconds 500
+          }
+          if (-not $ready) {
+            Get-Content "$env:TEMP\r2-proxy.err.log" -ErrorAction SilentlyContinue
+            throw "R2 cache proxy failed to become healthy"
+          }
+          $lines = @(
+            "build --remote_cache=http://127.0.0.1:9092",
+            "build --remote_timeout=60",
+            "build --remote_max_connections=64"
+          )
+          if ($env:R2_READ_ONLY -eq "1") {
+            $lines += "build --noremote_upload_local_results"
+          }
+          Add-Content -Path (Join-Path $env:USERPROFILE ".bazelrc") -Value ($lines -join "`n")
 
       - name: Exclude Bazel root from Windows Defender
         shell: pwsh
@@ -393,13 +463,14 @@ jobs:
           VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
           VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID }}
         run: |
-          ACTION_ENV_ARGS=()
-          for var in VITE_ENABLE_CLOUD_ACCOUNTS VITE_AUTH_URL VITE_GRAPH_URL VITE_FIREBASE_API_KEY VITE_FIREBASE_AUTH_DOMAIN VITE_FIREBASE_PROJECT_ID; do
-            if [[ -n "${!var}" ]]; then
-              ACTION_ENV_ARGS+=(--action_env="${var}=${!var}")
-            fi
-          done
-          bazel build "${ACTION_ENV_ARGS[@]}" --//audio:engine=${{ env.DUCKS_AUDIO_ENGINE }} //audio/ducks:main //audio/native:main //tools/ducks_vac_installer:ducks-vac-installer //third_party/javascript/uiohook:uiohook_js //ui:build //ui:package
+          VITE_FLAG_ARGS=()
+          [[ -n "${VITE_ENABLE_CLOUD_ACCOUNTS}" ]] && VITE_FLAG_ARGS+=("--//ui:vite_enable_cloud_accounts=${VITE_ENABLE_CLOUD_ACCOUNTS}")
+          [[ -n "${VITE_AUTH_URL}" ]] && VITE_FLAG_ARGS+=("--//ui:vite_auth_url=${VITE_AUTH_URL}")
+          [[ -n "${VITE_GRAPH_URL}" ]] && VITE_FLAG_ARGS+=("--//ui:vite_graph_url=${VITE_GRAPH_URL}")
+          [[ -n "${VITE_FIREBASE_API_KEY}" ]] && VITE_FLAG_ARGS+=("--//ui:vite_firebase_api_key=${VITE_FIREBASE_API_KEY}")
+          [[ -n "${VITE_FIREBASE_AUTH_DOMAIN}" ]] && VITE_FLAG_ARGS+=("--//ui:vite_firebase_auth_domain=${VITE_FIREBASE_AUTH_DOMAIN}")
+          [[ -n "${VITE_FIREBASE_PROJECT_ID}" ]] && VITE_FLAG_ARGS+=("--//ui:vite_firebase_project_id=${VITE_FIREBASE_PROJECT_ID}")
+          bazel build "${VITE_FLAG_ARGS[@]}" --//audio:engine=${{ env.DUCKS_AUDIO_ENGINE }} //audio/ducks:main //audio/native:main //tools/ducks_vac_installer:ducks-vac-installer //third_party/javascript/uiohook:uiohook_js //ui:build //ui:package
 
       - name: Bundle Microsoft-signed virtual audio driver (if present)
         if: github.event_name != 'pull_request'
@@ -490,6 +561,11 @@ jobs:
           path: Releases/*
           if-no-files-found: error
 
+      - name: Stop R2 cache proxy
+        if: always() && env.R2_PROXY_PID != ''
+        shell: pwsh
+        run: Stop-Process -Id ([int]$env:R2_PROXY_PID) -Force -ErrorAction SilentlyContinue
+
       - name: Save Bazel repository cache
         if: always() && steps.restore-rc.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
@@ -539,7 +615,8 @@ jobs:
         if: steps.gcp-check.outputs.configured == 'true'
         shell: bash
         env:
-          BAZEL_CACHE_WRITE_TOKEN: ${{ secrets.BAZEL_CACHE_WRITE_TOKEN }}
+          R2_CACHE_WRITE_ACCESS_KEY_ID: ${{ secrets.R2_CACHE_WRITE_ACCESS_KEY_ID }}
+          R2_CACHE_WRITE_SECRET_ACCESS_KEY: ${{ secrets.R2_CACHE_WRITE_SECRET_ACCESS_KEY }}
         run: |
           mkdir -p "$HOME/.cache/bazel-rc"
           cat > "$HOME/.bazelrc" <<EOF
@@ -547,10 +624,24 @@ jobs:
           common --disk_cache=
           build --remote_download_outputs=all
           EOF
-          if [[ -n "${BAZEL_CACHE_WRITE_TOKEN}" ]]; then
+          if [[ -n "${R2_CACHE_WRITE_ACCESS_KEY_ID}" && -n "${R2_CACHE_WRITE_SECRET_ACCESS_KEY}" ]]; then
+            export R2_ENDPOINT="https://185a948a062d3a75d96a73606e029d4b.r2.cloudflarestorage.com"
+            export R2_BUCKET="ducks-bazel-cache"
+            export R2_ACCESS_KEY_ID="${R2_CACHE_WRITE_ACCESS_KEY_ID}"
+            export R2_SECRET_ACCESS_KEY="${R2_CACHE_WRITE_SECRET_ACCESS_KEY}"
+            export R2_READ_ONLY="0"
+            nohup node tools/r2_cache_proxy/r2_cache_proxy.mjs </dev/null >/tmp/r2-proxy.log 2>&1 &
+            R2_PROXY_PID=$!
+            echo "R2_PROXY_PID=${R2_PROXY_PID}" >> "$GITHUB_ENV"
+            for i in $(seq 1 20); do
+              if curl -fsS http://127.0.0.1:9092/healthz >/dev/null 2>&1; then
+                break
+              fi
+              sleep 0.5
+            done
+            curl -fsS http://127.0.0.1:9092/healthz >/dev/null
             cat >> "$HOME/.bazelrc" <<EOF
-          build --remote_cache=https://cache.ducks.duhruh.dev
-          build "--remote_header=Authorization=Bearer ${BAZEL_CACHE_WRITE_TOKEN}"
+          build --remote_cache=http://127.0.0.1:9092
           build --remote_timeout=60
           build --remote_max_connections=64
           EOF
@@ -629,6 +720,11 @@ jobs:
           else
             echo "Custom domain https://${DUCKS_API_DOMAIN}/health not reachable yet (Cloud Run URL is healthy)."
           fi
+
+      - name: Stop R2 cache proxy
+        if: always() && env.R2_PROXY_PID != ''
+        shell: bash
+        run: kill "$R2_PROXY_PID" 2>/dev/null || true
 
   release:
     name: Create GitHub Release
