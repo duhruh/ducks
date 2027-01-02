@@ -505,7 +505,7 @@
 
       <section class="doc-section" id="audio-engine">
         <h2>Audio Engine &amp; Hardware</h2>
-        <p>Ducks ships with the <strong>Native Ducks Engine</strong> (<code>//audio/native</code>) as the sole C++20 audio backend (<code>ducks-engine.exe</code>) for both development and production builds.</p>
+        <p>Ducks ships with the <strong>Native Ducks Engine</strong> (<code>//audio/engine</code> + <code>//audio/server:main</code>) as the sole C++20 audio backend (<code>ducks-engine.exe</code>) for both development and production builds.</p>
 
         <h3>Native Ducks C++20 Engine Highlights</h3>
         <ul>
@@ -676,7 +676,7 @@ $env:BAZEL_VC = "C:\Program Files\Microsoft Visual Studio\18\Community\VC"</code
         <div class="code-wrap">
           <div class="code-head"><span>PowerShell: Test &amp; Build All</span><button class="copy-btn" type="button">Copy</button></div>
           <pre><code>bazel test --test_output=errors //backend/... //audio/... //ui/...
-bazel build //audio/native:main //tools/ducks_vac_installer:ducks-vac-installer //ui/native/hotkeys:hotkeys_js //ui:build //ui:package</code></pre>
+bazel build //audio/server:main //tools/ducks_vac_installer:ducks-vac-installer //ui/native/hotkeys:hotkeys_js //ui:build //ui:package</code></pre>
         </div>
 
         <div class="code-wrap">

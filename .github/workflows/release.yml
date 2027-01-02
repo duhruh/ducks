@@ -351,7 +351,7 @@ jobs:
       - name: Build audio engine and native addon (PR check)
         if: github.event_name == 'pull_request'
         shell: bash
-        run: node tools/r2_cache_proxy/r2_cache_proxy.mjs -- bazel build //audio/native:main //ui/native/hotkeys:hotkeys_js
+        run: node tools/r2_cache_proxy/r2_cache_proxy.mjs -- bazel build //audio/server:main //ui/native/hotkeys:hotkeys_js
 
       - name: Build audio engine, native addon, and desktop bundle
         if: github.event_name != 'pull_request'
@@ -371,7 +371,7 @@ jobs:
           [[ -n "${VITE_FIREBASE_API_KEY}" ]] && VITE_FLAG_ARGS+=("--//ui:vite_firebase_api_key=${VITE_FIREBASE_API_KEY}")
           [[ -n "${VITE_FIREBASE_AUTH_DOMAIN}" ]] && VITE_FLAG_ARGS+=("--//ui:vite_firebase_auth_domain=${VITE_FIREBASE_AUTH_DOMAIN}")
           [[ -n "${VITE_FIREBASE_PROJECT_ID}" ]] && VITE_FLAG_ARGS+=("--//ui:vite_firebase_project_id=${VITE_FIREBASE_PROJECT_ID}")
-          node tools/r2_cache_proxy/r2_cache_proxy.mjs -- bazel build "${VITE_FLAG_ARGS[@]}" //audio/native:main //tools/ducks_vac_installer:ducks-vac-installer //ui/native/hotkeys:hotkeys_js //ui:build //ui:package
+          node tools/r2_cache_proxy/r2_cache_proxy.mjs -- bazel build "${VITE_FLAG_ARGS[@]}" //audio/server:main //tools/ducks_vac_installer:ducks-vac-installer //ui/native/hotkeys:hotkeys_js //ui:build //ui:package
 
       - name: Bundle Microsoft-signed virtual audio driver (if present)
         if: github.event_name != 'pull_request'

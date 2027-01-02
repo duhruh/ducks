@@ -10,7 +10,7 @@ The Ducks desktop client is built with **Electron 35**, **Vite 6**, **React 18**
   - Registers IPC handlers and the `audio://` protocol (`protocol.handle` + `net.fetch`) once during `app.whenReady()`.
   - Proxies gRPC calls and server streams to the C++ audio engine (`electron/ducks.js`), resolving `audio.proto` in both dev and packaged builds (`electron/proto/audio.proto` -> `resources/proto/audio.proto`).
   - Manages the optional child audio engine process (`electron/spawner.js`) and terminates it cleanly on `before-quit` and `window-all-closed`.
-- **Bazel-Compiled Native Keybindings (`ui/native/hotkeys/`)**:
+- **Bazel-Compiled Native Keybindings ([`ui/native/hotkeys/`](native/hotkeys/README.md))**:
   - Uses a first-party Win32 (`WH_KEYBOARD_LL`) + `node-addon-api` (N-API) addon compiled into `hotkeys.node` directly by Bazel.
   - ABI-stable across both `node.exe` and `electron.exe` via a custom Windows delay-load hook.
   - `electron/keybinding.js` tracks shortcuts in a `Map` keyed by serialized key combo and stops the hook cleanly on quit.

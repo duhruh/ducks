@@ -3,7 +3,7 @@
 /*
  * shared_ring.h — Binary-compatible shared-memory ring buffer contract
  * shared between the Ducks Virtual Audio Driver (kernel-mode WaveRT miniport)
- * and the user-mode bridge (`audio/native/mixer/virtual_driver_bridge.h`).
+ * and the user-mode bridge (`audio/engine/mixer/virtual_driver_bridge.h`).
  *
  * Layout:
  *   Offset 0x00 .. 0x27 : DucksVacSharedHeader (40 bytes)

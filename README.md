@@ -56,7 +56,7 @@ flowchart LR
 
 | Path | Description |
 | --- | --- |
-| `audio/` | C++20 Native Ducks Engine (`audio/native/`), gRPC server (`audio.proto`), VST3 plugin host, Studio Mixer, FFT spectrum analyser, and GoogleTest unit tests |
+| `audio/` | Isolated C++20 audio engine library (`audio/engine/`), Ducks gRPC daemon (`audio/server/`), and `audio.proto` contract |
 | `backend/` | Go 1.26 sharing and auth backend (gRPC + grpc-gateway REST + PostgreSQL) and unit tests |
 | `ui/` | Electron 35 + Vite 6 + React 18 + TypeScript 5 desktop app, Redux Toolkit 2 store, and Vitest test suite |
 | `ui/native/hotkeys/` | First-party Bazel-compiled ABI-stable Win32 N-API addon for global hotkeys |
@@ -93,12 +93,12 @@ $env:BAZEL_VC = "C:\Program Files\Microsoft Visual Studio\18\Community\VC"
 ### Build Everything
 
 ```powershell
-bazel build //backend/cmd:main //audio/native:main //ui/native/hotkeys:hotkeys_js //ui:build //ui:package
+bazel build //backend/cmd:main //audio/server:main //ui/native/hotkeys:hotkeys_js //ui:build //ui:package
 ```
 
 Outputs:
 - Backend binary: `bazel-bin/backend/cmd/main_/main.exe`
-- Audio engine binary: `bazel-bin/audio/native/main.exe`
+- Audio engine binary: `bazel-bin/audio/server/main.exe`
 - Native hotkey addon: `bazel-bin/ui/native/hotkeys/hotkeys.node`
 - Web bundle: `bazel-bin/ui/build/`
 - Packaged Windows installer: `bazel-bin/ui/dist/Ducks Setup 0.1.0.exe`
@@ -111,7 +111,7 @@ bazel test --test_output=errors //backend/... //audio/... //ui/...
 
 This runs:
 - Go backend tests (`//backend/pkg/...`: 8 test suites)
-- C++ audio engine GoogleTests (`//audio/native/...`)
+- C++ audio library & server GoogleTests (`//audio/engine/...`, `//audio/server/...`)
 - UI checks (`//ui:lint`, `//ui:typecheck`, `//ui:test`)
 
 ### Local Development
@@ -123,7 +123,7 @@ This runs:
   If `audio/ducks.toml` exists in the workspace, `//:dev` uses it automatically; otherwise it falls back to `audio/ducks.example.toml`.
 - **Audio engine only**: copy `audio/ducks.example.toml` to `audio/ducks.toml`, edit plugin paths, and run:
   ```powershell
-  .\bazel-bin\audio\native\main.exe --config audio\ducks.toml
+  .\bazel-bin\audio\server\main.exe --config audio\ducks.toml
   ```
 - **Backend only**: use `backend/ducks.dev.toml` for local SQLite (`-seed` creates the dev account and starter chains) or start PostgreSQL (see [backend/README.md](backend/README.md)):
   ```powershell
@@ -154,9 +154,12 @@ Each job runs tests, builds artifacts on `windows-latest`, and uploads the `back
 
 ## Subsystem Documentation
 
-- [audio/README.md](audio/README.md) - C++20 Native Ducks Engine, plugin scanning, gRPC API, and config reference
+- [audio/README.md](audio/README.md) - Audio subsystem overview
+- [audio/engine/README.md](audio/engine/README.md) - Standalone C++20 audio engine library (zero gRPC/proto deps)
+- [audio/server/README.md](audio/server/README.md) - Ducks gRPC audio daemon & CLI entry point
 - [backend/README.md](backend/README.md) - Go sharing backend, REST/gRPC API, JWT/RBAC auth, and Docker setup
 - [ui/README.md](ui/README.md) - Electron desktop app, Vite/React/RTK architecture, soundboard, and keybindings
+- [ui/native/hotkeys/README.md](ui/native/hotkeys/README.md) - First-party Win32 N-API global hotkeys addon (`hotkeys.node`)
 
 ## License
 

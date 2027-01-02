@@ -33,7 +33,7 @@ int main(int, char **)
 #include <propsys.h>
 #include <functiondiscoverykeys_devpkey.h>
 
-#include "audio/native/mixer/virtual_driver_bridge.h"
+#include "audio/engine/mixer/virtual_driver_bridge.h"
 
 namespace
 {

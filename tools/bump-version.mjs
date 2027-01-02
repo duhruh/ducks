@@ -19,7 +19,7 @@ const repoRoot = resolveRepoRoot();
 
 const uiPackagePath = path.join(repoRoot, "ui", "package.json");
 const moduleBazelPath = path.join(repoRoot, "MODULE.bazel");
-const nativeMainPath = path.join(repoRoot, "audio", "native", "main.cc");
+const serverMainPath = path.join(repoRoot, "audio", "server", "main.cc");
 const docsIndexPath = path.join(repoRoot, "docs", "index.html");
 const docsGuidePath = path.join(repoRoot, "docs", "docs.html");
 const docsVersionJsPath = path.join(repoRoot, "docs", "version.js");
@@ -31,7 +31,7 @@ const htmlTargets = [
 
 const SEMVER_RE = /^\d+\.\d+\.\d+$/;
 const MODULE_BAZEL_RE = /(module\(\s*name\s*=\s*"ducks",\s*version\s*=\s*")([^"]+)(")/;
-const NATIVE_MAIN_RE = /(spdlog::info\("ducks-native v)(\d+\.\d+\.\d+)("\);)/;
+const SERVER_MAIN_RE = /(spdlog::info\("ducks-engine v)(\d+\.\d+\.\d+)("\);)/;
 const DATA_VERSION_RE = /(<span\b[^>]*\bdata-ducks-version\b[^>]*>)(v\d+\.\d+\.\d+)(<\/span>)/g;
 const META_VERSION_RE = /(<meta\b[^>]*\bcontent="[^"]*\bDucks )(v\d+\.\d+\.\d+)([^"]*")/g;
 const VERSION_SCRIPT_RE = /<script\b[^>]*\bsrc="version\.js"[^>]*><\/script>/;
@@ -96,12 +96,12 @@ function runCheck(expectArg) {
     errors.push(`MODULE.bazel version "${moduleMatch[2]}" does not match ui/package.json "${version}"`);
   }
 
-  const nativeMain = fs.readFileSync(nativeMainPath, "utf8");
-  const nativeMatch = NATIVE_MAIN_RE.exec(nativeMain);
-  if (!nativeMatch) {
-    errors.push("audio/native/main.cc: could not find ducks-native version log line");
-  } else if (nativeMatch[2] !== version) {
-    errors.push(`audio/native/main.cc version "${nativeMatch[2]}" does not match ui/package.json "${version}"`);
+  const serverMain = fs.readFileSync(serverMainPath, "utf8");
+  const serverMatch = SERVER_MAIN_RE.exec(serverMain);
+  if (!serverMatch) {
+    errors.push("audio/server/main.cc: could not find ducks-engine version log line");
+  } else if (serverMatch[2] !== version) {
+    errors.push(`audio/server/main.cc version "${serverMatch[2]}" does not match ui/package.json "${version}"`);
   }
 
   if (!fs.existsSync(docsVersionJsPath)) {
@@ -195,13 +195,13 @@ if (!MODULE_BAZEL_RE.test(moduleBazel)) {
 }
 fs.writeFileSync(moduleBazelPath, updatedModule, "utf8");
 
-// 3. audio/native/main.cc
-const nativeMain = fs.readFileSync(nativeMainPath, "utf8");
-const updatedNativeMain = nativeMain.replace(NATIVE_MAIN_RE, `$1${newVersion}$3`);
-if (!NATIVE_MAIN_RE.test(nativeMain)) {
-  throw new Error("Could not find ducks-native version log line in audio/native/main.cc");
+// 3. audio/server/main.cc
+const serverMain = fs.readFileSync(serverMainPath, "utf8");
+const updatedServerMain = serverMain.replace(SERVER_MAIN_RE, `$1${newVersion}$3`);
+if (!SERVER_MAIN_RE.test(serverMain)) {
+  throw new Error("Could not find ducks-engine version log line in audio/server/main.cc");
 }
-fs.writeFileSync(nativeMainPath, updatedNativeMain, "utf8");
+fs.writeFileSync(serverMainPath, updatedServerMain, "utf8");
 
 // 4 & 5. docs/index.html & docs/docs.html
 for (const { label, filePath } of htmlTargets) {
@@ -229,6 +229,6 @@ console.log(`Bumped Ducks version: ${oldVersion} -> ${newVersion}`);
 console.log("Updated files:");
 console.log("  - ui/package.json");
 console.log("  - MODULE.bazel");
-console.log("  - audio/native/main.cc");
+console.log("  - audio/server/main.cc");
 console.log("  - docs/index.html");
 console.log("  - docs/docs.html");
