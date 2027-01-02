@@ -695,7 +695,10 @@ const Mixer = ({ onOpenSetupWizard }: MixerProps = {}) => {
         }
       },
       onError: () => {
-        // Ignore stream cancellation noise on unmount/toggle.
+        soundboardEngine.setNativeSyncActive(false);
+      },
+      onEnd: () => {
+        soundboardEngine.setNativeSyncActive(false);
       },
     });
     services.audio.StreamMixerMeters();

@@ -11,6 +11,11 @@ interface MockAudioInstance {
   currentTime: number;
   duration: number;
   paused: boolean;
+  ended: boolean;
+  seeking: boolean;
+  networkState: number;
+  error: MediaError | null;
+  sinkId?: string;
   play: ReturnType<typeof vi.fn>;
   pause: ReturnType<typeof vi.fn>;
   setSinkId: ReturnType<typeof vi.fn>;
@@ -31,8 +36,13 @@ function createMockAudioFactory() {
       currentTime: 0,
       duration: 10,
       paused: true,
+      ended: false,
+      seeking: false,
+      networkState: 1,
+      error: null,
       play: vi.fn(() => {
         instance.paused = false;
+        instance.ended = false;
         instance.emit("play");
         return Promise.resolve();
       }),
@@ -473,5 +483,215 @@ describe("SoundboardEngine", () => {
     expect(resolveBuiltinSoundPath("builtin://sub\\dir.wav")).toBeNull();
     expect(resolveBuiltinSoundPath("builtin://bad.exe")).toBeNull();
     expect(resolveBuiltinSoundPath("builtin://does-not-exist.wav")).toBeNull();
+  });
+
+  it("does not redundantly call setSinkId on repeated play calls for the same device", () => {
+    const s1 = sampleSound("short-wav");
+    engine.setOutputDevice("device-abc");
+    engine.play(s1);
+    expect(mockFactory.created[0].setSinkId).toHaveBeenCalledTimes(1);
+
+    engine.play(s1);
+    expect(mockFactory.created[0].setSinkId).toHaveBeenCalledTimes(1);
+
+    engine.setOutputDevice("device-xyz");
+    expect(mockFactory.created[0].setSinkId).toHaveBeenCalledTimes(2);
+    expect(mockFactory.created[0].setSinkId).toHaveBeenLastCalledWith("device-xyz");
+  });
+
+  it("clears playing state on error and recreates a fresh audio element on next play", () => {
+    const s1 = sampleSound("flaky");
+    engine.play(s1);
+    expect(mockFactory.created).toHaveLength(1);
+    expect(engine.getSnapshot().playingIds.has("flaky")).toBe(true);
+
+    mockFactory.created[0].error = { code: 4 } as MediaError;
+    mockFactory.created[0].emit("error");
+    expect(engine.getSnapshot().playingIds.has("flaky")).toBe(false);
+    expect(engine.getSnapshot().progressById.has("flaky")).toBe(false);
+
+    engine.play(s1);
+    expect(mockFactory.created).toHaveLength(2);
+    expect(engine.getSnapshot().playingIds.has("flaky")).toBe(true);
+  });
+
+  it("recovers across stop and play when an element is stuck seeking or fails to reset after ended", () => {
+    const s1 = sampleSound("wedged");
+    engine.play(s1);
+    const first = mockFactory.created[0];
+    first.seeking = true;
+
+    engine.stop("wedged");
+    expect(engine.getSnapshot().playingIds.has("wedged")).toBe(false);
+
+    engine.play(s1);
+    expect(mockFactory.created).toHaveLength(2);
+
+    const second = mockFactory.created[1];
+    second.ended = true;
+    second.duration = 2;
+    Object.defineProperty(second, "currentTime", {
+      get: () => 2,
+      set: () => {},
+      configurable: true,
+    });
+
+    engine.play(s1);
+    expect(mockFactory.created).toHaveLength(3);
+    expect(engine.getSnapshot().playingIds.has("wedged")).toBe(true);
+  });
+
+  it("ignores stale rejected play promises after a newer play or stop", async () => {
+    const s1 = sampleSound("race");
+    let rejectFirst!: (reason?: unknown) => void;
+    let firstCall = true;
+    const raceFactory = (src: string) => {
+      const el = mockFactory.factory(src) as unknown as MockAudioInstance;
+      el.play = vi.fn(() => {
+        if (firstCall) {
+          firstCall = false;
+          return new Promise<void>((_res, rej) => {
+            rejectFirst = rej;
+          });
+        }
+        el.paused = false;
+        el.ended = false;
+        el.emit("play");
+        return Promise.resolve();
+      });
+      return el as unknown as HTMLAudioElement;
+    };
+
+    const raceEngine = new SoundboardEngine(raceFactory);
+    raceEngine.play(s1);
+    raceEngine.play(s1);
+    rejectFirst(new Error("AbortError"));
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(raceEngine.getSnapshot().playingIds.has("race")).toBe(true);
+    raceEngine.dispose();
+  });
+
+  it("clears stuck playing state via HTML playback monitor when element ends or pauses silently", () => {
+    vi.useFakeTimers();
+    try {
+      const s1 = sampleSound("silent-end");
+      engine.play(s1);
+      expect(engine.getSnapshot().playingIds.has("silent-end")).toBe(true);
+
+      // Simulate Chromium ending playback without firing the ended event.
+      mockFactory.created[0].ended = true;
+      vi.advanceTimersByTime(300);
+      expect(engine.getSnapshot().playingIds.has("silent-end")).toBe(false);
+      expect(engine.getSnapshot().progressById.has("silent-end")).toBe(false);
+
+      // Simulate pausing without firing pause event.
+      engine.play(s1);
+      expect(engine.getSnapshot().playingIds.has("silent-end")).toBe(true);
+      mockFactory.created[0].paused = true;
+      vi.advanceTimersByTime(300);
+      expect(engine.getSnapshot().playingIds.has("silent-end")).toBe(false);
+
+      engine.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("clears orphaned native playing IDs on setNativeSyncActive(false) and resets progress on re-trigger", () => {
+    engine.setNativeSyncActive(true);
+    engine.markNativePlaying("native-long");
+    engine.syncNativePlayingClips([{ clipId: "native-long", progress: 0.65 }]);
+    expect(engine.getSnapshot().progressById.get("native-long")).toBeCloseTo(0.65, 3);
+
+    engine.markNativePlaying("native-long");
+    expect(engine.getSnapshot().progressById.get("native-long")).toBe(0);
+
+    engine.setNativeSyncActive(false);
+    expect(engine.getSnapshot().playingIds.has("native-long")).toBe(false);
+    expect(engine.getSnapshot().progressById.has("native-long")).toBe(false);
+  });
+
+  it("serves full 200, partial 206, 416, and HEAD responses from createAudioResponse", async () => {
+    const { createRequire } = await import("node:module");
+    const fs = await import("node:fs");
+    const req = createRequire(import.meta.url);
+    const { createAudioResponse, resolveBuiltinSoundPath } = req(
+      "../../electron/audio.js"
+    ) as {
+      createAudioResponse: (
+        filePath: string,
+        request?: { method?: string; headers?: { get?: (name: string) => string | null } }
+      ) => Response;
+      resolveBuiltinSoundPath: (raw: string) => string | null;
+    };
+
+    const filePath = resolveBuiltinSoundPath("builtin://sub-drop.wav")!;
+    const fileBytes = fs.readFileSync(filePath);
+    const total = fileBytes.length;
+
+    const fullRes = createAudioResponse(filePath, {
+      method: "GET",
+      headers: { get: () => null },
+    });
+    expect(fullRes.status).toBe(200);
+    expect(fullRes.headers.get("Accept-Ranges")).toBe("bytes");
+    expect(fullRes.headers.get("Content-Type")).toBe("audio/wav");
+    expect(fullRes.headers.get("Content-Length")).toBe(String(total));
+    expect(new Uint8Array(await fullRes.arrayBuffer())).toEqual(new Uint8Array(fileBytes));
+
+    const sliceRes = createAudioResponse(filePath, {
+      method: "GET",
+      headers: { get: (name) => (name.toLowerCase() === "range" ? "bytes=0-99" : null) },
+    });
+    expect(sliceRes.status).toBe(206);
+    expect(sliceRes.headers.get("Content-Range")).toBe(`bytes 0-99/${total}`);
+    expect(sliceRes.headers.get("Content-Length")).toBe("100");
+    expect(sliceRes.headers.get("Accept-Ranges")).toBe("bytes");
+    expect(new Uint8Array(await sliceRes.arrayBuffer())).toEqual(
+      new Uint8Array(fileBytes.subarray(0, 100))
+    );
+
+    const openRes = createAudioResponse(filePath, {
+      method: "GET",
+      headers: { get: (name) => (name.toLowerCase() === "range" ? "bytes=100-" : null) },
+    });
+    expect(openRes.status).toBe(206);
+    expect(openRes.headers.get("Content-Range")).toBe(`bytes 100-${total - 1}/${total}`);
+    expect(openRes.headers.get("Content-Length")).toBe(String(total - 100));
+    expect(new Uint8Array(await openRes.arrayBuffer())).toEqual(
+      new Uint8Array(fileBytes.subarray(100))
+    );
+
+    const suffixRes = createAudioResponse(filePath, {
+      method: "GET",
+      headers: { get: (name) => (name.toLowerCase() === "range" ? "bytes=-16" : null) },
+    });
+    expect(suffixRes.status).toBe(206);
+    expect(suffixRes.headers.get("Content-Range")).toBe(
+      `bytes ${total - 16}-${total - 1}/${total}`
+    );
+    expect(suffixRes.headers.get("Content-Length")).toBe("16");
+    expect(new Uint8Array(await suffixRes.arrayBuffer())).toEqual(
+      new Uint8Array(fileBytes.subarray(total - 16))
+    );
+
+    const badRangeRes = createAudioResponse(filePath, {
+      method: "GET",
+      headers: {
+        get: (name) => (name.toLowerCase() === "range" ? `bytes=${total}-` : null),
+      },
+    });
+    expect(badRangeRes.status).toBe(416);
+    expect(badRangeRes.headers.get("Content-Range")).toBe(`bytes */${total}`);
+
+    const headRes = createAudioResponse(filePath, {
+      method: "HEAD",
+      headers: { get: () => null },
+    });
+    expect(headRes.status).toBe(200);
+    expect(headRes.headers.get("Content-Length")).toBe(String(total));
+    expect(headRes.body).toBeNull();
   });
 });
