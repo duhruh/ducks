@@ -9,9 +9,9 @@ Standalone, reusable C++20 real-time audio engine library. Designed with **zero 
 | Package | Targets | Responsibility |
 | --- | --- | --- |
 | `//audio/engine` | `core_headers`, `spsc_ring_buffer`, `portaudio_runtime`, `message_loop`, `audio_streamer`, `audio_streamable`, `gain_processor`, `spectrum_analyser_slicer`, `spectrum_analyser_processor`, `mic_check`, `audio_graph`, `device_controller`, `engine` (umbrella) | Core `AudioProcessor` interface, lock-free DAG `AudioGraph` with PDC, PortAudio/ASIO/WinMM MIDI device controller, Win32 STA message loop, PocketFFT spectrum analyzer, Mic Check processor, and wait-free SPSC queues |
-| `//audio/engine/builtin` | `builtin`, `builtin_dsp_test` | 7 first-party studio DSP nodes (`Ducks Denoise` with RNNoise + spectral subtraction, `Gate`, `EQ`, `Comp`, `De-Esser`, `Limiter`, `Utility`) |
-| `//audio/engine/vst3` | `vst3_state`, `vst3_scanner`, `vst3_host`, `vst3_state_test`, `test_gain_vst3` | MIT Steinberg VST3 SDK bundle scanner, `IComponent`/`IEditController` host, and dual-stream Base64 state codec (`DKV3` + legacy fallback formats) |
-| `//audio/engine/mixer` | `stereo_ring_buffer`, `app_audio_router`, `wasapi_app_capture`, `virtual_driver_bridge`, `device_endpoint`, `soundboard_player` | Shared full-duplex ASIO/PortAudio device endpoints, WASAPI per-app process loopback capture, Windows default endpoint routing, `ducks_vac` shared-memory ring bridge, and multi-format soundboard audio decoding (`dr_libs`, `stb_vorbis`, Windows Media Foundation) |
+| `//audio/engine/builtin` | `builtin`, `builtin_dsp_test` | 7 first-party studio DSP nodes (`Ducks Denoise` with RNNoise + spectral subtraction, `Gate`, `EQ`, `Comp`, `De-Esser`, `Limiter`, `Utility`) — [builtin/README.md](builtin/README.md) |
+| `//audio/engine/vst3` | `vst3_state`, `vst3_scanner`, `vst3_host`, `vst3_state_test`, `test_gain_vst3` | MIT Steinberg VST3 SDK bundle scanner, `IComponent`/`IEditController` host, and dual-stream Base64 state codec (`DKV3` + legacy fallback formats) — [vst3/README.md](vst3/README.md) |
+| `//audio/engine/mixer` | `stereo_ring_buffer`, `app_audio_router`, `wasapi_app_capture`, `virtual_driver_bridge`, `device_endpoint`, `soundboard_player` | Shared full-duplex ASIO/PortAudio device endpoints, WASAPI per-app process loopback capture, Windows default endpoint routing, `ducks_vac` shared-memory ring bridge, and multi-format soundboard audio decoding (`dr_libs`, `stb_vorbis`, Windows Media Foundation) — [mixer/README.md](mixer/README.md) |
 
 ---
 

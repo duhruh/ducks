@@ -60,7 +60,10 @@ flowchart LR
 | `backend/` | Go 1.26 sharing and auth backend (gRPC + grpc-gateway REST + PostgreSQL) and unit tests |
 | `ui/` | Electron 35 + Vite 6 + React 18 + TypeScript 5 desktop app, Redux Toolkit 2 store, and Vitest test suite |
 | `ui/native/hotkeys/` | First-party Bazel-compiled ABI-stable Win32 N-API addon for global hotkeys |
-| `bazel/` | Bzlmod module extensions (`extensions.bzl`) and custom native addon rules (`rules.bzl`) |
+| `bazel/` | Bzlmod module extensions (`extensions.bzl`) and custom Bazel rules/macros (`rules.bzl`, `terraform.bzl`, `vm_test.bzl`) |
+| `driver/ducks_vac/` | First-party WDM / PortCls WaveRT kernel-mode virtual audio driver (`ducks_vac.sys`) |
+| `tools/` | Bazel-managed developer, release, CI, and installer tooling (`bump_version`, `js_launcher`, `go_driver`, `ducks_vac_installer`, `r2_cache_proxy`) |
+| `infra/` | Terraform cloud infrastructure, validation, and CI plan/apply config |
 | `.github/workflows/release.yml` | Release CI workflow (builds and tests all 3 subsystems on Windows) |
 
 ## Prerequisites
@@ -156,10 +159,19 @@ Each job runs tests, builds artifacts on `windows-latest`, and uploads the `back
 
 - [audio/README.md](audio/README.md) - Audio subsystem overview
 - [audio/engine/README.md](audio/engine/README.md) - Standalone C++20 audio engine library (zero gRPC/proto deps)
+  - [audio/engine/builtin/README.md](audio/engine/builtin/README.md) - 7 built-in studio DSP nodes (`Ducks Denoise`, `Gate`, `EQ`, `Comp`, `De-Esser`, `Limiter`, `Utility`)
+  - [audio/engine/vst3/README.md](audio/engine/vst3/README.md) - VST3 scanner, host, `DKV3` state codec, and test plugin
+  - [audio/engine/mixer/README.md](audio/engine/mixer/README.md) - PortAudio/ASIO endpoints, WASAPI per-app capture & routing, virtual driver bridge, and soundboard player
 - [audio/server/README.md](audio/server/README.md) - Ducks gRPC audio daemon & CLI entry point
 - [backend/README.md](backend/README.md) - Go sharing backend, REST/gRPC API, JWT/RBAC auth, and Docker setup
 - [ui/README.md](ui/README.md) - Electron desktop app, Vite/React/RTK architecture, soundboard, and keybindings
 - [ui/native/hotkeys/README.md](ui/native/hotkeys/README.md) - First-party Win32 N-API global hotkeys addon (`hotkeys.node`)
+- [driver/ducks_vac/README.md](driver/ducks_vac/README.md) - First-party WDM / PortCls WaveRT virtual audio driver (`ducks_vac.sys`)
+- [tools/README.md](tools/README.md) - Bazel-managed repository tooling (`bump_version`, `version_sync_test`, `js_launcher`, `go_driver`)
+  - [tools/ducks_vac_installer/README.md](tools/ducks_vac_installer/README.md) - Native Win32 SetupAPI virtual audio driver installer
+  - [tools/r2_cache_proxy/README.md](tools/r2_cache_proxy/README.md) - Cloudflare R2 Bazel remote cache SigV4 proxy
+- [bazel/README.md](bazel/README.md) - Custom Bazel rules, macros, and Bzlmod extensions
+- [infra/README.md](infra/README.md) - Terraform cloud infrastructure configuration
 
 ## License
 
