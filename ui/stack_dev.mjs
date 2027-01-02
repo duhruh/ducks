@@ -117,7 +117,6 @@ async function main() {
   const backendBin = resolveFromRunfiles(process.env.BACKEND_BIN);
   const backendTemplate = resolveFromRunfiles(process.env.BACKEND_CONFIG);
   const audioBin = resolveFromRunfiles(process.env.AUDIO_BIN);
-  const nativeAudioBin = resolveFromRunfiles(process.env.NATIVE_AUDIO_BIN);
   const runfilesAudioConfig = resolveFromRunfiles(process.env.AUDIO_CONFIG);
   const userAudioConfig = path.join(workspaceDir, "audio", "ducks.toml");
   const audioConfig = fs.existsSync(userAudioConfig)
@@ -197,9 +196,7 @@ async function main() {
       VITE_DUCKS_URL: `${backendHost}:${audioPort}`,
       VITE_AUTH_URL: `http://${backendHost}:${backendHttpPort}`,
       VITE_GRAPH_URL: `http://${backendHost}:${backendHttpPort}`,
-      DUCKS_AUDIO_EXE: nativeAudioBin || audioBin,
-      DUCKS_AUDIO_EXE_JUCE: audioBin,
-      ...(nativeAudioBin ? { DUCKS_AUDIO_EXE_NATIVE: nativeAudioBin } : {}),
+      DUCKS_AUDIO_EXE: audioBin,
       DUCKS_AUDIO_CONFIG: audioConfig,
     };
 
@@ -219,15 +216,14 @@ async function main() {
     const banner = `
 Ducks Full-Stack Dev Environment Ready
 
-    Electron:       ${version}
-    UI (Vite):      ${viteUrl}
-    Backend HTTP:   http://${backendHost}:${backendHttpPort}
-    Backend gRPC:   ${backendHost}:${backendGrpcPort}
-    Audio (JUCE):   ${audioBin} (start/stop & view logs in Settings -> Engine & Logs)
-    Audio (Native): ${nativeAudioBin || "(unavailable)"}
-    Audio Config:   ${audioConfig}
-    SQLite DB:      ${sqlitePath}
-    Seeded Login:   dev@ducks.audio / ducks123
+    Electron:     ${version}
+    UI (Vite):    ${viteUrl}
+    Backend HTTP: http://${backendHost}:${backendHttpPort}
+    Backend gRPC: ${backendHost}:${backendGrpcPort}
+    Audio Engine: ${audioBin} (start/stop & view logs in Settings -> General)
+    Audio Config: ${audioConfig}
+    SQLite DB:    ${sqlitePath}
+    Seeded Login: dev@ducks.audio / ducks123
 
 Press Ctrl-C (or close the Electron window) to stop all services.
 `;

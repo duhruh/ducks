@@ -7,8 +7,8 @@
 #include <mutex>
 #include <vector>
 
-#include "audio/ducks/grpc_audio_streamable.h"
-#include "audio/ducks/grpc_audio_streamer.h"
+#include "audio/native/grpc_audio_streamable.h"
+#include "audio/native/grpc_audio_streamer.h"
 #include "audio/native/spsc_ring_buffer.h"
 
 namespace ducks::native

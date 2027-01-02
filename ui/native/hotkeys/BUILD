@@ -8,9 +8,9 @@ node_api_import_lib(
 )
 
 node_native_module(
-    name = "uiohook",
+    name = "hotkeys",
     srcs = [
-        "src/uiohook_napi.cc",
+        "src/hotkeys_napi.cc",
     ] + select({
         "@platforms//os:windows": ["src/win_delay_load_hook.cc"],
         "//conditions:default": [],
@@ -45,17 +45,17 @@ exports_files(
 )
 
 alias(
-    name = "uiohook_node_bin",
-    actual = ":uiohook_node",
+    name = "hotkeys_node_bin",
+    actual = ":hotkeys_node",
     visibility = ["//visibility:public"],
 )
 
 js_library(
-    name = "uiohook_js",
+    name = "hotkeys_js",
     srcs = [
         "index.d.ts",
         "index.js",
-        ":uiohook_node",
+        ":hotkeys_node",
     ],
     visibility = ["//visibility:public"],
 )

@@ -4,6 +4,30 @@ package(
     default_visibility = ["//visibility:public"],
 )
 
+exports_files(["main.cc"])
+
+cc_library(
+    name = "config",
+    srcs = ["config.cc"],
+    hdrs = ["config.h"],
+    deps = [
+        "@toml11",
+    ],
+)
+
+cc_library(
+    name = "grpc_audio_streamer",
+    hdrs = ["grpc_audio_streamer.h"],
+)
+
+cc_library(
+    name = "grpc_audio_streamable",
+    hdrs = ["grpc_audio_streamable.h"],
+    deps = [
+        ":grpc_audio_streamer",
+    ],
+)
+
 cc_library(
     name = "core_headers",
     hdrs = [
@@ -54,9 +78,9 @@ cc_library(
     hdrs = ["spectrum_analyser_slicer.h"],
     deps = [
         ":core_headers",
+        ":grpc_audio_streamable",
+        ":grpc_audio_streamer",
         ":spsc_ring_buffer",
-        "//audio/ducks:grpc_audio_streamable",
-        "//audio/ducks:grpc_audio_streamer",
         "@pocketfft//:pocketfft",
     ],
 )
@@ -76,8 +100,8 @@ cc_library(
     srcs = ["grpc_spectrum_analyser_streamer.cc"],
     hdrs = ["grpc_spectrum_analyser_streamer.h"],
     deps = [
+        ":grpc_audio_streamer",
         ":spectrum_analyser_slicer",
-        "//audio/ducks:grpc_audio_streamer",
         "//audio/proto/v1/audio:audio_cc_grpc",
         "@com_github_grpc_grpc//:grpc++",
     ],
@@ -129,7 +153,7 @@ cc_library(
     deps = [
         ":core_headers",
         ":portaudio_runtime",
-        "//audio/ducks/mixer:stereo_ring_buffer",
+        "//audio/native/mixer:stereo_ring_buffer",
         "@portaudio//:portaudio",
         "@spdlog",
     ],
@@ -141,6 +165,7 @@ cc_library(
     hdrs = ["engine.h"],
     deps = [
         ":audio_graph",
+        ":config",
         ":core_headers",
         ":device_controller",
         ":graph_builder",
@@ -148,12 +173,11 @@ cc_library(
         ":mic_check",
         ":spectrum_analyser_processor",
         ":spectrum_analyser_slicer",
-        "//audio/ducks:config",
-        "//audio/ducks/mixer:app_audio_router",
-        "//audio/ducks/mixer:virtual_driver_bridge",
-        "//audio/ducks/mixer:wasapi_app_capture",
         "//audio/native/builtin",
+        "//audio/native/mixer:app_audio_router",
         "//audio/native/mixer:mixer_engine",
+        "//audio/native/mixer:virtual_driver_bridge",
+        "//audio/native/mixer:wasapi_app_capture",
         "//audio/native/vst3:plugin_registry",
         "//audio/native/vst3:plugin_window",
         "//audio/proto/v1/audio:audio_cc_proto",
@@ -166,9 +190,9 @@ cc_library(
     srcs = ["grpc_server.cc"],
     hdrs = ["grpc_server.h"],
     deps = [
+        ":config",
         ":engine",
         ":grpc_spectrum_analyser_streamer",
-        "//audio/ducks:config",
         "//audio/proto/v1/audio:audio_cc_grpc",
         "//audio/proto/v1/audio:audio_cc_proto",
         "@com_github_grpc_grpc//:grpc++",
@@ -181,12 +205,21 @@ cc_binary(
     name = "main",
     srcs = ["main.cc"],
     deps = [
+        ":config",
         ":engine",
         ":grpc_server",
         ":message_loop",
-        "//audio/ducks:config",
         "//audio/native/vst3:plugin_registry",
         "@spdlog",
+    ],
+)
+
+cc_test(
+    name = "config_test",
+    srcs = ["config_test.cc"],
+    deps = [
+        ":config",
+        "@googletest//:gtest_main",
     ],
 )
 
@@ -194,8 +227,8 @@ cc_test(
     name = "spectrum_analyser_slicer_test",
     srcs = ["spectrum_analyser_slicer_test.cc"],
     deps = [
+        ":grpc_audio_streamer",
         ":spectrum_analyser_slicer",
-        "//audio/ducks:grpc_audio_streamer",
         "@googletest//:gtest_main",
     ],
 )
@@ -239,31 +272,6 @@ cc_test(
     deps = [
         ":engine",
         "//audio/proto/v1/audio:audio_cc_proto",
-        "@googletest//:gtest_main",
-    ],
-)
-
-cc_test(
-    name = "parity_test",
-    srcs = ["parity_test.cc"],
-    data = [
-        ":main",
-        "//audio/ducks:main",
-    ],
-    env = {
-        "JUCE_ENGINE_BIN": "$(rootpath //audio/ducks:main)",
-        "NATIVE_ENGINE_BIN": "$(rootpath :main)",
-    },
-    linkopts = select({
-        "@platforms//os:windows": [
-            "-DEFAULTLIB:ws2_32.lib",
-        ],
-        "//conditions:default": [],
-    }),
-    deps = [
-        "//audio/proto/v1/audio:audio_cc_grpc",
-        "//audio/proto/v1/audio:audio_cc_proto",
-        "@com_github_grpc_grpc//:grpc++",
         "@googletest//:gtest_main",
     ],
 )

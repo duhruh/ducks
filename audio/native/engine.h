@@ -10,10 +10,10 @@
 #include <string_view>
 #include <vector>
 
-#include "audio/ducks/config.h"
-#include "audio/ducks/mixer/app_audio_router.h"
-#include "audio/ducks/mixer/virtual_driver_bridge.h"
-#include "audio/ducks/mixer/wasapi_app_capture.h"
+#include "audio/native/config.h"
+#include "audio/native/mixer/app_audio_router.h"
+#include "audio/native/mixer/virtual_driver_bridge.h"
+#include "audio/native/mixer/wasapi_app_capture.h"
 #include "audio/native/audio_graph.h"
 #include "audio/native/device_controller.h"
 #include "audio/native/graph_builder.h"

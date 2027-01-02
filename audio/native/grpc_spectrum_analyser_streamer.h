@@ -2,7 +2,7 @@
 
 #include <grpcpp/grpcpp.h>
 
-#include "audio/ducks/grpc_audio_streamer.h"
+#include "audio/native/grpc_audio_streamer.h"
 #include "audio/proto/v1/audio/audio.grpc.pb.h"
 
 namespace ducks::native

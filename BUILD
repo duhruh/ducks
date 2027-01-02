@@ -1,6 +1,5 @@
 load("@io_bazel_rules_go//go:def.bzl", "go_path")
 load("@npm//:defs.bzl", "npm_link_all_packages")
-load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 
 exports_files([
     "MODULE.bazel",
@@ -19,17 +18,6 @@ go_path(
         "//backend/proto/v1:auth_gateway_grpc",
         "//backend/proto/v1:graph_gateway_grpc",
     ],
-)
-
-string_flag(
-    name = "node_arch",
-    build_setting_default = "node",
-)
-
-config_setting(
-    name = "electron",
-    flag_values = {":node_arch": "electron"},
-    visibility = ["//visibility:public"],
 )
 
 alias(

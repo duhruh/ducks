@@ -5,8 +5,8 @@ package audio.proto.v1.audio;
 
 option go_package = "github.com/duhruh/ducks/audio/proto/v1/audio";
 
-// Ducks service is an abstraction around
-// JUCE concepts to manipluate audio devices.
+// Audio service exposes Ducks audio engine device, graph, plugin, mixer, and
+// metering controls over gRPC.
 service Audio {
   // Start starts the audio engine up with the current
   // default device.

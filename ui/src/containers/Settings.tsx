@@ -38,7 +38,6 @@ import {
   setAutoStartEngine,
   setConfigPath,
   setDeveloperMode,
-  setEngineVariant,
   setExePath,
   setGraphEndpoint,
   setLaunchAtStartup,
@@ -717,9 +716,6 @@ const Settings = ({
                   }}
                   onSetExe={(exe) => dispatch(setExePath(exe))}
                   onSetConfigPath={(cfg) => dispatch(setConfigPath(cfg))}
-                  onSelectEngineVariant={(variant) =>
-                    dispatch(setEngineVariant(variant))
-                  }
                   onSetAudioEndpoint={(ep) => dispatch(setAudioEndpoint(ep))}
                   onSetAuthEndpoint={(ep) => {
                     dispatch(setAuthEndpoint(ep));

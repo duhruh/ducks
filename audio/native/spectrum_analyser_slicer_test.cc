@@ -8,7 +8,7 @@
 
 #include <gtest/gtest.h>
 
-#include "audio/ducks/grpc_audio_streamer.h"
+#include "audio/native/grpc_audio_streamer.h"
 
 namespace ducks::native
 {

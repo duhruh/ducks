@@ -90,7 +90,6 @@ Defined in [`audio/BUILD`](../BUILD):
 
 | Flag | Values | Purpose |
 | --- | --- | --- |
-| `--//audio:engine` | `native`, legacy backend | Selects which audio backend binary is packaged (`--//audio:engine=native` for this engine) |
 | `--//audio:enable_asio` | `true` (default), `false` | Enables or disables Steinberg ASIO support in PortAudio |
 
 ### Common Commands
@@ -122,8 +121,8 @@ bazel test --test_output=errors //audio/native/...
 | `//audio/native:mixer/mixer_engine_test` | Lock-free topology updates, routing, metering, soundboard playback, virtual driver bridge |
 | `//audio/native:spectrum_analyser_slicer_test` | FFT slicing, SPSC ring buffer, token-scoped multi-streamer lifecycle |
 | `//audio/native/vst3:vst3_host_test` | End-to-end loading and audio processing of an in-repo compiled `.vst3` test plugin |
-| `//audio/native/vst3:vst3_state_test` | Base64 component + controller state round-trip |
-| `//audio/native:parity_test` | Spawns both `//audio/native:main` and `//audio/ducks:main` and verifies gRPC API parity |
+| `//audio/native:config_test` | TOML config defaults, legacy single-key compatibility, multi-directory/extension loading, and invalid file handling |
+| `//audio/native:vst3:vst3_state_test` | Base64 component + controller state round-trip |
 
 ---
 

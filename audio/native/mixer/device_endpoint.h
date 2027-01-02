@@ -8,7 +8,7 @@
 #include <string_view>
 #include <vector>
 
-#include "audio/ducks/mixer/stereo_ring_buffer.h"
+#include "audio/native/mixer/stereo_ring_buffer.h"
 #include "audio/native/portaudio_runtime.h"
 
 namespace ducks::native

@@ -1,5 +1,4 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
-import type { EngineVariant } from "../types/ducksApi";
 import type { GlobalVoiceHotkeys, KeyBinding } from "../types/models";
 
 const DEFAULT_GLOBAL_HOTKEYS: GlobalVoiceHotkeys = {
@@ -12,7 +11,6 @@ export interface SettingsState {
   ducks: {
     exe: string;
     configPath: string;
-    engineVariant?: EngineVariant;
     autoStartEngine?: boolean;
     onboardingCompleted?: boolean;
     launchAtStartup?: boolean;
@@ -63,7 +61,6 @@ const initialState: SettingsState = {
   ducks: {
     exe: "",
     configPath: "",
-    engineVariant: undefined,
     autoStartEngine: true,
     onboardingCompleted: false,
     launchAtStartup: false,
@@ -91,9 +88,6 @@ const settingsSlice = createSlice({
     },
     setConfigPath: (state, action: PayloadAction<string>) => {
       state.ducks.configPath = action.payload;
-    },
-    setEngineVariant: (state, action: PayloadAction<EngineVariant>) => {
-      state.ducks.engineVariant = action.payload;
     },
     setAutoStartEngine: (state, action: PayloadAction<boolean>) => {
       state.ducks.autoStartEngine = action.payload;
@@ -162,7 +156,6 @@ const settingsSlice = createSlice({
 export const {
   setExePath,
   setConfigPath,
-  setEngineVariant,
   setAutoStartEngine,
   setOnboardingCompleted,
   setLaunchAtStartup,

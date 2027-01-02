@@ -187,7 +187,7 @@ namespace ducks::native::builtin
         float z2_ = 0.0f;
     };
 
-    // Linear parameter value smoother matching juce::SmoothedValue<T, Linear>.
+    // Linear parameter value smoother.
     template <typename T>
     class SmoothedValue final
     {

@@ -1,4 +1,4 @@
-export interface UiohookKeyEvent {
+export interface HotkeyEvent {
   type: "keydown" | "keyup" | "shortcut";
   keycode: number;
   rawcode: number;
@@ -13,22 +13,22 @@ export interface UiohookKeyEvent {
   keys?: number[];
 }
 
-export declare class Uiohook {
+export declare class Hotkeys {
   start(): boolean;
   stop(): void;
   registerShortcut(
     keys: number[],
-    callback: (event: UiohookKeyEvent) => void
+    callback: (event: HotkeyEvent) => void
   ): number;
   unregisterShortcut(keysOrId: number[] | number): boolean;
   unregisterAllShortcuts(): void;
-  on(event: "keydown" | "keyup", listener: (event: UiohookKeyEvent) => void): this;
-  off(event: "keydown" | "keyup", listener: (event: UiohookKeyEvent) => void): this;
+  on(event: "keydown" | "keyup", listener: (event: HotkeyEvent) => void): this;
+  off(event: "keydown" | "keyup", listener: (event: HotkeyEvent) => void): this;
   removeListener(
     event: "keydown" | "keyup",
-    listener: (event: UiohookKeyEvent) => void
+    listener: (event: HotkeyEvent) => void
   ): this;
 }
 
-declare const uiohook: Uiohook;
-export default uiohook;
+declare const hotkeys: Hotkeys;
+export default hotkeys;

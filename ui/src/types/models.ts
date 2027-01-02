@@ -287,7 +287,7 @@ export interface MidiMapping {
 export interface HotkeyMapping {
   /** Deterministic key produced by getMidiTargetKey(target). */
   id: string;
-  /** Captured keyboard shortcut (works in-window and globally via uiohook in Electron). */
+  /** Captured keyboard shortcut (works in-window and globally via native hotkeys in Electron). */
   binding: KeyBinding;
   /** Target control in Ducks (mixer trigger, voice action, or graph bool param). */
   target: MidiTarget;

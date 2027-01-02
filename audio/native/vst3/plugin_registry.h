@@ -7,7 +7,7 @@
 #include <string_view>
 #include <vector>
 
-#include "audio/ducks/config.h"
+#include "audio/native/config.h"
 #include "audio/native/processor.h"
 #include "audio/native/types.h"
 #include "audio/native/vst3/vst3_scanner.h"

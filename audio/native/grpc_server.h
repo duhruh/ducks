@@ -10,7 +10,7 @@
 
 #include <grpcpp/grpcpp.h>
 
-#include "audio/ducks/config.h"
+#include "audio/native/config.h"
 #include "audio/native/engine.h"
 #include "audio/proto/v1/audio/audio.grpc.pb.h"
 #include "audio/proto/v1/audio/audio.pb.h"

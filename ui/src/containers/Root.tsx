@@ -1100,7 +1100,7 @@ const Root = () => {
     };
   }, [handleToggleMuteActive, handleToggleBypassActive, handleSelectPresetById]);
 
-  // Register unified keyboard hotkeys (in-window + Electron background uiohook + Hold release).
+  // Register unified keyboard hotkeys (in-window + Electron native global hotkeys + Hold release).
   const midiHotkeys = midi?.hotkeys;
   useEffect(() => {
     if (isAuxiliaryWindow) {
@@ -1547,11 +1547,7 @@ const Root = () => {
       return;
     }
     const defaults = getDefaults();
-    const { configPath, engines } = defaults;
-    const preferredVariant =
-      settings.ducks.engineVariant ?? engines?.activeDefault ?? "native";
-    const resolvedExe =
-      (preferredVariant && engines?.[preferredVariant]) || defaults.exe;
+    const { exe: resolvedExe, configPath } = defaults;
     if (resolvedExe) {
       dispatch(setExePath(resolvedExe));
     }
