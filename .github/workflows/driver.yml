@@ -103,7 +103,7 @@ jobs:
 
       - name: Create test-signed driver package (local/VM testing)
         shell: bash
-        run: node tools/r2_cache_proxy/r2_cache_proxy.mjs -- bazel run //driver/ducks_vac:test_sign -- --out driver-test-signed
+        run: node tools/r2_cache_proxy/r2_cache_proxy.mjs -- bazel run --remote_download_outputs=all //driver/ducks_vac:test_sign -- --out driver-test-signed
 
       - name: Verify driver artifacts
         shell: pwsh

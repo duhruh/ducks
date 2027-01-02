@@ -582,7 +582,7 @@ jobs:
             VERSION="$(node -p "require('./ui/package.json').version")"
           fi
           IMAGE_REPO="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT_ID}/${ARTIFACT_REGISTRY_REPO}/backend"
-          node tools/r2_cache_proxy/r2_cache_proxy.mjs -- bazel run //backend:push -- \
+          node tools/r2_cache_proxy/r2_cache_proxy.mjs -- bazel run --remote_download_outputs=all //backend:push -- \
             --repository="${IMAGE_REPO}" \
             --tag="v${VERSION}" \
             --tag="${GITHUB_SHA}"
