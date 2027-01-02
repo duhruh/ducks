@@ -153,13 +153,15 @@ jobs:
           cat > "$HOME/.bazelrc" <<EOF
           common --repository_cache=$HOME/.cache/bazel-rc
           common --disk_cache=
-          build --remote_download_outputs=all
+          build --remote_download_outputs=toplevel
           EOF
           if [[ -n "${R2_ACCESS_KEY_ID}" && -n "${R2_SECRET_ACCESS_KEY}" ]]; then
-            cat >> "$HOME/.bazelrc" <<EOF
+            cat >> "$HOME/.bazelrc" <<'EOF'
           build --remote_cache=http://127.0.0.1:9092
           build --remote_timeout=60
           build --remote_max_connections=64
+          build --experimental_remote_cache_eviction_retries=3
+          build --modify_execution_info=^NpmPackageExtract$=+no-remote-cache,^CopyFile$=+no-remote-cache,^CopyDirectory$=+no-remote-cache,^CopyToDirectory$=+no-remote-cache,^ElectronBuilder$=+no-remote-cache
           EOF
             if [[ "${R2_READ_ONLY}" == "1" ]]; then
               echo "build --noremote_upload_local_results" >> "$HOME/.bazelrc"
@@ -179,7 +181,7 @@ jobs:
 
       - name: Run UI lint, typecheck, and tests
         shell: bash
-        run: node tools/r2_cache_proxy/r2_cache_proxy.mjs -- bazel test --build_tests_only --test_output=errors //ui:lint //ui:typecheck //ui:test
+        run: node tools/r2_cache_proxy/r2_cache_proxy.mjs -- bazel test --remote_download_outputs=minimal --build_tests_only --test_output=errors //ui:lint //ui:typecheck //ui:test
 
       - name: Build UI web bundle
         shell: bash
@@ -219,13 +221,15 @@ jobs:
           cat > "$HOME/.bazelrc" <<EOF
           common --repository_cache=$HOME/.cache/bazel-rc
           common --disk_cache=
-          build --remote_download_outputs=all
+          build --remote_download_outputs=toplevel
           EOF
           if [[ -n "${R2_ACCESS_KEY_ID}" && -n "${R2_SECRET_ACCESS_KEY}" ]]; then
-            cat >> "$HOME/.bazelrc" <<EOF
+            cat >> "$HOME/.bazelrc" <<'EOF'
           build --remote_cache=http://127.0.0.1:9092
           build --remote_timeout=60
           build --remote_max_connections=64
+          build --experimental_remote_cache_eviction_retries=3
+          build --modify_execution_info=^NpmPackageExtract$=+no-remote-cache,^CopyFile$=+no-remote-cache,^CopyDirectory$=+no-remote-cache,^CopyToDirectory$=+no-remote-cache,^ElectronBuilder$=+no-remote-cache
           EOF
             if [[ "${R2_READ_ONLY}" == "1" ]]; then
               echo "build --noremote_upload_local_results" >> "$HOME/.bazelrc"
@@ -245,7 +249,7 @@ jobs:
 
       - name: Test backend
         shell: bash
-        run: node tools/r2_cache_proxy/r2_cache_proxy.mjs -- bazel test --build_tests_only --test_output=errors //backend/...
+        run: node tools/r2_cache_proxy/r2_cache_proxy.mjs -- bazel test --remote_download_outputs=minimal --build_tests_only --test_output=errors //backend/...
 
       - name: Build backend binary and OCI image
         shell: bash
@@ -292,13 +296,15 @@ jobs:
           startup --output_base=$BAZEL_ROOT/o
           common --repository_cache=$BAZEL_ROOT/rc
           common --disk_cache=
-          build --remote_download_outputs=all
+          build --remote_download_outputs=toplevel
           EOF
           if [[ -n "${R2_ACCESS_KEY_ID}" && -n "${R2_SECRET_ACCESS_KEY}" ]]; then
-            cat >> "$HOME/.bazelrc" <<EOF
+            cat >> "$HOME/.bazelrc" <<'EOF'
           build --remote_cache=http://127.0.0.1:9092
           build --remote_timeout=60
           build --remote_max_connections=64
+          build --experimental_remote_cache_eviction_retries=3
+          build --modify_execution_info=^NpmPackageExtract$=+no-remote-cache,^CopyFile$=+no-remote-cache,^CopyDirectory$=+no-remote-cache,^CopyToDirectory$=+no-remote-cache,^ElectronBuilder$=+no-remote-cache
           EOF
             if [[ "${R2_READ_ONLY}" == "1" ]]; then
               echo "build --noremote_upload_local_results" >> "$HOME/.bazelrc"
@@ -312,7 +318,7 @@ jobs:
 
       - name: Exclude Bazel root from Windows Defender
         shell: pwsh
-        run: Add-MpPreference -ExclusionPath "$env:BAZEL_ROOT" -ErrorAction SilentlyContinue
+        run: Add-MpPreference -ExclusionPath "$env:BAZEL_ROOT","$env:GITHUB_WORKSPACE","$env:TEMP" -ErrorAction SilentlyContinue
 
       - name: Restore Bazel repository cache
         id: restore-rc
@@ -340,7 +346,7 @@ jobs:
 
       - name: Test audio engine
         shell: bash
-        run: node tools/r2_cache_proxy/r2_cache_proxy.mjs -- bazel test --build_tests_only --test_output=errors //audio/...
+        run: node tools/r2_cache_proxy/r2_cache_proxy.mjs -- bazel test --remote_download_outputs=minimal --build_tests_only --test_output=errors //audio/...
 
       - name: Build audio engine and native addon (PR check)
         if: github.event_name == 'pull_request'
@@ -513,10 +519,11 @@ jobs:
           build --remote_download_outputs=all
           EOF
           if [[ -n "${R2_ACCESS_KEY_ID}" && -n "${R2_SECRET_ACCESS_KEY}" ]]; then
-            cat >> "$HOME/.bazelrc" <<EOF
+            cat >> "$HOME/.bazelrc" <<'EOF'
           build --remote_cache=http://127.0.0.1:9092
           build --remote_timeout=60
           build --remote_max_connections=64
+          build --experimental_remote_cache_eviction_retries=3
           EOF
           fi
 
