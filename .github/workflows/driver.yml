@@ -31,6 +31,12 @@ jobs:
   build-driver:
     name: Build & Validate ducks_vac.sys (Bazel, x64)
     runs-on: windows-latest
+    env:
+      R2_ENDPOINT: https://185a948a062d3a75d96a73606e029d4b.r2.cloudflarestorage.com
+      R2_BUCKET: ducks-bazel-cache
+      R2_ACCESS_KEY_ID: ${{ github.event_name == 'pull_request' && secrets.R2_CACHE_READ_ACCESS_KEY_ID || secrets.R2_CACHE_WRITE_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ github.event_name == 'pull_request' && secrets.R2_CACHE_READ_SECRET_ACCESS_KEY || secrets.R2_CACHE_WRITE_SECRET_ACCESS_KEY }}
+      R2_READ_ONLY: ${{ github.event_name == 'pull_request' && '1' || '0' }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -40,9 +46,6 @@ jobs:
 
       - name: Configure short Bazel root (avoid Windows MAX_PATH)
         shell: bash
-        env:
-          BAZEL_CACHE_READ_TOKEN: ${{ secrets.BAZEL_CACHE_READ_TOKEN }}
-          BAZEL_CACHE_WRITE_TOKEN: ${{ secrets.BAZEL_CACHE_WRITE_TOKEN }}
         run: |
           if [ -d "/d" ]; then
             BAZEL_ROOT="D:/b"
@@ -57,23 +60,19 @@ jobs:
           common --disk_cache=
           build --remote_download_outputs=all
           EOF
-          if [[ "${GITHUB_EVENT_NAME}" == "pull_request" ]]; then
-            CACHE_TOKEN="${BAZEL_CACHE_READ_TOKEN}"
-            READ_ONLY="true"
-          else
-            CACHE_TOKEN="${BAZEL_CACHE_WRITE_TOKEN}"
-            READ_ONLY="false"
-          fi
-          if [[ -n "${CACHE_TOKEN}" ]]; then
+          if [[ -n "${R2_ACCESS_KEY_ID}" && -n "${R2_SECRET_ACCESS_KEY}" ]]; then
             cat >> "$HOME/.bazelrc" <<EOF
-          build --remote_cache=https://cache.ducks.duhruh.dev
-          build "--remote_header=Authorization=Bearer ${CACHE_TOKEN}"
+          build --remote_cache=http://127.0.0.1:9092
           build --remote_timeout=60
           build --remote_max_connections=64
           EOF
-            if [[ "${READ_ONLY}" == "true" ]]; then
+            if [[ "${R2_READ_ONLY}" == "1" ]]; then
               echo "build --noremote_upload_local_results" >> "$HOME/.bazelrc"
             fi
+          fi
+          BAZEL_PATH="$(command -v bazel)"
+          if [[ -f "${BAZEL_PATH}" && ! -f "${BAZEL_PATH}.exe" ]]; then
+            cp "${BAZEL_PATH}" "${BAZEL_PATH}.exe"
           fi
           echo "BAZEL_ROOT=$BAZEL_ROOT" >> "$GITHUB_ENV"
 
@@ -95,12 +94,12 @@ jobs:
       - name: Test INF validation & build unsigned driver package + Partner Center CAB
         shell: bash
         run: |
-          bazel test --test_output=errors //driver/ducks_vac/...
-          bazel build //driver/ducks_vac:package
+          node tools/r2_cache_proxy/r2_cache_proxy.mjs -- bazel test --test_output=errors //driver/ducks_vac/...
+          node tools/r2_cache_proxy/r2_cache_proxy.mjs -- bazel build //driver/ducks_vac:package
 
       - name: Create test-signed driver package (local/VM testing)
         shell: bash
-        run: bazel run //driver/ducks_vac:test_sign -- --out driver-test-signed
+        run: node tools/r2_cache_proxy/r2_cache_proxy.mjs -- bazel run //driver/ducks_vac:test_sign -- --out driver-test-signed
 
       - name: Verify driver artifacts
         shell: pwsh

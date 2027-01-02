@@ -140,6 +140,12 @@ jobs:
     needs: changes
     if: needs.changes.outputs.ui_changed == 'true'
     runs-on: ubuntu-latest
+    env:
+      R2_ENDPOINT: https://185a948a062d3a75d96a73606e029d4b.r2.cloudflarestorage.com
+      R2_BUCKET: ducks-bazel-cache
+      R2_ACCESS_KEY_ID: ${{ github.event_name == 'pull_request' && secrets.R2_CACHE_READ_ACCESS_KEY_ID || secrets.R2_CACHE_WRITE_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ github.event_name == 'pull_request' && secrets.R2_CACHE_READ_SECRET_ACCESS_KEY || secrets.R2_CACHE_WRITE_SECRET_ACCESS_KEY }}
+      R2_READ_ONLY: ${{ github.event_name == 'pull_request' && '1' || '0' }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -149,9 +155,6 @@ jobs:
 
       - name: Configure Bazel cache
         shell: bash
-        env:
-          BAZEL_CACHE_READ_TOKEN: ${{ secrets.BAZEL_CACHE_READ_TOKEN }}
-          BAZEL_CACHE_WRITE_TOKEN: ${{ secrets.BAZEL_CACHE_WRITE_TOKEN }}
         run: |
           mkdir -p "$HOME/.cache/bazel-rc"
           cat > "$HOME/.bazelrc" <<EOF
@@ -159,21 +162,13 @@ jobs:
           common --disk_cache=
           build --remote_download_outputs=all
           EOF
-          if [[ "${GITHUB_EVENT_NAME}" == "pull_request" ]]; then
-            CACHE_TOKEN="${BAZEL_CACHE_READ_TOKEN}"
-            READ_ONLY="true"
-          else
-            CACHE_TOKEN="${BAZEL_CACHE_WRITE_TOKEN}"
-            READ_ONLY="false"
-          fi
-          if [[ -n "${CACHE_TOKEN}" ]]; then
+          if [[ -n "${R2_ACCESS_KEY_ID}" && -n "${R2_SECRET_ACCESS_KEY}" ]]; then
             cat >> "$HOME/.bazelrc" <<EOF
-          build --remote_cache=https://cache.ducks.duhruh.dev
-          build "--remote_header=Authorization=Bearer ${CACHE_TOKEN}"
+          build --remote_cache=http://127.0.0.1:9092
           build --remote_timeout=60
           build --remote_max_connections=64
           EOF
-            if [[ "${READ_ONLY}" == "true" ]]; then
+            if [[ "${R2_READ_ONLY}" == "1" ]]; then
               echo "build --noremote_upload_local_results" >> "$HOME/.bazelrc"
             fi
           fi
@@ -191,11 +186,11 @@ jobs:
 
       - name: Run UI lint, typecheck, and tests
         shell: bash
-        run: bazel test --build_tests_only --test_output=errors //ui:lint //ui:typecheck //ui:test
+        run: node tools/r2_cache_proxy/r2_cache_proxy.mjs -- bazel test --build_tests_only --test_output=errors //ui:lint //ui:typecheck //ui:test
 
       - name: Build UI web bundle
         shell: bash
-        run: bazel build //ui:build
+        run: node tools/r2_cache_proxy/r2_cache_proxy.mjs -- bazel build //ui:build
 
       - name: Save Bazel repository cache
         if: always() && steps.restore-rc.outputs.cache-hit != 'true'
@@ -211,6 +206,12 @@ jobs:
     needs: changes
     if: needs.changes.outputs.backend_changed == 'true'
     runs-on: ubuntu-24.04
+    env:
+      R2_ENDPOINT: https://185a948a062d3a75d96a73606e029d4b.r2.cloudflarestorage.com
+      R2_BUCKET: ducks-bazel-cache
+      R2_ACCESS_KEY_ID: ${{ github.event_name == 'pull_request' && secrets.R2_CACHE_READ_ACCESS_KEY_ID || secrets.R2_CACHE_WRITE_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ github.event_name == 'pull_request' && secrets.R2_CACHE_READ_SECRET_ACCESS_KEY || secrets.R2_CACHE_WRITE_SECRET_ACCESS_KEY }}
+      R2_READ_ONLY: ${{ github.event_name == 'pull_request' && '1' || '0' }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -220,9 +221,6 @@ jobs:
 
       - name: Configure Bazel cache
         shell: bash
-        env:
-          BAZEL_CACHE_READ_TOKEN: ${{ secrets.BAZEL_CACHE_READ_TOKEN }}
-          BAZEL_CACHE_WRITE_TOKEN: ${{ secrets.BAZEL_CACHE_WRITE_TOKEN }}
         run: |
           mkdir -p "$HOME/.cache/bazel-rc"
           cat > "$HOME/.bazelrc" <<EOF
@@ -230,21 +228,13 @@ jobs:
           common --disk_cache=
           build --remote_download_outputs=all
           EOF
-          if [[ "${GITHUB_EVENT_NAME}" == "pull_request" ]]; then
-            CACHE_TOKEN="${BAZEL_CACHE_READ_TOKEN}"
-            READ_ONLY="true"
-          else
-            CACHE_TOKEN="${BAZEL_CACHE_WRITE_TOKEN}"
-            READ_ONLY="false"
-          fi
-          if [[ -n "${CACHE_TOKEN}" ]]; then
+          if [[ -n "${R2_ACCESS_KEY_ID}" && -n "${R2_SECRET_ACCESS_KEY}" ]]; then
             cat >> "$HOME/.bazelrc" <<EOF
-          build --remote_cache=https://cache.ducks.duhruh.dev
-          build "--remote_header=Authorization=Bearer ${CACHE_TOKEN}"
+          build --remote_cache=http://127.0.0.1:9092
           build --remote_timeout=60
           build --remote_max_connections=64
           EOF
-            if [[ "${READ_ONLY}" == "true" ]]; then
+            if [[ "${R2_READ_ONLY}" == "1" ]]; then
               echo "build --noremote_upload_local_results" >> "$HOME/.bazelrc"
             fi
           fi
@@ -262,11 +252,11 @@ jobs:
 
       - name: Test backend
         shell: bash
-        run: bazel test --build_tests_only --test_output=errors //backend/...
+        run: node tools/r2_cache_proxy/r2_cache_proxy.mjs -- bazel test --build_tests_only --test_output=errors //backend/...
 
       - name: Build backend binary and OCI image
         shell: bash
-        run: bazel build //backend/cmd:main //backend/cmd:main_linux //backend:image
+        run: node tools/r2_cache_proxy/r2_cache_proxy.mjs -- bazel build //backend/cmd:main //backend/cmd:main_linux //backend:image
 
       - name: Save Bazel repository cache
         if: always() && steps.restore-rc.outputs.cache-hit != 'true'
@@ -282,6 +272,12 @@ jobs:
     needs: changes
     if: needs.changes.outputs.desktop_changed == 'true'
     runs-on: windows-latest
+    env:
+      R2_ENDPOINT: https://185a948a062d3a75d96a73606e029d4b.r2.cloudflarestorage.com
+      R2_BUCKET: ducks-bazel-cache
+      R2_ACCESS_KEY_ID: ${{ github.event_name == 'pull_request' && secrets.R2_CACHE_READ_ACCESS_KEY_ID || secrets.R2_CACHE_WRITE_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ github.event_name == 'pull_request' && secrets.R2_CACHE_READ_SECRET_ACCESS_KEY || secrets.R2_CACHE_WRITE_SECRET_ACCESS_KEY }}
+      R2_READ_ONLY: ${{ github.event_name == 'pull_request' && '1' || '0' }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -291,9 +287,6 @@ jobs:
 
       - name: Configure short Bazel root (avoid Windows MAX_PATH)
         shell: bash
-        env:
-          BAZEL_CACHE_READ_TOKEN: ${{ secrets.BAZEL_CACHE_READ_TOKEN }}
-          BAZEL_CACHE_WRITE_TOKEN: ${{ secrets.BAZEL_CACHE_WRITE_TOKEN }}
         run: |
           if [ -d "/d" ]; then
             BAZEL_ROOT="D:/b"
@@ -308,23 +301,19 @@ jobs:
           common --disk_cache=
           build --remote_download_outputs=all
           EOF
-          if [[ "${GITHUB_EVENT_NAME}" == "pull_request" ]]; then
-            CACHE_TOKEN="${BAZEL_CACHE_READ_TOKEN}"
-            READ_ONLY="true"
-          else
-            CACHE_TOKEN="${BAZEL_CACHE_WRITE_TOKEN}"
-            READ_ONLY="false"
-          fi
-          if [[ -n "${CACHE_TOKEN}" ]]; then
+          if [[ -n "${R2_ACCESS_KEY_ID}" && -n "${R2_SECRET_ACCESS_KEY}" ]]; then
             cat >> "$HOME/.bazelrc" <<EOF
-          build --remote_cache=https://cache.ducks.duhruh.dev
-          build "--remote_header=Authorization=Bearer ${CACHE_TOKEN}"
+          build --remote_cache=http://127.0.0.1:9092
           build --remote_timeout=60
           build --remote_max_connections=64
           EOF
-            if [[ "${READ_ONLY}" == "true" ]]; then
+            if [[ "${R2_READ_ONLY}" == "1" ]]; then
               echo "build --noremote_upload_local_results" >> "$HOME/.bazelrc"
             fi
+          fi
+          BAZEL_PATH="$(command -v bazel)"
+          if [[ -f "${BAZEL_PATH}" && ! -f "${BAZEL_PATH}.exe" ]]; then
+            cp "${BAZEL_PATH}" "${BAZEL_PATH}.exe"
           fi
           echo "BAZEL_ROOT=$BAZEL_ROOT" >> "$GITHUB_ENV"
 
@@ -375,12 +364,12 @@ jobs:
 
       - name: Test audio engine
         shell: bash
-        run: bazel test --build_tests_only --test_output=errors //audio/...
+        run: node tools/r2_cache_proxy/r2_cache_proxy.mjs -- bazel test --build_tests_only --test_output=errors //audio/...
 
       - name: Build audio engine and native addon (PR check)
         if: github.event_name == 'pull_request'
         shell: bash
-        run: bazel build --//audio:engine=${{ env.DUCKS_AUDIO_ENGINE }} //audio/ducks:main //audio/native:main //third_party/javascript/uiohook:uiohook_js
+        run: node tools/r2_cache_proxy/r2_cache_proxy.mjs -- bazel build --//audio:engine=${{ env.DUCKS_AUDIO_ENGINE }} //audio/ducks:main //audio/native:main //third_party/javascript/uiohook:uiohook_js
 
       - name: Build audio engine, native addon, and desktop bundle
         if: github.event_name != 'pull_request'
@@ -393,13 +382,14 @@ jobs:
           VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
           VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID }}
         run: |
-          ACTION_ENV_ARGS=()
-          for var in VITE_ENABLE_CLOUD_ACCOUNTS VITE_AUTH_URL VITE_GRAPH_URL VITE_FIREBASE_API_KEY VITE_FIREBASE_AUTH_DOMAIN VITE_FIREBASE_PROJECT_ID; do
-            if [[ -n "${!var}" ]]; then
-              ACTION_ENV_ARGS+=(--action_env="${var}=${!var}")
-            fi
-          done
-          bazel build "${ACTION_ENV_ARGS[@]}" --//audio:engine=${{ env.DUCKS_AUDIO_ENGINE }} //audio/ducks:main //audio/native:main //tools/ducks_vac_installer:ducks-vac-installer //third_party/javascript/uiohook:uiohook_js //ui:build //ui:package
+          VITE_FLAG_ARGS=()
+          [[ -n "${VITE_ENABLE_CLOUD_ACCOUNTS}" ]] && VITE_FLAG_ARGS+=("--//ui:vite_enable_cloud_accounts=${VITE_ENABLE_CLOUD_ACCOUNTS}")
+          [[ -n "${VITE_AUTH_URL}" ]] && VITE_FLAG_ARGS+=("--//ui:vite_auth_url=${VITE_AUTH_URL}")
+          [[ -n "${VITE_GRAPH_URL}" ]] && VITE_FLAG_ARGS+=("--//ui:vite_graph_url=${VITE_GRAPH_URL}")
+          [[ -n "${VITE_FIREBASE_API_KEY}" ]] && VITE_FLAG_ARGS+=("--//ui:vite_firebase_api_key=${VITE_FIREBASE_API_KEY}")
+          [[ -n "${VITE_FIREBASE_AUTH_DOMAIN}" ]] && VITE_FLAG_ARGS+=("--//ui:vite_firebase_auth_domain=${VITE_FIREBASE_AUTH_DOMAIN}")
+          [[ -n "${VITE_FIREBASE_PROJECT_ID}" ]] && VITE_FLAG_ARGS+=("--//ui:vite_firebase_project_id=${VITE_FIREBASE_PROJECT_ID}")
+          node tools/r2_cache_proxy/r2_cache_proxy.mjs -- bazel build "${VITE_FLAG_ARGS[@]}" --//audio:engine=${{ env.DUCKS_AUDIO_ENGINE }} //audio/ducks:main //audio/native:main //tools/ducks_vac_installer:ducks-vac-installer //third_party/javascript/uiohook:uiohook_js //ui:build //ui:package
 
       - name: Bundle Microsoft-signed virtual audio driver (if present)
         if: github.event_name != 'pull_request'
@@ -515,6 +505,11 @@ jobs:
       ARTIFACT_REGISTRY_REPO: ${{ vars.ARTIFACT_REGISTRY_REPO || 'ducks' }}
       CLOUD_RUN_SERVICE: ${{ vars.CLOUD_RUN_SERVICE || 'ducks-backend' }}
       DUCKS_API_DOMAIN: ${{ vars.DUCKS_API_DOMAIN || 'api.ducks.duhruh.dev' }}
+      R2_ENDPOINT: https://185a948a062d3a75d96a73606e029d4b.r2.cloudflarestorage.com
+      R2_BUCKET: ducks-bazel-cache
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_CACHE_WRITE_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_CACHE_WRITE_SECRET_ACCESS_KEY }}
+      R2_READ_ONLY: "0"
     steps:
       - name: Check whether GCP deployment variables are configured
         id: gcp-check
@@ -538,8 +533,6 @@ jobs:
       - name: Configure Bazel cache
         if: steps.gcp-check.outputs.configured == 'true'
         shell: bash
-        env:
-          BAZEL_CACHE_WRITE_TOKEN: ${{ secrets.BAZEL_CACHE_WRITE_TOKEN }}
         run: |
           mkdir -p "$HOME/.cache/bazel-rc"
           cat > "$HOME/.bazelrc" <<EOF
@@ -547,10 +540,9 @@ jobs:
           common --disk_cache=
           build --remote_download_outputs=all
           EOF
-          if [[ -n "${BAZEL_CACHE_WRITE_TOKEN}" ]]; then
+          if [[ -n "${R2_ACCESS_KEY_ID}" && -n "${R2_SECRET_ACCESS_KEY}" ]]; then
             cat >> "$HOME/.bazelrc" <<EOF
-          build --remote_cache=https://cache.ducks.duhruh.dev
-          build "--remote_header=Authorization=Bearer ${BAZEL_CACHE_WRITE_TOKEN}"
+          build --remote_cache=http://127.0.0.1:9092
           build --remote_timeout=60
           build --remote_max_connections=64
           EOF
@@ -594,7 +586,7 @@ jobs:
             VERSION="$(node -p "require('./ui/package.json').version")"
           fi
           IMAGE_REPO="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT_ID}/${ARTIFACT_REGISTRY_REPO}/backend"
-          bazel run //backend:push -- \
+          node tools/r2_cache_proxy/r2_cache_proxy.mjs -- bazel run //backend:push -- \
             --repository="${IMAGE_REPO}" \
             --tag="v${VERSION}" \
             --tag="${GITHUB_SHA}"
