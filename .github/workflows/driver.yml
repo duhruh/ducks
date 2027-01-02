@@ -70,6 +70,10 @@ jobs:
               echo "build --noremote_upload_local_results" >> "$HOME/.bazelrc"
             fi
           fi
+          BAZEL_PATH="$(command -v bazel)"
+          if [[ -f "${BAZEL_PATH}" && ! -f "${BAZEL_PATH}.exe" ]]; then
+            cp "${BAZEL_PATH}" "${BAZEL_PATH}.exe"
+          fi
           echo "BAZEL_ROOT=$BAZEL_ROOT" >> "$GITHUB_ENV"
 
       - name: Exclude Bazel root from Windows Defender
@@ -90,12 +94,12 @@ jobs:
       - name: Test INF validation & build unsigned driver package + Partner Center CAB
         shell: bash
         run: |
-          node tools/r2_cache_proxy/r2_cache_proxy.mjs -- bazelisk test --test_output=errors //driver/ducks_vac/...
-          node tools/r2_cache_proxy/r2_cache_proxy.mjs -- bazelisk build //driver/ducks_vac:package
+          node tools/r2_cache_proxy/r2_cache_proxy.mjs -- bazel test --test_output=errors //driver/ducks_vac/...
+          node tools/r2_cache_proxy/r2_cache_proxy.mjs -- bazel build //driver/ducks_vac:package
 
       - name: Create test-signed driver package (local/VM testing)
         shell: bash
-        run: node tools/r2_cache_proxy/r2_cache_proxy.mjs -- bazelisk run //driver/ducks_vac:test_sign -- --out driver-test-signed
+        run: node tools/r2_cache_proxy/r2_cache_proxy.mjs -- bazel run //driver/ducks_vac:test_sign -- --out driver-test-signed
 
       - name: Verify driver artifacts
         shell: pwsh
