@@ -14,7 +14,7 @@ import DeveloperSettings, {
 
 const devSettings: SettingsState = {
   ducks: {
-    exe: "C:/dev/audio/native/main.exe",
+    exe: "C:/dev/audio/server/main.exe",
     configPath: "C:/dev/audio/ducks.toml",
     autoStartEngine: true,
     onboardingCompleted: true,
@@ -180,7 +180,7 @@ describe("DeveloperSettings", () => {
     fireEvent.click(screen.getByTestId("save-ducks-config-button"));
 
     expect(props.updateProcessConfig).toHaveBeenCalledWith(
-      "C:/dev/audio/native/main.exe",
+      "C:/dev/audio/server/main.exe",
       "C:/dev/audio/ducks.toml"
     );
     expect(props.initializeClient).toHaveBeenCalledWith("127.0.0.1:50051");

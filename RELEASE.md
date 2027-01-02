@@ -37,7 +37,7 @@ $env:BAZEL_VC = "C:\Program Files\Microsoft Visual Studio\18\Community\VC"
   Atomically updates the Ducks version across:
   - `ui/package.json`
   - `MODULE.bazel`
-  - `audio/native/main.cc`
+  - `audio/server/main.cc`
   - `docs/index.html`
   - `docs/docs.html`
   The marketing and documentation pages load `docs/version.js` to keep displayed versions dynamically synced to the latest GitHub Release at runtime, while `docs/index.html` uses stable `/releases/latest/download/Ducks-win-Setup.exe` links and **Velopack** generates `releases.win.json` directly on each GitHub Release.
@@ -71,7 +71,7 @@ $env:BAZEL_VC = "C:\Program Files\Microsoft Visual Studio\18\Community\VC"
 2. Run the full Bazel test suite and build:
    ```powershell
    bazel test --test_output=errors //backend/... //audio/... //ui/... //tools/...
-   bazel build //backend/cmd:main //audio/native:main //ui/native/hotkeys:hotkeys_js //ui:build //ui:package
+   bazel build //backend/cmd:main //audio/server:main //ui/native/hotkeys:hotkeys_js //ui:build //ui:package
    ```
 3. Review commits since the previous release tag to decide whether this is a `patch`, `minor`, or `major` bump:
    - **`jj`:**
@@ -95,7 +95,7 @@ If visible UI changes landed since the last release, refresh any affected screen
    ```powershell
    bazel run //tools:bump_version -- <patch|minor|major>
    ```
-2. Review status and diff to confirm `ui/package.json`, `MODULE.bazel`, `audio/native/main.cc`, `docs/index.html`, and `docs/docs.html` all match `X.Y.Z`, then commit `chore(release): vX.Y.Z`:
+2. Review status and diff to confirm `ui/package.json`, `MODULE.bazel`, `audio/server/main.cc`, `docs/index.html`, and `docs/docs.html` all match `X.Y.Z`, then commit `chore(release): vX.Y.Z`:
    - **`jj`:**
      ```bash
      jj status
@@ -108,7 +108,7 @@ If visible UI changes landed since the last release, refresh any affected screen
      ```bash
      git status
      git diff --stat
-     git add ui/package.json MODULE.bazel audio/native/main.cc docs/index.html docs/docs.html
+     git add ui/package.json MODULE.bazel audio/server/main.cc docs/index.html docs/docs.html
      # If screenshots were refreshed:
      # git add docs/assets/
      git commit -m "chore(release): vX.Y.Z"

@@ -4,7 +4,7 @@ First-party WDM / PortCls WaveRT kernel-mode virtual audio driver for Ducks Stud
 
 ## Architecture
 
-`ducks_vac` follows the Microsoft SysVAD PortCls/WaveRT architecture and bridges kernel-mode audio streams directly to Ducks' user-mode `VirtualDriverBridge` (`audio/native/mixer/virtual_driver_bridge.h`) via lock-free shared-memory ring buffers pinned into non-paged memory.
+`ducks_vac` follows the Microsoft SysVAD PortCls/WaveRT architecture and bridges kernel-mode audio streams directly to Ducks' user-mode `VirtualDriverBridge` (`audio/engine/mixer/virtual_driver_bridge.h`) via lock-free shared-memory ring buffers pinned into non-paged memory.
 
 ```
 Windows Apps / Games / OBS / Discord
@@ -59,6 +59,8 @@ bazel run //driver/ducks_vac:test_sign -- --out bazel-bin/driver/ducks_vac/test-
 ```
 
 ## Local VM / Test-Signing Installation
+
+For CLI usage and flags of the bundled SetupAPI installer (`ducks-vac-installer.exe`), see [tools/ducks_vac_installer/README.md](../../tools/ducks_vac_installer/README.md).
 
 > **Warning:** Enabling Windows Test Signing requires Secure Boot disabled and causes kernel anti-cheat games (Vanguard, FACEIT, EA AntiCheat) to refuse to launch. Test in a Windows 11 VM (e.g. Hyper-V with a Checkpoint) or create a System Restore Point first.
 

@@ -56,11 +56,14 @@ flowchart LR
 
 | Path | Description |
 | --- | --- |
-| `audio/` | C++20 Native Ducks Engine (`audio/native/`), gRPC server (`audio.proto`), VST3 plugin host, Studio Mixer, FFT spectrum analyser, and GoogleTest unit tests |
+| `audio/` | Isolated C++20 audio engine library (`audio/engine/`), Ducks gRPC daemon (`audio/server/`), and `audio.proto` contract |
 | `backend/` | Go 1.26 sharing and auth backend (gRPC + grpc-gateway REST + PostgreSQL) and unit tests |
 | `ui/` | Electron 35 + Vite 6 + React 18 + TypeScript 5 desktop app, Redux Toolkit 2 store, and Vitest test suite |
 | `ui/native/hotkeys/` | First-party Bazel-compiled ABI-stable Win32 N-API addon for global hotkeys |
-| `bazel/` | Bzlmod module extensions (`extensions.bzl`) and custom native addon rules (`rules.bzl`) |
+| `bazel/` | Bzlmod module extensions (`extensions.bzl`) and custom Bazel rules/macros (`rules.bzl`, `terraform.bzl`, `vm_test.bzl`) |
+| `driver/ducks_vac/` | First-party WDM / PortCls WaveRT kernel-mode virtual audio driver (`ducks_vac.sys`) |
+| `tools/` | Bazel-managed developer, release, CI, and installer tooling (`bump_version`, `js_launcher`, `go_driver`, `ducks_vac_installer`, `r2_cache_proxy`) |
+| `infra/` | Terraform cloud infrastructure, validation, and CI plan/apply config |
 | `.github/workflows/release.yml` | Release CI workflow (builds and tests all 3 subsystems on Windows) |
 
 ## Prerequisites
@@ -93,12 +96,12 @@ $env:BAZEL_VC = "C:\Program Files\Microsoft Visual Studio\18\Community\VC"
 ### Build Everything
 
 ```powershell
-bazel build //backend/cmd:main //audio/native:main //ui/native/hotkeys:hotkeys_js //ui:build //ui:package
+bazel build //backend/cmd:main //audio/server:main //ui/native/hotkeys:hotkeys_js //ui:build //ui:package
 ```
 
 Outputs:
 - Backend binary: `bazel-bin/backend/cmd/main_/main.exe`
-- Audio engine binary: `bazel-bin/audio/native/main.exe`
+- Audio engine binary: `bazel-bin/audio/server/main.exe`
 - Native hotkey addon: `bazel-bin/ui/native/hotkeys/hotkeys.node`
 - Web bundle: `bazel-bin/ui/build/`
 - Packaged Windows installer: `bazel-bin/ui/dist/Ducks Setup 0.1.0.exe`
@@ -111,7 +114,7 @@ bazel test --test_output=errors //backend/... //audio/... //ui/...
 
 This runs:
 - Go backend tests (`//backend/pkg/...`: 8 test suites)
-- C++ audio engine GoogleTests (`//audio/native/...`)
+- C++ audio library & server GoogleTests (`//audio/engine/...`, `//audio/server/...`)
 - UI checks (`//ui:lint`, `//ui:typecheck`, `//ui:test`)
 
 ### Local Development
@@ -123,7 +126,7 @@ This runs:
   If `audio/ducks.toml` exists in the workspace, `//:dev` uses it automatically; otherwise it falls back to `audio/ducks.example.toml`.
 - **Audio engine only**: copy `audio/ducks.example.toml` to `audio/ducks.toml`, edit plugin paths, and run:
   ```powershell
-  .\bazel-bin\audio\native\main.exe --config audio\ducks.toml
+  .\bazel-bin\audio\server\main.exe --config audio\ducks.toml
   ```
 - **Backend only**: use `backend/ducks.dev.toml` for local SQLite (`-seed` creates the dev account and starter chains) or start PostgreSQL (see [backend/README.md](backend/README.md)):
   ```powershell
@@ -154,9 +157,21 @@ Each job runs tests, builds artifacts on `windows-latest`, and uploads the `back
 
 ## Subsystem Documentation
 
-- [audio/README.md](audio/README.md) - C++20 Native Ducks Engine, plugin scanning, gRPC API, and config reference
+- [audio/README.md](audio/README.md) - Audio subsystem overview
+- [audio/engine/README.md](audio/engine/README.md) - Standalone C++20 audio engine library (zero gRPC/proto deps)
+  - [audio/engine/builtin/README.md](audio/engine/builtin/README.md) - 7 built-in studio DSP nodes (`Ducks Denoise`, `Gate`, `EQ`, `Comp`, `De-Esser`, `Limiter`, `Utility`)
+  - [audio/engine/vst3/README.md](audio/engine/vst3/README.md) - VST3 scanner, host, `DKV3` state codec, and test plugin
+  - [audio/engine/mixer/README.md](audio/engine/mixer/README.md) - PortAudio/ASIO endpoints, WASAPI per-app capture & routing, virtual driver bridge, and soundboard player
+- [audio/server/README.md](audio/server/README.md) - Ducks gRPC audio daemon & CLI entry point
 - [backend/README.md](backend/README.md) - Go sharing backend, REST/gRPC API, JWT/RBAC auth, and Docker setup
 - [ui/README.md](ui/README.md) - Electron desktop app, Vite/React/RTK architecture, soundboard, and keybindings
+- [ui/native/hotkeys/README.md](ui/native/hotkeys/README.md) - First-party Win32 N-API global hotkeys addon (`hotkeys.node`)
+- [driver/ducks_vac/README.md](driver/ducks_vac/README.md) - First-party WDM / PortCls WaveRT virtual audio driver (`ducks_vac.sys`)
+- [tools/README.md](tools/README.md) - Bazel-managed repository tooling (`bump_version`, `version_sync_test`, `js_launcher`, `go_driver`)
+  - [tools/ducks_vac_installer/README.md](tools/ducks_vac_installer/README.md) - Native Win32 SetupAPI virtual audio driver installer
+  - [tools/r2_cache_proxy/README.md](tools/r2_cache_proxy/README.md) - Cloudflare R2 Bazel remote cache SigV4 proxy
+- [bazel/README.md](bazel/README.md) - Custom Bazel rules, macros, and Bzlmod extensions
+- [infra/README.md](infra/README.md) - Terraform cloud infrastructure configuration
 
 ## License
 

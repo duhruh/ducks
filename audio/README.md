@@ -1,21 +1,28 @@
-# Ducks Audio Engine
+# Ducks Audio Subsystem
 
-The Ducks audio engine is a standalone C++20 real-time host (`//audio/native`) built on **PortAudio**, the **MIT-licensed Steinberg VST3 SDK**, **PocketFFT**, **RNNoise**, and **gRPC**. It manages audio/MIDI hardware, scans and hosts VST3 plugins alongside 7 built-in studio DSP nodes, drives the multi-channel Studio Mixer, computes live FFT spectrum data, and exposes everything over the local gRPC API defined in [proto/v1/audio/audio.proto](proto/v1/audio/audio.proto).
+The `audio/` directory is split into three clearly separated packages:
 
-See [audio/native/README.md](native/README.md) for full architecture details, DSP node documentation, build flags, and test targets.
+| Path | Role | Documentation |
+| --- | --- | --- |
+| `audio/engine/` | **Standalone C++20 audio engine library** — zero dependency on gRPC, Protobuf, TOML config, or Ducks' server daemon. Includes `AudioGraph`, 7 built-in DSP nodes, VST3 host/scanner/state codec, PortAudio/ASIO/WinMM MIDI, WASAPI per-app capture & routing, virtual driver bridge, soundboard decoding, and PocketFFT analysis. | [audio/engine/README.md](engine/README.md) |
+| `audio/server/` | **Ducks audio daemon (`ducks-engine.exe`)** — imports `//audio/engine/...` and wraps it with `audio.proto` gRPC RPCs, `ducks.toml` configuration, `PluginRegistry`, `PluginWindow`, `GraphBuilder`, `MixerEngine`, and `main.cc`. | [audio/server/README.md](server/README.md) |
+| `audio/proto/v1/audio/` | gRPC / Protocol Buffers API contract (`audio.proto`). | [audio.proto](proto/v1/audio/audio.proto) |
 
 ## Quick Commands
 
 ```powershell
-# Build the audio engine executable
-bazel build //audio/native:main
+# Build the standalone audio engine library
+bazel build //audio/engine:engine
+
+# Build the Ducks audio server daemon executable
+bazel build //audio/server:main
 
 # Build without ASIO (WASAPI / DirectSound / MME only)
-bazel build --//audio:enable_asio=false //audio/native:main
+bazel build --//audio:enable_asio=false //audio/server:main
 
-# Run all C++ GoogleTest suites
+# Run all audio library + server tests
 bazel test --test_output=errors //audio/...
 
-# Run the engine with your config
-.\bazel-bin\audio\native\main.exe --config audio\ducks.toml
+# Run the daemon with your config
+.\bazel-bin\audio\server\main.exe --config audio\ducks.toml
 ```

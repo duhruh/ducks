@@ -9,7 +9,7 @@ copy_file(
 
 copy_file(
     name = "ducks_engine_bin",
-    src = "//audio/native:main",
+    src = "//audio/server:main",
     out = "bin/ducks-engine.exe",
     is_executable = True,
 )

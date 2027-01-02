@@ -52,8 +52,8 @@ function resolveDefaultEnginePaths() {
   }
 
   const nativeCandidates = [
-    path.resolve(__dirname, "../../audio/native", devExeName),
-    path.resolve(__dirname, "../../bazel-bin/audio/native", devExeName),
+    path.resolve(__dirname, "../../audio/server", devExeName),
+    path.resolve(__dirname, "../../bazel-bin/audio/server", devExeName),
   ];
   const exe = envExe || nativeCandidates.find((p) => fs.existsSync(p)) || "";
 

@@ -481,7 +481,7 @@
     "//bazel:extensions.bzl%ducks_deps": {
       "general": {
         "bzlTransitiveDigest": "M9QxLcOGBQeCzT9CTYhJ0c1PeqXuuViOxGWMxVR2HCQ=",
-        "usagesDigest": "XoVxB73JOT/yLsieoh2USdY5foqDJ++rATBQCPLm+pA=",
+        "usagesDigest": "7d7CODXBMcU8er5SFgH7HigTbg2GwFYyhuLYBQKwO9k=",
         "recordedInputs": [
           "REPO_MAPPING:,bazel_tools bazel_tools"
         ],

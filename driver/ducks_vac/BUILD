@@ -157,7 +157,7 @@ cc_binary(
     }),
     target_compatible_with = WIN_ONLY,
     deps = [
-        "//audio/native/mixer:virtual_driver_bridge",
+        "//audio/engine/mixer:virtual_driver_bridge",
     ],
 )
 
